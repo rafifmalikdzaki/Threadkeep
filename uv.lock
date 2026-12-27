@@ -1576,7 +1576,7 @@ wheels = [
 
 [[package]]
 name = "threadkeep-adapters"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/adapters" }
 dependencies = [
     { name = "alembic" },
@@ -1626,7 +1626,7 @@ provides-extras = ["s3", "pgvector"]
 
 [[package]]
 name = "threadkeep-api"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
@@ -1653,7 +1653,7 @@ requires-dist = [
 
 [[package]]
 name = "threadkeep-cli"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "apps/cli" }
 dependencies = [
     { name = "httpx" },
@@ -1672,7 +1672,7 @@ requires-dist = [
 
 [[package]]
 name = "threadkeep-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "pydantic" },
@@ -1683,7 +1683,7 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.11.0,<3.0" }]
 
 [[package]]
 name = "threadkeep-relay"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "apps/relay" }
 dependencies = [
     { name = "temporalio" },
@@ -1700,7 +1700,7 @@ requires-dist = [
 
 [[package]]
 name = "threadkeep-runtime"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/runtime" }
 dependencies = [
     { name = "threadkeep-core" },
@@ -1711,7 +1711,7 @@ requires-dist = [{ name = "threadkeep-core", editable = "packages/core" }]
 
 [[package]]
 name = "threadkeep-worker"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "apps/worker" }
 dependencies = [
     { name = "temporalio" },
@@ -1730,7 +1730,7 @@ requires-dist = [
 
 [[package]]
 name = "threadkeep-workspace"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

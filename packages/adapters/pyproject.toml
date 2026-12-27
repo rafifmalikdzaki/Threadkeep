@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "threadkeep-adapters"
-version = "0.1.0"
+version = "0.2.0"
 description = "PostgreSQL/RLS, Pydantic AI, tools, artifacts, auth, and telemetry adapters"
 requires-python = ">=3.13,<3.14"
 dependencies = [

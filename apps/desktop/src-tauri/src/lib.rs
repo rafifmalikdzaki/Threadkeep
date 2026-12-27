@@ -18,8 +18,8 @@ pub struct PortProbeResult {
 
 #[tauri::command]
 fn get_desktop_runtime_config() -> DesktopRuntimeConfig {
-    let api_url = std::env::var("THREADKEEP_API_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
+    let api_url =
+        std::env::var("THREADKEEP_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8000".to_string());
     DesktopRuntimeConfig {
         api_url,
         platform: std::env::consts::OS.to_string(),
@@ -60,7 +60,7 @@ mod tests {
     fn runtime_config_returns_valid_defaults() {
         let cfg = get_desktop_runtime_config();
         assert!(cfg.api_url.starts_with("http"));
-        assert_eq!(cfg.app_version, "0.1.0");
+        assert_eq!(cfg.app_version, env!("CARGO_PKG_VERSION"));
     }
 
     #[test]
