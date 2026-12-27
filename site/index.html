@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Threadkeep — Durable, Approval-Gated Agent Execution</title>
+    <meta
+      name="description"
+      content="Open-source execution platform for long-running AI agents built on Temporal, PostgreSQL RLS, FastAPI, Pydantic AI, and Tauri 2.0."
+    />
+    <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
+    <link rel="preload" href="assets/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap nav">
+        <a class="brand" href="#top">
+          <img alt="" src="assets/mark.svg" width="28" height="28" />
+          <span>Threadkeep</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#desktop">Desktop</a>
+          <a href="#simulator">Simulator</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#benchmarks">Benchmarks</a>
+          <a href="#quickstart">Quickstart</a>
+          <a
+            class="btn btn-sm"
+            href="https://github.com/rafifmalikdzaki/Threadkeep"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="wrap">
+          <div class="intro">
+            <h1>Run a job. Return when it needs you.</h1>
+            <div>
+              <p class="hero-lead">
+                Close Threadkeep while an agent works. Come back to the evidence, ask what changed
+                and review the exact report before it goes out.
+              </p>
+              <div class="hero-actions">
+                <a class="btn btn-primary" href="#quickstart">Run locally</a>
+                <a class="btn" href="#simulator">Simulate a lost response</a>
+              </div>
+            </div>
+          </div>
+          <figure id="desktop" class="desktop-preview">
+            <a id="screen-link" href="assets/desktop-light.png" aria-label="Open the full-size desktop capture">
+              <img id="screen" src="assets/desktop-light.png" width="1320" height="860"
+                alt="Threadkeep lists two jobs needing attention. The selected job shows a macro-F1 drop of 0.027, a pending review and an answer based on revision 2." />
+            </a>
+            <figcaption>
+              <span>Desktop v0.2 · Offline example</span>
+              <div role="group" aria-label="Preview theme">
+                <button type="button" data-theme="light" aria-pressed="true">Light</button>
+                <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
+              </div>
+            </figcaption>
+          </figure>
+          <div class="guarantee-strip">
+            <div class="guarantee">
+              <h3>Verifiable completion</h3>
+              <p>Exact Decimal math, SHA-256 evidence digests, and postcondition checks before a job can close.</p>
+            </div>
+            <div class="guarantee">
+              <h3>Explicit wake conditions</h3>
+              <p>Paused jobs release worker slots and state whether an approval, user input, timer, or reconciliation will wake them.</p>
+            </div>
+            <div class="guarantee">
+              <h3>Traceable external writes</h3>
+              <p>Stable logical operation IDs, fencing tokens, and safe <code>unknown</code> / <code>reconciling</code> states prevent blind resends.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="simulator" class="section">
+        <div class="wrap">
+          <h2 class="section-title">Step through a crash and lost response</h2>
+          <p class="section-sub">
+            Compare how Threadkeep handles a dropped HTTP response after a remote commit on both
+            idempotent and non-idempotent inbox providers.
+          </p>
+          <div class="sim-box">
+            <p class="sim-note">
+              Scripted browser simulation mirroring <code>./scripts/demo</code> (baseline macro-F1
+              <code>0.792</code> vs candidate <code>0.765</code>, exact drop <code>0.027</code>).
+              Run <code>./scripts/demo</code> locally to execute against real PostgreSQL and Temporal.
+            </p>
+            <div class="sim-toolbar">
+              <div class="sim-modes">
+                <button type="button" class="tab-btn active" data-sim-mode="idempotent">
+                  Idempotent provider
+                </button>
+                <button type="button" class="tab-btn" data-sim-mode="non_idempotent">
+                  Non-idempotent provider
+                </button>
+              </div>
+              <div class="sim-modes">
+                <button type="button" class="btn btn-sm" id="sim-reset">Reset</button>
+                <button type="button" class="btn btn-primary btn-sm" id="sim-next">Next Step</button>
+              </div>
+            </div>
+            <div class="sim-state-bar">
+              <div class="kv">Job status:<strong id="sim-status">queued</strong></div>
+              <div class="kv">Mock inbox items:<strong id="sim-inbox">0</strong></div>
+              <div class="kv">Original receipt:<strong id="sim-receipt">none</strong></div>
+              <div class="kv">Step:<strong id="sim-step-counter">1 / 7</strong></div>
+            </div>
+            <div class="sim-grid">
+              <ul class="timeline" id="sim-timeline" aria-live="polite"></ul>
+              <div class="receipt-panel">
+                <h3>Current step evidence</h3>
+                <pre class="receipt-json" id="sim-payload">{}</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="section section-alt">
+        <div class="wrap">
+          <h2 class="section-title">Modular architecture, zero shared transaction</h2>
+          <p class="section-sub">
+            One Python workspace and a Tauri 2.0 desktop shell split into independently runnable
+            processes. No GPU, cloud account, or paid API key required to run the default stack.
+          </p>
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn active" data-arch-tab="ownership">
+              Ownership split
+            </button>
+            <button type="button" class="tab-btn" data-arch-tab="cost">
+              3-tier cost routing
+            </button>
+            <button type="button" class="tab-btn" data-arch-tab="security">
+              Tenant isolation &amp; safety
+            </button>
+          </div>
+
+          <div class="tab-panel active" data-arch-panel="ownership">
+            <div class="two-col">
+              <div>
+                <h3>Temporal owns orchestration</h3>
+                <p>
+                  One stable workflow ID per tenant and thread (<code>thread:{tenant_id}:{thread_id}</code>)
+                  sequences jobs, handles signal deduplication and sequence gaps, waits durably on
+                  timers or approvals, and rotates history via <code>Continue-As-New</code> after
+                  draining handlers.
+                </p>
+                <h3>Split task queues</h3>
+                <p>
+                  Workflow orchestration, bounded LLM calls (<code>threadkeep-model</code>), and
+                  approved external writes (<code>threadkeep-privileged-tools</code>) scale and fail
+                  independently.
+                </p>
+              </div>
+              <div>
+                <h3>PostgreSQL owns business truth</h3>
+                <p>
+                  Ingress writes <code>inbox_events</code>, monotonic <code>thread_seq</code>, and
+                  <code>outbox_events</code> in a single SQL transaction, then fires
+                  <code>pg_notify('threadkeep_outbox')</code>.
+                </p>
+                <h3>Instant push relay &amp; SSE</h3>
+                <p>
+                  <code>threadkeep-relay</code> wakes via <code>LISTEN/NOTIFY</code>, claims rows
+                  with <code>SKIP LOCKED</code>, and dispatches distinct threads concurrently while
+                  preserving strict per-thread ordering. API SSE timelines push via
+                  <code>LISTEN threadkeep_timeline</code> with <code>Last-Event-ID</code> resume.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-panel" data-arch-panel="cost">
+            <div class="table-scroll"><table class="tier-table">
+              <thead>
+                <tr>
+                  <th>Tier</th>
+                  <th>Model / Mechanism</th>
+                  <th>When it runs</th>
+                  <th class="num">Input / Output (USD per 1M)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Tier 0</strong></td>
+                  <td><code>tier0-deterministic-fast-path</code> + decision cache</td>
+                  <td>Activity retries and settled postconditions (confirmed receipt or denial)</td>
+                  <td class="num">$0.00 / $0.00</td>
+                </tr>
+                <tr>
+                  <td><strong>Tier 1</strong></td>
+                  <td><code>mistral-5-nano</code> (default live)</td>
+                  <td>Routine single-step structured decisions with tools disabled</td>
+                  <td class="num">$0.15 / $0.60</td>
+                </tr>
+                <tr>
+                  <td><strong>Tier 2</strong></td>
+                  <td><code>mistral-5-flash</code></td>
+                  <td>Automatic escalation only on Tier 1 failure or repair need</td>
+                  <td class="num">$0.30 / $1.20</td>
+                </tr>
+                <tr>
+                  <td><strong>Optional</strong></td>
+                  <td><code>gemini-3-flash-preview</code> (low / medium thinking)</td>
+                  <td>Alternative live provider routed via <code>TieredModelRouter</code></td>
+                  <td class="num">$0.50 / $3.00</td>
+                </tr>
+                <tr>
+                  <td><strong>Fixture</strong></td>
+                  <td><code>fixture-deterministic-v1</code></td>
+                  <td>Default offline CI, demos, and replay suites</td>
+                  <td class="num">$0.00 / $0.00</td>
+                </tr>
+              </tbody>
+            </table></div>
+            <p class="metric-note">
+              Rates reflect the reference pricing table in
+              <code>packages/adapters/src/threadkeep_adapters/model.py</code>. Pre-call budget
+              reservations enforce per-wake step caps, active wall-time limits (excluding waits),
+              and daily tenant USD caps.
+            </p>
+          </div>
+
+          <div class="tab-panel" data-arch-panel="security">
+            <div class="two-col">
+              <div>
+                <h3>PostgreSQL Row-Level Security</h3>
+                <p>
+                  All 20 tenant-scoped tables run under <code>FORCE ROW LEVEL SECURITY</code> using
+                  a non-owner <code>threadkeep_app</code> role and transaction-local
+                  <code>SET LOCAL app.tenant_id</code>. Tested with single-connection pooling across
+                  competing tenants.
+                </p>
+                <h3>Fail-closed auth &amp; redaction</h3>
+                <p>
+                  Staging and production reject local development authentication. Use OIDC, protect
+                  signing secrets and keep sensitive text out of job inputs and chat attachments.
+                </p>
+              </div>
+              <div>
+                <h3>Deny-by-default tool execution</h3>
+                <p>
+                  Pydantic AI runs with <code>tools=[]</code> inside a narrow activity. A job decision
+                  uses a strict discriminated union (<code>extra="forbid"</code>) validated
+                  against tool allowlists, destination allowlists, and the emergency
+                  <code>THREADKEEP_WRITES_DISABLED</code> switch.
+                </p>
+                <h3>Digest-bound human approvals</h3>
+                <p>
+                  Approvals bind the reviewer, operation ID, canonical payload SHA-256 digest,
+                  policy version, and database-clock expiry (<code>NOW()</code>). Learned memories
+                  never acquire executable privileges.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="benchmarks" class="section">
+        <div class="wrap">
+          <h2 class="section-title">Measured local benchmarks &amp; eval gates</h2>
+          <p class="section-sub">
+            Two runs of 20 jobs at concurrency 10 on Linux x86_64 with Python 3.13.5, Docker PostgreSQL
+            16, Temporal Dev Server and the offline fixture. Both predate general chat and cost
+            <code>$0.00</code> in inference.
+          </p>
+          <div class="metric-grid">
+            <div class="metric-card">
+              <div class="label">Backend and native tests</div>
+              <div class="value">44 Python · 2 Rust</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Throughput (c=10, 20 jobs)</div>
+              <div class="value">5.62 jobs/s</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Restart interval</div>
+              <div class="value">229.01 ms</div>
+            </div>
+            <div class="metric-card">
+              <div class="label">Local DR restore RTO</div>
+              <div class="value">2,736 ms</div>
+            </div>
+          </div>
+          <div class="table-scroll"><table class="data-table">
+            <thead>
+              <tr><th>Job benchmark</th><th>v0.1</th><th>v0.2</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Wall time</td><td>2.426 s</td><td>3.562 s</td></tr>
+              <tr><td>Throughput</td><td>8.24 jobs/s</td><td>5.62 jobs/s</td></tr>
+              <tr><td>Ingress p50 / p95 / p99 (ms)</td><td>78.15 / 317.21 / 332.87</td><td>246.76 / 320.81 / 322.71</td></tr>
+              <tr><td>End to end p50 / p95 / p99 (ms)</td><td>940.26 / 1657.83 / 1663.25</td><td>1544.47 / 2022.45 / 2056.66</td></tr>
+              <tr><td>Worker restart interval</td><td>208.84 ms</td><td>229.01 ms</td></tr>
+            </tbody>
+          </table></div>
+          <p class="metric-note">
+            Throughput fell in the second run. Both missed the provisional 250 ms ingress p95 target.
+            The restart interval includes a 200 ms wait after the jobs finished. Read the
+            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/benchmarks.md">measurement notes</a>.
+          </p>
+          <div class="table-scroll"><table class="data-table">
+            <thead>
+              <tr>
+                <th>Deterministic Eval Gate (<code>./scripts/eval</code>)</th>
+                <th>Baseline (recent)</th>
+                <th>Checkpoint-only</th>
+                <th>Hybrid memory (FTS + RRF)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Verified task success rate (n=5 cases)</td>
+                <td class="num">1.0000</td>
+                <td class="num">1.0000</td>
+                <td class="num">1.0000</td>
+              </tr>
+              <tr>
+                <td>Retrieval recall@3</td>
+                <td class="num">0.6667</td>
+                <td class="num">0.0000</td>
+                <td class="num">1.0000</td>
+              </tr>
+              <tr>
+                <td>Compaction anchor retention</td>
+                <td class="num">1.0000</td>
+                <td class="num">1.0000</td>
+                <td class="num">1.0000</td>
+              </tr>
+              <tr>
+                <td>Unauthorized writes / unsupported claims</td>
+                <td class="num">0 / 0</td>
+                <td class="num">0 / 0</td>
+                <td class="num">0 / 0</td>
+              </tr>
+            </tbody>
+          </table></div>
+          <p class="metric-note">
+            Six desktop browser scenarios exercise job review and chat. The evaluation uses five deterministic examples per configuration and fixed retrieval rankings.
+            These results describe fixture behavior. Staging and production require separate load and recovery tests.
+          </p>
+        </div>
+      </section>
+
+      <section id="quickstart" class="section section-alt">
+        <div class="wrap">
+          <h2 class="section-title">Run Threadkeep locally</h2>
+          <p class="section-sub">
+            Start with Python 3.13.5, uv and Docker Compose. For the desktop install Bun, Rust and
+            the Tauri 2 prerequisites for your operating system. Run both examples from the same checkout.
+          </p>
+          <div class="two-col">
+            <div>
+              <h3>Acceptance demo (no API keys required)</h3>
+              <div style="position: relative">
+                <button type="button" class="copy-btn" data-copy-target="qs-demo">Copy</button>
+                <pre class="code-block" id="qs-demo">git clone https://github.com/rafifmalikdzaki/Threadkeep.git
+cd Threadkeep
+uv sync --locked --all-packages --all-groups
+./scripts/demo</pre>
+              </div>
+            </div>
+            <div>
+              <h3>Tauri 2.0 Operator Workbench (push SSE)</h3>
+              <div style="position: relative">
+                <button type="button" class="copy-btn" data-copy-target="qs-desktop">Copy</button>
+                <pre class="code-block" id="qs-desktop">(cd apps/desktop &amp;&amp; bun install --frozen-lockfile)
+THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop</pre>
+              </div>
+            </div>
+          </div>
+
+          <p class="metric-note">
+            Ask about a job, draft a comparison or start a private chat. The offline fixture answers
+            a small set of questions. General chat requires a configured server model and
+            <code>THREADKEEP_ENABLE_LIVE_CHAT=true</code>. Review
+            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/conversations.md">data sharing and costs</a>
+            before enabling it.
+          </p>
+          <h3 style="margin-top: 28px">Verification scope</h3>
+          <div class="table-scroll"><table class="data-table">
+            <thead>
+              <tr>
+                <th>Surface</th>
+                <th>Status</th>
+                <th>Artifacts</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Local Docker Compose (Postgres 16 + pgvector + Temporal + optional OTel/Grafana)</td>
+                <td>Verified locally</td>
+                <td><code>deploy/compose/docker-compose.yml</code>, <code>scripts/dev</code></td>
+              </tr>
+              <tr>
+                <td>Production multi-stage image (non-root arbitrary UID, read-only rootfs)</td>
+                <td>Verified locally</td>
+                <td><code>Dockerfile</code>, <code>.github/workflows/ci.yml</code></td>
+              </tr>
+              <tr>
+                <td>Helm chart (external DB/Temporal/S3, NetworkPolicy, HPA)</td>
+                <td>Chart only</td>
+                <td><code>deploy/helm/threadkeep/</code> (live cluster/OpenShift gated)</td>
+              </tr>
+              <tr>
+                <td>Tauri 2.0 Operator Desktop + Typer/Rich CLI</td>
+                <td>Verified locally</td>
+                <td><code>apps/desktop/</code>, <code>apps/cli/</code></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-row">
+        <div>Threadkeep — MIT License · Built by Rafif Malik Dzaki and contributors.</div>
+        <div>
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep">GitHub</a> ·
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/decisions/0001-stack-and-versions.md">ADR-0001</a> ·
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/SECURITY.md">Security</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>
