@@ -16,6 +16,7 @@ htmlcov/
 *.log
 apps/desktop/node_modules/
 apps/desktop/dist/
+apps/desktop/sandbox-dist/
 apps/desktop/src-tauri/target/
 .env.*
 !.env.example

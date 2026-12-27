@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Build the standalone client without starting the API, database or workers.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
+  exec python3 "$root/apps/desktop/standalone.py" --help
+fi
+(
+  cd "$root/apps/desktop"
+  bun install --frozen-lockfile
+  bun run build:sandbox
+  cp ../../LICENSE sandbox-dist/licenses/threadkeep.txt
+)
+exec python3 "$root/apps/desktop/standalone.py" "$@"
