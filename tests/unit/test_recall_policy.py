@@ -15,6 +15,7 @@ from threadkeep_runtime.memory import (
     EVIDENCE,
     FOCUSED,
     GROUNDED,
+    PAIRED,
     POLICIES,
     PRECISE,
     SELECTIVE,
@@ -439,7 +440,7 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL])
+@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED])
 def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
@@ -455,3 +456,39 @@ def test_supported_profiles_still_use_only_the_original_rankings():
         policy = POLICIES[f"supported-{n}"]
         assert not policy.uses_scores
         assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]
+
+
+def test_paired_protects_close_paraphrases_and_discards_a_distant_semantic_follower():
+    answer = record("answer").model_copy(update={"content": "The queue ends near the statue."})
+    question = "Where can I join the line?"
+    close = Support(question, ({"one": 607, "answer": 591},), {"one": -600, "answer": -1200})
+    assert not close.keeps(answer, [], CONTEXTUAL)
+    assert close.keeps(answer, [], PAIRED)
+    assert not replace(close, answers={"one": 4500, "answer": -1200}).keeps(answer, [], PAIRED)
+
+    # A weak semantic-only follower trails on both measures. Additional
+    # support from SQL or the relevant sentence changes that conclusion.
+    distant = Support(question, ({"one": 738, "answer": 655},), {"one": 1800, "answer": -1500})
+    assert distant.keeps(answer, [], CONTEXTUAL)
+    assert not distant.keeps(answer, [], PAIRED)
+    assert distant.keeps(answer, ["other", "answer"], PAIRED)
+    assert replace(distant, views=(*distant.views, {"answer": 655})).keeps(answer, [], PAIRED)
+
+
+@pytest.mark.parametrize(
+    ("question", "text"),
+    [
+        ("How much should we pay for lunch?", "Our host covers the cost of lunch."),
+        ("How much is the lesson?", "Lessons are sponsored by a local association."),
+        ("Berapa biaya pinjam buku?", "Peminjaman buku termasuk dalam iuran tahunan."),
+        ("Berapa harga makan siang?", "Makan siang disubsidi oleh panitia."),
+    ],
+)
+def test_paired_recognizes_costs_without_explicit_prices(question, text):
+    note = record("a").model_copy(update={"content": text})
+    evidence = Support(question, ({"a": 804},), {"a": -6200})
+    pool = RankedNotes({"a": note}, ["a"], ["a"], "mem0", evidence)
+    assert pool.select(PAIRED) == [note]
+    assert not pool.select(PAIRED, {"a": "hide"})
+    unrelated = note.model_copy(update={"content": "The doors open in the morning."})
+    assert not evidence.keeps(unrelated, ["a"], PAIRED)

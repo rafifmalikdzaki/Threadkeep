@@ -24,7 +24,7 @@ from evals.memory_benchmark import (
     validate_split,
 )
 from evals.memory_cases import Workspace
-from evals.memory_cases_v13 import HOLDOUT, TUNING
+from evals.memory_cases_v14 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_core.policy import redact_secrets

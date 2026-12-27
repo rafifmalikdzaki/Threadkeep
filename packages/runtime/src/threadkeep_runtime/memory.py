@@ -12,6 +12,7 @@ from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.answer_evidence import (
     asks_for_identity_or_place,
+    has_cost_evidence,
     implicit_quantity,
     incompatible,
     missing_fact,
@@ -83,6 +84,7 @@ Mode = Literal[
     "specific",
     "evidence",
     "contextual",
+    "paired",
 ]
 
 
@@ -130,10 +132,12 @@ STEADY = RecallPolicy("steady", 3)
 SPECIFIC = RecallPolicy("specific", 3)
 EVIDENCE = RecallPolicy("evidence", 3)
 CONTEXTUAL = RecallPolicy("contextual", 3)
+PAIRED = RecallPolicy("paired", 3)
 
 # Each later reader retains this subset of earlier safeguards. Keep the
 # registry order stable because it breaks exact ties during offline search.
-_IMPLICIT_FACTS = (EVIDENCE, CONTEXTUAL)
+_FOLLOW_UPS = (CONTEXTUAL, PAIRED)
+_IMPLICIT_FACTS = (EVIDENCE, *_FOLLOW_UPS)
 _SPECIFIC_FACTS = (SPECIFIC, *_IMPLICIT_FACTS)
 _INDEPENDENT_LEADERS = (STEADY, *_SPECIFIC_FACTS)
 _UNMARKED = (BALANCED, *_INDEPENDENT_LEADERS)
@@ -230,6 +234,10 @@ class Support:
             # A low span score alone cannot veto a corroborated location or identity.
             if leads_keyword and leads_semantic and asks_for_identity_or_place(question):
                 return not incompatible(question, note, margin, protect_implicit=True)
+        if policy == PAIRED and has_cost_evidence(
+            question, note.content, leader=leads_keyword or leads_semantic
+        ):
+            return True
         if policy.recognizes_unmarked and missing_fact(question, note, margin):
             return False
         if policy in _SPECIFIC_FACTS and unsupported_request(
@@ -257,6 +265,22 @@ class Support:
         # Only resolve competing answers when there is one direct request.
         if question.count("?") == 1 and best >= 9_000 and margin < -1_000:
             return False
+        if policy == PAIRED:
+            # A weak paraphrase can tie the leader on both independent
+            # measures even when neither clears an absolute threshold.
+            gaps = [max(view.values()) - view[key] for view in self.views if key in view]
+            if gaps and min(gaps) <= 40:
+                if margin >= -2_500 and best - margin <= 2_500:
+                    return True
+            elif (
+                key not in lexical
+                and question.count("?") == 1
+                and margin < 0
+                and best - margin >= 2_500
+            ):
+                # A semantic-only follower needs stronger support when it
+                # trails in every view and the reader prefers another note.
+                return False
         close = key in whole and max(whole.values()) - whole[key] <= 25
         # A small change in punctuation can swap two weak near-ties. Do not
         # discard an equally plausible paraphrase for a marginal reader vote.
@@ -278,7 +302,7 @@ class Support:
         # A follow-up can shift the full-query ranking. Preserve keyword hits
         # corroborated by an individual sentence, even below its first result.
         if (
-            policy == CONTEXTUAL
+            policy in _FOLLOW_UPS
             and self.query.count("?") > 1
             and key in lexical
             and any(key in view for view in self.views[1:])

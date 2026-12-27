@@ -191,3 +191,21 @@ def implicit_quantity(question: str, text: str) -> bool:
 
 def asks_for_identity_or_place(question: str) -> bool:
     return bool(_DIRECT_FACT.search(_request(question)))
+
+
+# A service can have a bundled or sponsored price with no currency or digits.
+# A price term on a leading result is useful evidence even for an unfamiliar
+# way of describing the arrangement.
+_BUNDLED = re.compile(
+    r"\b(?:termasuk|tercakup|bebas biaya|disubsidi|bundled|sponsor\w*|waiver"
+    r"|on us|covered by|covers? (?:the )?(?:cost|charge|fee))\b",
+    re.I,
+)
+
+
+def has_cost_evidence(question: str, text: str, *, leader: bool) -> bool:
+    request = _request(question)
+    return bool(
+        _AMOUNT_REQUEST.search(request)
+        and (_BUNDLED.search(text) or (leader and _COST_HINT.search(text)))
+    )
