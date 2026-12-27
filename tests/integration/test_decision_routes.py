@@ -2,7 +2,6 @@
 
 import asyncio
 from dataclasses import replace
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -19,7 +18,7 @@ from threadkeep_core.routing import DecisionChoice
 
 
 @pytest.mark.integration
-async def test_selection_replay_owner_compare_and_swap_and_retry() -> None:
+async def test_selection_replay_owner_compare_and_swap_and_retry(routing_tenant: str) -> None:
     cfg = replace(
         ThreadkeepSettings.from_env(),
         enable_live_decisions=True,
@@ -28,7 +27,7 @@ async def test_selection_replay_owner_compare_and_swap_and_retry() -> None:
     )
     db = Database(cfg.database_url)
     repo = ThreadkeepRepository(db)
-    tid = "routes-" + uuid4().hex
+    tid = routing_tenant
     first = resolve_route(cfg, DecisionChoice(primary="gemini", fallback="mistral-nano"))
     new = resolve_route(cfg, DecisionChoice(primary="mistral-flash", fallback="gemini"))
 

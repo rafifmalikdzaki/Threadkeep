@@ -22,7 +22,7 @@ from threadkeep_worker.decisions import DecisionRunner
 
 
 @pytest.fixture
-async def setup():
+async def setup(routing_tenant):
     cfg = replace(
         ThreadkeepSettings.from_env(),
         model_provider="fixture",
@@ -36,7 +36,7 @@ async def setup():
     db = Database(cfg.database_url)
     repo = ThreadkeepRepository(db)
     runner = DecisionRunner(cfg, repo)
-    tid = "worker-" + uuid4().hex
+    tid = routing_tenant
 
     async def submit(primary="gemini", fallback="mistral-nano", economy=True):
         key = uuid4().hex

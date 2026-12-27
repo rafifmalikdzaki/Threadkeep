@@ -1,7 +1,6 @@
 """Clients can choose allowlisted targets, never arbitrary provider settings."""
 
 from dataclasses import replace
-from uuid import uuid4
 
 import pytest
 from asgi_lifespan import LifespanManager
@@ -14,7 +13,7 @@ from threadkeep_core.models import Principal
 
 
 @pytest.mark.integration
-async def test_routes_authorization_replay_and_inheritance():
+async def test_routes_authorization_replay_and_inheritance(routing_tenant):
     cfg = replace(
         ThreadkeepSettings.from_env(),
         enable_live_decisions=True,
@@ -23,7 +22,7 @@ async def test_routes_authorization_replay_and_inheritance():
         mistral_api_key="test-only-mistral",
     )
     app = create_app(cfg)
-    tenant = "api-route-" + uuid4().hex
+    tenant = routing_tenant
     basic = Principal(tenant_id=tenant, principal_id="owner")
     allowed = basic.model_copy(update={"scopes": (*basic.scopes, "jobs:live")})
 
