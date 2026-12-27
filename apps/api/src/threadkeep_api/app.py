@@ -35,6 +35,7 @@ from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.db import Database, to_psycopg_dsn
 from threadkeep_adapters.providers import MockIdempotentInboxProvider
+from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import (
     ApprovalConflictError,
     IdempotencyConflictError,
@@ -181,6 +182,7 @@ class AppContainer:
         self.settings = settings
         self.db = Database(settings.database_url)
         self.repo = ThreadkeepRepository(self.db)
+        self.recall = MemoryRecall(self.repo, settings)
         self.auth = Authenticator(settings)
         self.artifacts = LocalArtifactStore(settings.artifact_dir, settings.artifact_signing_secret)
         self.inbox = MockIdempotentInboxProvider(self.db)
@@ -188,6 +190,7 @@ class AppContainer:
 
     async def close(self) -> None:
         await self.broadcaster.stop()
+        await self.recall.close()
         await self.db.close()
 
 
@@ -815,21 +818,22 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         limit: int = Query(default=10, ge=1, le=50),
         principal: Principal = Depends(require_scope("memory:read")),
     ) -> dict[str, Any]:
-        items = await container.repo.search_memories(
+        matches = await container.recall.search(
             tenant_id=principal.tenant_id,
             principal_id=principal.principal_id,
             query=q,
             limit=limit,
-            use_vector_rrf=cfg.enable_pgvector,
         )
         return {
+            "backend": matches.backend,
+            "semantic_enabled": cfg.enable_mem0,
             "items": [
                 {
                     **m.model_dump(mode="json"),
                     "can_delete": m.owner_principal_id == principal.principal_id
                     and "memory:delete" in principal.scopes,
                 }
-                for m in items
+                for m in matches.items
             ],
             "can_write": "memory:write" in principal.scopes,
         }

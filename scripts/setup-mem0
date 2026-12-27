@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Install optional local embeddings without changing the application dependency graph.
+set -euo pipefail
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+state="$PWD/.threadkeep-data/mem0"
+mkdir -p "$state"
+export MEM0_DIR="$state" MEM0_TELEMETRY=false
+export HF_HOME="$state/huggingface" FASTEMBED_CACHE_PATH="$state/models"
+export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_XET=1
+cd integrations/mem0
+uv sync --locked
+.venv/bin/python -I rank.py --install
+# Run the actual offline protocol twice. The second request has a different scope.
+responses="$(.venv/bin/python -I -u rank.py <<'JSON'
+{"query":"Which shade do I prefer?","notes":["My favourite colour is blue."]}
+{"query":"Which shade do I prefer?","notes":["I like climbing mountains after work."]}
+JSON
+)"
+if [[ "$responses" != $'[0]\n[]' ]]; then
+  echo "Local semantic recall did not pass its isolation check." >&2
+  exit 1
+fi
+touch "$state/ready"
+echo "Mem0 local search is ready. Restart ./scripts/desktop to enable it."

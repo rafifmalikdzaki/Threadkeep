@@ -18,6 +18,7 @@ from threadkeep_adapters.providers import (
     MockNonIdempotentInboxProvider,
     ProviderFaultConfig,
 )
+from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.telemetry import configure_telemetry
 from threadkeep_worker.activities import ActivityDeps, ThreadkeepActivities
@@ -36,6 +37,7 @@ async def serve_worker(
 
     db = Database(cfg.database_url)
     repo = ThreadkeepRepository(db)
+    recall = MemoryRecall(repo, cfg)
     artifacts = LocalArtifactStore(cfg.artifact_dir, cfg.artifact_signing_secret)
 
     drop_once = os.environ.get("THREADKEEP_FAULT_DROP_RESPONSE_ONCE", "").lower() in {"1", "true"}
@@ -44,6 +46,7 @@ async def serve_worker(
     deps = ActivityDeps(
         settings=cfg,
         repo=repo,
+        recall=recall,
         artifacts=artifacts,
         idempotent_inbox=MockIdempotentInboxProvider(db, faults=effective_faults),
         non_idempotent_inbox=MockNonIdempotentInboxProvider(db, faults=effective_faults),
@@ -86,6 +89,7 @@ async def serve_worker(
         async with wf_worker, model_worker, tools_worker:
             await shutdown.wait()
     finally:
+        await recall.close()
         await db.close()
 
 

@@ -1,5 +1,6 @@
 """Persistent, opt-in recall is scoped to the reader, even with optional ranking."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
+from threadkeep_adapters.recall import LocalRanker
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
 from threadkeep_worker.activities import ThreadkeepActivities
@@ -96,7 +98,9 @@ async def test_replayed_consolidation_neither_duplicates_nor_restores_forgotten_
     async with LifespanManager(app):
         repo = app.state.container.repo
         await repo.ensure_tenant(tenant)
-        activities = ThreadkeepActivities(SimpleNamespace(settings=cfg, repo=repo))
+        activities = ThreadkeepActivities(
+            SimpleNamespace(settings=cfg, repo=repo, recall=app.state.container.recall)
+        )
         args = {
             "tenant_id": tenant,
             "thread_id": "trial",
@@ -111,3 +115,77 @@ async def test_replayed_consolidation_neither_duplicates_nor_restores_forgotten_
         assert await repo.delete_memory(**params, memory_id=first["memory_id"])
         assert first == await activities.consolidate_memory(args)
         assert not await repo.search_memories(**params, query="weekly", use_vector_rrf=True)
+
+
+async def test_semantic_search_prechecks_access_and_rechecks_erasure(monkeypatch):
+    cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=True)
+    app = create_app(cfg)
+    tenant = "local-rank-" + uuid4().hex
+    user = Principal(tenant_id=tenant, principal_id="reader")
+    headers = {"Authorization": "Bearer " + Authenticator(cfg).mint_local_dev_token(user)}
+    async with (
+        LifespanManager(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", headers=headers
+        ) as client,
+    ):
+        recaller = app.state.container.recall
+        url = "/v1/memory"
+        await client.post(url, json={"content": "Private reference to a lake."})
+        shared = (
+            await client.post(
+                url, json={"content": "Public colour recommendation.", "scope": "tenant"}
+            )
+        ).json()
+
+        async def forget(query, notes):
+            assert notes == ["Public colour recommendation."]
+            assert (await client.delete(url + "/" + shared["memory_id"])).status_code == 200
+            return [0]
+
+        monkeypatch.setattr(recaller.ranker, "rank", forget)
+        res = await recaller.search(
+            tenant_id=tenant, principal_id="reader", query="Shade?", shared_only=True
+        )
+        assert not res.items and res.backend == "mem0"
+
+        # When a child is missing, preserve access to safe lexical results.
+        async def unavailable():
+            raise FileNotFoundError
+
+        monkeypatch.undo()
+        monkeypatch.setattr(recaller.ranker, "_start", unavailable)
+        res = await client.get(url, params={"q": "the lake"})
+        assert res.json()["backend"] == "postgres-fallback"
+        assert len(res.json()["items"]) == 1
+        await client.post(url, json={"content": "Private reference to a lake."})
+        for index in range(4):
+            await client.post(
+                url, json={"content": f"Private lake {index} password=discard " + ("frost " * 90)}
+            )
+        prompt = await recaller.for_prompt(
+            tenant_id=tenant, principal_id="reader", query="lake", shared_only=False
+        )
+        assert len(prompt) == 3 and len({m.content for m in prompt}) == 3
+        assert all(len(m.content) <= 320 and "discard" not in m.content for m in prompt)
+
+
+@pytest.mark.parametrize("response", [b"[3]", b"[-1]", b"[true]", b"[0,0]", b'{"data":[]}', b"bad"])
+async def test_semantic_ranker_rejects_untrusted_indices(response):
+    async def drain():
+        pass
+
+    async def read():
+        return response
+
+    child = SimpleNamespace(
+        returncode=None,
+        stdin=SimpleNamespace(write=lambda _: None, drain=drain),
+        stdout=SimpleNamespace(readline=read),
+        kill=lambda: None,
+        wait=drain,
+    )
+    ranker = LocalRanker()
+    ranker._process = child
+    assert await ranker.rank("query", ["note"]) is None
+    assert ranker._process is None

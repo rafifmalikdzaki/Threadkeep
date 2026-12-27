@@ -10,6 +10,7 @@ from typing import Any
 from threadkeep_adapters.attempts import DecisionLedger, Step
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.model import estimate_model_cost
+from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.routing import resolve_route, target_model, validate_route
 from threadkeep_core.models import (
@@ -59,7 +60,13 @@ def _failure_outcome(exc: Exception) -> str:
 
 
 class DecisionRunner:
-    def __init__(self, cfg: ThreadkeepSettings, repo: ThreadkeepRepository) -> None:
+    def __init__(
+        self,
+        cfg: ThreadkeepSettings,
+        repo: ThreadkeepRepository,
+        recall: MemoryRecall | None = None,
+    ) -> None:
+        self.recall = recall or MemoryRecall(repo, cfg)
         self.cfg = cfg
         self.repo = repo
         self.ledger = DecisionLedger(repo.database)
@@ -137,15 +144,12 @@ class DecisionRunner:
 
         memories: list[MemoryRecord] = []
         if route.use_memory and route.live:
-            memories = await self.repo.search_memories(
+            memories = await self.recall.for_prompt(
                 tenant_id=step.tenant,
                 principal_id=owner,
                 shared_only=True,
                 query=cp.objective,
-                limit=3,
-                use_vector_rrf=self.cfg.enable_pgvector,
             )
-            memories = [m.model_copy(update={"content": m.content[:320]}) for m in memories]
         compact = bool(report and economy)
         if compact and report and comparison:
             context = review_context(cp, comparison, report, memories)
@@ -181,7 +185,7 @@ class DecisionRunner:
             request,
             comparison,
             report,
-            len(memories),
+            len(memories) if compact or not context.compacted else 0,
             cp.budget_config.daily_tenant_spend_usd,
         )
 

@@ -68,6 +68,7 @@ class ThreadkeepSettings:
         default_factory=lambda: frozenset({"local-review", "local-staging-inbox"})
     )
     enable_pgvector: bool = False
+    enable_mem0: bool = False
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4317"
@@ -104,6 +105,13 @@ class ThreadkeepSettings:
             default_model = gemini_model
         else:
             default_model = "fixture-deterministic-v1"
+        desktop = (
+            _env_bool("THREADKEEP_INTERACTIVE_DESKTOP")
+            and os.environ.get("THREADKEEP_ENV", "development") == "development"
+            and os.environ.get("THREADKEEP_AUTH_MODE", "local_dev") == "local_dev"
+            and os.environ.get("THREADKEEP_API_HOST", "127.0.0.1")
+            in {"127.0.0.1", "localhost", "::1"}
+        )
         settings = cls(
             env=os.environ.get("THREADKEEP_ENV", "development"),
             auth_mode=os.environ.get("THREADKEEP_AUTH_MODE", "local_dev"),
@@ -128,11 +136,7 @@ class ThreadkeepSettings:
             enable_live_chat=_env_bool("THREADKEEP_ENABLE_LIVE_CHAT"),
             enable_live_decisions=_env_bool(
                 "THREADKEEP_ENABLE_LIVE_DECISIONS",
-                _env_bool("THREADKEEP_INTERACTIVE_DESKTOP")
-                and os.environ.get("THREADKEEP_ENV", "development") == "development"
-                and os.environ.get("THREADKEEP_AUTH_MODE", "local_dev") == "local_dev"
-                and os.environ.get("THREADKEEP_API_HOST", "127.0.0.1")
-                in {"127.0.0.1", "localhost", "::1"},
+                desktop,
             ),
             enable_deterministic_fast_path=_env_bool(
                 "THREADKEEP_ENABLE_DETERMINISTIC_FAST_PATH", True
@@ -161,6 +165,9 @@ class ThreadkeepSettings:
             writes_disabled=_env_bool("THREADKEEP_WRITES_DISABLED", False),
             allowed_destinations=dests,
             enable_pgvector=_env_bool("THREADKEEP_ENABLE_PGVECTOR", False),
+            enable_mem0=_env_bool(
+                "THREADKEEP_ENABLE_MEM0", desktop and Path(".threadkeep-data/mem0/ready").is_file()
+            ),
             otel_enabled=_env_bool("THREADKEEP_OTEL_ENABLED", False),
             otel_endpoint=os.environ.get(
                 "THREADKEEP_OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317"

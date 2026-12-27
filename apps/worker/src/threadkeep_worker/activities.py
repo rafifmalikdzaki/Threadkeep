@@ -18,6 +18,7 @@ from threadkeep_adapters.providers import (
     MockNonIdempotentInboxProvider,
     SimulatedLostResponseError,
 )
+from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.telemetry import OPERATIONS_EXECUTED, STEP_DURATION_SECONDS
 from threadkeep_core.experiment import DEFAULT_DROP_THRESHOLD, compare_experiment_runs
@@ -55,6 +56,7 @@ class ActivityDeps:
     artifacts: LocalArtifactStore
     idempotent_inbox: MockIdempotentInboxProvider
     non_idempotent_inbox: MockNonIdempotentInboxProvider
+    recall: MemoryRecall | None = None
 
     def provider_for(self, provider_mode: str) -> InboxProviderPort:
         if provider_mode == "non_idempotent":
@@ -67,7 +69,7 @@ class ThreadkeepActivities:
 
     def __init__(self, deps: ActivityDeps) -> None:
         self._deps = deps
-        self._decisions = DecisionRunner(deps.settings, deps.repo)
+        self._decisions = DecisionRunner(deps.settings, deps.repo, deps.recall)
 
     @activity.defn(name="prepare_experiment_evidence")
     async def prepare_experiment_evidence(self, args: dict[str, Any]) -> dict[str, Any]:
