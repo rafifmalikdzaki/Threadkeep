@@ -32,3 +32,4 @@ if not (isinstance(scores, list) and len(scores) == 2 and all(type(x) is int for
 fi
 touch "$state/ready"
 echo "Mem0 local search is ready. Restart ./scripts/desktop to enable it."
+echo "To test stricter filtering, run ./scripts/align --apply with local PostgreSQL running."

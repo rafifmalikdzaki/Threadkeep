@@ -139,3 +139,32 @@ def test_extreme_reader_margins_remain_in_the_wire_range(logit, expected):
     value = answer_margin((model, tokenizer), "question", "answer")
     assert value == expected
     assert _parse_answers([value], 1) == [expected]
+
+
+@pytest.mark.integration
+async def test_older_installation_keeps_semantic_search_when_reader_is_missing(
+    tmp_path, monkeypatch
+):
+    from pathlib import Path
+
+    from threadkeep_adapters.recall import LocalRanker
+
+    # Reuse the installed embeddings in an otherwise empty legacy state
+    # directory. Never move, overwrite or uninstall the operator's models.
+    previous = Path(".threadkeep-data/mem0").resolve()
+    state = tmp_path / ".threadkeep-data" / "mem0"
+    state.mkdir(parents=True)
+    (state / "models").symlink_to(previous / "models", target_is_directory=True)
+    (state / "ready").touch()
+    monkeypatch.chdir(tmp_path)
+    ranker = LocalRanker(sentences=True, answers=True)
+    question = "Which shade do I prefer?"
+    notes = ["My favourite colour is blue."]
+    try:
+        first = await ranker.rank(question, notes)
+        assert first and first[0] and first[0][0][0] == 0
+        assert await ranker.assess(question, notes) is None
+        assert await ranker.rank(question, notes) == first
+        assert not (state / "answerability").exists()
+    finally:
+        await ranker.close()

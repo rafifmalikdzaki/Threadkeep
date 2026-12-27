@@ -61,10 +61,11 @@ The worker records up to three source IDs in prompt order, the backend and polic
 
 ### Optional local Mem0 search
 
-The installer downloads the locked dependencies and public model weights. Run it once from a source checkout. Restart the desktop after setup.
+The installer downloads the locked dependencies and public model weights. Run it again when upgrading an older installation so the local answer reader is available. Start the local Compose PostgreSQL service before running the optional evaluation.
 
 ```bash
 ./scripts/setup-mem0
+./scripts/align --apply   # Optional. Re-evaluate and activate a strict winner locally.
 ./scripts/desktop
 ```
 
@@ -73,8 +74,9 @@ The development launcher recognizes a successful setup. For separately started p
 [Mem0 OSS](../../integrations/mem0/pyproject.toml) runs as a local child using FastEmbed and the English `BAAI/bge-small-en-v1.5` encoder. A local Qdrant index and SQLite history live in memory for the lookup. Mem0 runs with `infer=False`, telemetry off, offline model loading and no inherited provider credentials. It requires no Mem0 cloud account or paid extraction call.
 
 1. PostgreSQL filters by tenant, principal, visibility, validity, corroboration and deletion. For chat prompts it excludes the reader's hidden notes before ranking and rechecks them afterward. Up to 24 candidates come from lexical matches and recent notes. An older note with no lexical match can fall outside this set.
-2. The child ranks up to 512 characters per candidate against the query, returns positions and clears its temporary stores. Threadkeep combines the ranks with the SQL matches. It rechecks visibility and deletion in PostgreSQL before returning content.
-3. If the ranker is missing, busy or times out, the app continues with PostgreSQL. The search result reports `mem0`, `postgres` or `postgres-fallback`. The first semantic request also pays the local model startup time.
+2. The child ranks up to 512 redacted characters per candidate. It returns positions and similarity scores and clears its temporary stores. Only the full query can nominate a match. Extra sentence searches can help keep a match when the user asks a follow-up. Threadkeep combines the full query ranking with SQL results and rechecks visibility.
+3. Policies with an answer reader check at most the original three excerpts for a short question. Each check uses one redacted excerpt of up to 320 characters. The reader returns a score. It cannot add notes, issue instructions or call a provider. PostgreSQL rechecks access after scoring. **Prefer** protects a matching note from the filter. Direct keyword searches still find notes so the reader can edit, hide or delete them.
+4. If Mem0 is missing, busy or times out, the app continues with PostgreSQL. If only the answer reader is unavailable, affected prompts use the original hybrid ranking. The saved sources record the effective policy. Search reports `mem0`, `postgres` or `postgres-fallback`. Starting the local models adds latency to the first request.
 
 ## Persistence and access
 
