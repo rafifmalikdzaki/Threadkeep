@@ -44,8 +44,11 @@ class JobDraft(ChatData):
     threshold: Score | None = None
 
 
-class ChatReply(ChatData):
+class ChatText(ChatData):
     text: str = Field(min_length=1, max_length=32000, pattern=r"^[^\x00]+$")
+
+
+class ChatReply(ChatText):
     draft: JobDraft | None = None
 
 

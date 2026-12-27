@@ -65,7 +65,8 @@ async def test_general_chat_uses_one_typed_request_and_user_history(
         # Only the structured final response schema is offered. No executable tools.
         assert len(body["tools"]) == 1
         tool = body["tools"][0]["function"]
-        assert "text" in tool["parameters"]["properties"]
+        assert set(tool["parameters"]["properties"]) == {"text"}
+        assert "macro-F1" not in body["messages"][0]["content"]
         return httpx.Response(
             200,
             json={
@@ -85,9 +86,7 @@ async def test_general_chat_uses_one_typed_request_and_user_history(
                                     "type": "function",
                                     "function": {
                                         "name": tool["name"],
-                                        "arguments": json.dumps(
-                                            {"text": "A quiet sky.", "draft": {"threshold": "0.33"}}
-                                        ),
+                                        "arguments": json.dumps({"text": "A quiet sky."}),
                                     },
                                 }
                             ],
@@ -121,3 +120,53 @@ async def test_general_chat_uses_one_typed_request_and_user_history(
     assert result.reply.text == "A quiet sky." and result.reply.draft is None
     assert result.estimated_cost_usd == Decimal("0.000195")
     assert len(requests) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("intent", ["chat", "draft"])
+async def test_gemini_chat_output_budget_and_usage(monkeypatch, intent):
+    from google.genai import models, types
+
+    calls = []
+
+    async def gemini(client, *, model, contents, config, **kwargs):
+        conf = types.GenerateContentConfig.model_validate(config)
+        calls.append(model)
+        assert conf.max_output_tokens == 4096
+        assert conf.thinking_config.thinking_level.value == "MINIMAL"
+        (fn,) = [fn for t in conf.tools for fn in t.function_declarations]
+        args = {"text": "Ready."}
+        if intent == "draft":
+            args["draft"] = {"threshold": "0.02"}
+        assert set(fn.parameters_json_schema["properties"]) == set(args)
+        return types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(
+                        role="model", parts=[types.Part.from_function_call(name=fn.name, args=args)]
+                    ),
+                    finish_reason="STOP",
+                )
+            ],
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=100,
+                candidates_token_count=25,
+                thoughts_token_count=10,
+                total_token_count=135,
+            ),
+        )
+
+    monkeypatch.setattr(models.AsyncModels, "generate_content", gemini)
+    cfg = ThreadkeepSettings(
+        enable_live_chat=True, gemini_api_key="test", gemini_thinking_level="minimal"
+    )
+    result = await ChatAdapter(cfg, chat_models(cfg)["gemini"]).reply(
+        ChatContext(message="Use threshold 0.02", intent=intent, history=[])
+    )
+    assert calls == [cfg.gemini_model]
+    assert result.reply.text == "Ready."
+    assert result.reply.draft == (
+        JobDraft(threshold=Decimal("0.02")) if intent == "draft" else None
+    )
+    assert result.input_tokens == 100 and result.output_tokens == 35
+    assert result.estimated_cost_usd == Decimal("0.000155")
