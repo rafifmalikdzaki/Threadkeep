@@ -230,3 +230,27 @@ def test_active_result_distinguishes_empty_answers_from_relevant_hits(tmp_path):
     assert read_evaluation(tmp_path) is None
     with pytest.raises(ValueError):
         read_state(tmp_path)
+
+
+def test_graceful_termination_unwinds_the_sandbox_without_promoting(tmp_path, monkeypatch):
+    import signal
+    from contextlib import contextmanager
+
+    closed = []
+
+    @contextmanager
+    def sandbox(*, semantic):
+        try:
+            yield ThreadkeepSettings(enable_mem0=semantic)
+        finally:
+            closed.append(True)
+
+    async def interrupted(*_):
+        align._terminate(signal.SIGTERM, None)
+
+    monkeypatch.setattr(align, "sandbox", sandbox)
+    monkeypatch.setattr(align, "run", interrupted)
+    with pytest.raises(SystemExit) as stop:
+        align.cycle(tmp_path, apply=True)
+    assert stop.value.code == 128 + signal.SIGTERM
+    assert closed == [True] and not list(tmp_path.iterdir())

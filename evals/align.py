@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import json
 import os
+import signal
 import sys
 import tempfile
 from collections.abc import Iterator
@@ -216,7 +217,13 @@ def main() -> int:
     return 2 if output.get("outcome") == "rejected" else 0
 
 
+def _terminate(signum: int, _frame: object) -> None:
+    # Unwind the ranker, SQL pool and temporary database on a graceful stop.
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _terminate)
     try:
         sys.exit(main())
     except (ValueError, OSError, RuntimeError) as exc:
