@@ -44,7 +44,7 @@ jobs:
         run: |
           uv run --locked ruff format --check .
           uv run --locked ruff check .
-          uv run --locked mypy apps packages
+          uv run --locked mypy apps packages evals
 
       - name: Run migrations
         run: uv run --locked alembic upgrade head
@@ -82,8 +82,10 @@ jobs:
       - name: Verify Pages script
         run: node --check site/app.js
 
-      - name: Run deterministic evaluation release gates
-        run: ./scripts/eval
+      - name: Check alignment, recorded Mem0 rankings and fresh SQL retrieval
+        run: |
+          ./scripts/eval
+          ./scripts/align --postgres-only
 
       - name: Verify CLI entrypoint
         run: uv run --locked --package threadkeep-cli threadkeep --help
