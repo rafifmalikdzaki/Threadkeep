@@ -1,0 +1,108 @@
+name: Threadkeep CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: threadkeep
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d threadkeep"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      temporal:
+        image: temporalio/temporal:latest
+        ports:
+          - 7233:7233
+        options: >-
+          --entrypoint /bin/sh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.7"
+          enable-cache: true
+
+      - name: Verify lockfile and sync workspace
+        run: |
+          uv lock --check
+          uv sync --locked --all-packages --all-groups
+
+      - name: Format, lint, and strict typecheck
+        run: |
+          uv run --locked ruff format --check .
+          uv run --locked ruff check .
+          uv run --locked mypy apps packages
+
+      - name: Run migrations
+        run: uv run --locked alembic upgrade head
+
+      - name: Run unit, contract, integration, replay, and fault tests
+        run: uv run --locked pytest -q -m "not e2e"
+
+      - name: Run deterministic evaluation release gates
+        run: ./scripts/eval
+
+      - name: Verify CLI entrypoint
+        run: uv run --locked --package threadkeep-cli threadkeep --help
+
+  container-and-supply-chain:
+    runs-on: ubuntu-latest
+    needs: [verify]
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production image and capture digest
+        run: |
+          docker build -t threadkeep:ci .
+          docker inspect --format='{{.Id}}' threadkeep:ci > image-digest.txt
+          cat image-digest.txt
+
+      - name: Container entrypoint smoke tests (read-only rootfs, arbitrary UID)
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --user 10001:0 threadkeep:ci threadkeep --help
+          docker run --rm --read-only --tmpfs /tmp --user 10001:0 threadkeep:ci python -c "import threadkeep_api, threadkeep_worker, threadkeep_relay, threadkeep_cli; print('OK')"
+
+      - name: Generate SPDX SBOM with Syft
+        uses: anchore/sbom-action@v0
+        with:
+          image: threadkeep:ci
+          format: spdx-json
+          output-file: threadkeep-sbom.spdx.json
+
+      - name: Scan container image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: threadkeep:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Upload SBOM & digest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-attestation
+          path: |
+            image-digest.txt
+            threadkeep-sbom.spdx.json

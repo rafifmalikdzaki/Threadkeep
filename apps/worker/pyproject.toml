@@ -1,0 +1,23 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<1.0"]
+build-backend = "uv_build"
+
+[project]
+name = "threadkeep-worker"
+version = "0.1.0"
+description = "Temporal workflows, activities, and split task-queue workers for Threadkeep"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "threadkeep-core",
+    "threadkeep-runtime",
+    "threadkeep-adapters",
+    "temporalio>=1.10.0,<2.0",
+]
+
+[project.scripts]
+threadkeep-worker = "threadkeep_worker.main:run"
+
+[tool.uv.sources]
+threadkeep-core = { workspace = true }
+threadkeep-runtime = { workspace = true }
+threadkeep-adapters = { workspace = true }

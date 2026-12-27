@@ -1,0 +1,32 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<1.0"]
+build-backend = "uv_build"
+
+[project]
+name = "threadkeep-adapters"
+version = "0.1.0"
+description = "PostgreSQL/RLS, Pydantic AI, tools, artifacts, auth, and telemetry adapters"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "threadkeep-core",
+    "threadkeep-runtime",
+    "sqlalchemy[asyncio]>=2.0.38,<3.0",
+    "psycopg[binary,pool]>=3.2.4,<4.0",
+    "alembic>=1.14.0,<2.0",
+    "pydantic-ai-slim[openai]>=0.1.0",
+    "httpx>=0.28.1,<1.0",
+    "PyJWT[crypto]>=2.10.0,<3.0",
+    "opentelemetry-api>=1.30.0,<2.0",
+    "opentelemetry-sdk>=1.30.0,<2.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.30.0,<2.0",
+    "prometheus-client>=0.21.0,<1.0",
+    "structlog>=25.1.0,<26.0",
+]
+
+[project.optional-dependencies]
+s3 = ["boto3>=1.37.0"]
+pgvector = ["pgvector>=0.3.6"]
+
+[tool.uv.sources]
+threadkeep-core = { workspace = true }
+threadkeep-runtime = { workspace = true }

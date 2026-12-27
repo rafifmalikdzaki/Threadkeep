@@ -1,0 +1,1854 @@
+"""PostgreSQL async repositories with RLS, SKIP LOCKED outbox, ledger, approvals, and memory."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import text
+
+from threadkeep_adapters.db import Database
+from threadkeep_core.ids import (
+    logical_operation_id,
+    new_id,
+    payload_digest,
+    workflow_id_for_thread,
+)
+from threadkeep_core.models import (
+    ApprovalRecord,
+    ApprovalStatus,
+    Checkpoint,
+    Decision,
+    JobRecord,
+    JobStatus,
+    MemoryKind,
+    MemoryRecord,
+    OperationRecord,
+    OperationStatus,
+    migrate_checkpoint,
+)
+from threadkeep_core.transitions import TransitionEvent, apply_transition
+from threadkeep_runtime.memory import reciprocal_rank_fusion
+
+
+class IdempotencyConflictError(Exception):
+    """Raised when an idempotency key is reused with a different payload (HTTP 409)."""
+
+
+class OptimisticConcurrencyError(Exception):
+    """Raised when an expected revision or fencing token does not match."""
+
+
+class ApprovalConflictError(Exception):
+    """Raised when an approval is stale, expired, already decided, or payload-mismatched."""
+
+
+@dataclass(frozen=True, slots=True)
+class IngressResult:
+    tenant_id: str
+    thread_id: str
+    job_id: str
+    workflow_id: str
+    event_id: str
+    thread_seq: int
+    replayed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedOutboxRow:
+    outbox_id: int
+    tenant_id: str
+    thread_id: str
+    job_id: str
+    workflow_id: str
+    event_id: str
+    thread_seq: int
+    signal_name: str
+    payload: dict[str, Any]
+    attempts: int
+    max_attempts: int
+
+
+def _text_to_embedding_16(content: str) -> str:
+    """Deterministic lightweight 16-d hashed bag-of-words embedding for local pgvector tests."""
+    vec = [0.0] * 16
+    tokens = [tok.strip(".,!?:;()[]{}\"'").lower() for tok in content.split()]
+    for tok in tokens:
+        if not tok:
+            continue
+        idx = sum(ord(ch) for ch in tok) % 16
+        vec[idx] += 1.0
+    norm = sum(x * x for x in vec) ** 0.5
+    if norm > 0:
+        vec = [x / norm for x in vec]
+    return "[" + ",".join(f"{x:.6f}" for x in vec) + "]"
+
+
+class ThreadkeepRepository:
+    """Transactional PostgreSQL persistence facade enforcing RLS on all tenant operations."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    async def ensure_tenant(self, tenant_id: str, name: str | None = None) -> None:
+        async with self._db.admin_tx() as conn:
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO tenants (tenant_id, name)
+                    VALUES (:tid, :name)
+                    ON CONFLICT (tenant_id) DO NOTHING
+                    """
+                ),
+                {"tid": tenant_id, "name": name or tenant_id},
+            )
+
+    async def submit_job_ingress(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        thread_id: str,
+        objective: str,
+        idempotency_key: str,
+        input_payload: dict[str, Any],
+        parent_job_id: str | None = None,
+        effect_reuse_policy: str = "reuse_confirmed",
+    ) -> IngressResult:
+        """Atomically insert inbox event, thread sequence, job, checkpoint, and outbox row."""
+        canonical = {
+            "thread_id": thread_id,
+            "objective": objective,
+            "input_payload": input_payload,
+            "parent_job_id": parent_job_id,
+        }
+        digest = payload_digest(canonical)
+        wf_id = workflow_id_for_thread(tenant_id, thread_id)
+
+        await self.ensure_tenant(tenant_id)
+
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT event_id, thread_id, job_id, thread_seq, payload_digest
+                        FROM inbox_events
+                        WHERE tenant_id = :tid AND idempotency_key = :ikey
+                        """
+                        ),
+                        {"tid": tenant_id, "ikey": idempotency_key},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+
+            if existing is not None:
+                if existing["payload_digest"] != digest:
+                    raise IdempotencyConflictError(
+                        f"Idempotency key '{idempotency_key}' already used with a different payload."
+                    )
+                return IngressResult(
+                    tenant_id=tenant_id,
+                    thread_id=str(existing["thread_id"]),
+                    job_id=str(existing["job_id"]),
+                    workflow_id=wf_id,
+                    event_id=str(existing["event_id"]),
+                    thread_seq=int(existing["thread_seq"]),
+                    replayed=True,
+                )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO threads (tenant_id, thread_id, workflow_id, next_seq)
+                    VALUES (:tid, :thid, :wfid, 0)
+                    ON CONFLICT (tenant_id, thread_id) DO NOTHING
+                    """
+                ),
+                {"tid": tenant_id, "thid": thread_id, "wfid": wf_id},
+            )
+
+            seq_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE threads
+                        SET next_seq = next_seq + 1, updated_at = NOW()
+                        WHERE tenant_id = :tid AND thread_id = :thid
+                        RETURNING next_seq
+                        """
+                        ),
+                        {"tid": tenant_id, "thid": thread_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            thread_seq = int(seq_row["next_seq"])
+
+            job_id = new_id("job")
+            event_id = new_id("evt")
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO jobs (
+                        tenant_id, job_id, thread_id, workflow_id, status, revision,
+                        objective, wake_condition, parent_job_id, effect_reuse_policy, created_by
+                    )
+                    VALUES (
+                        :tid, :jid, :thid, :wfid, :status, 0,
+                        :objective, 'Queued for Temporal workflow pickup', :parent_job_id,
+                        :reuse_policy, :created_by
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "thid": thread_id,
+                    "wfid": wf_id,
+                    "status": JobStatus.QUEUED.value,
+                    "objective": objective,
+                    "parent_job_id": parent_job_id,
+                    "reuse_policy": effect_reuse_policy,
+                    "created_by": principal_id,
+                },
+            )
+
+            initial_checkpoint = Checkpoint(
+                objective=objective,
+                next_step="Inspect incoming evidence and evaluate acceptance criteria.",
+                last_processed_seq=thread_seq,
+                wake_condition="Queued for Temporal workflow pickup",
+            )
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO checkpoints (
+                        tenant_id, job_id, revision, transition_id, schema_version, payload
+                    )
+                    VALUES (:tid, :jid, 0, :trid, 2, CAST(:payload AS JSONB))
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "trid": f"init:{event_id}",
+                    "payload": initial_checkpoint.model_dump_json(),
+                },
+            )
+
+            event_payload = {
+                "event_id": event_id,
+                "tenant_id": tenant_id,
+                "thread_id": thread_id,
+                "job_id": job_id,
+                "thread_seq": thread_seq,
+                "event_type": "job_submitted",
+                "objective": objective,
+                "input_payload": input_payload,
+                "principal_id": principal_id,
+            }
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO inbox_events (
+                        tenant_id, event_id, thread_id, job_id, thread_seq,
+                        idempotency_key, payload_digest, event_type, payload
+                    )
+                    VALUES (
+                        :tid, :eid, :thid, :jid, :seq,
+                        :ikey, :digest, 'job_submitted', CAST(:payload AS JSONB)
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "eid": event_id,
+                    "thid": thread_id,
+                    "jid": job_id,
+                    "seq": thread_seq,
+                    "ikey": idempotency_key,
+                    "digest": digest,
+                    "payload": json.dumps(event_payload),
+                },
+            )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO outbox_events (
+                        tenant_id, thread_id, job_id, workflow_id, event_id,
+                        thread_seq, signal_name, payload, status
+                    )
+                    VALUES (
+                        :tid, :thid, :jid, :wfid, :eid,
+                        :seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "thid": thread_id,
+                    "jid": job_id,
+                    "wfid": wf_id,
+                    "eid": event_id,
+                    "seq": thread_seq,
+                    "payload": json.dumps(event_payload),
+                },
+            )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO timeline_events (
+                        tenant_id, job_id, thread_id, transition_id, event_type, summary, payload
+                    )
+                    VALUES (
+                        :tid, :jid, :thid, :trid, 'job_queued', :summary, CAST(:payload AS JSONB)
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "thid": thread_id,
+                    "trid": f"queued:{event_id}",
+                    "summary": f"Job queued on thread {thread_id} (seq={thread_seq}).",
+                    "payload": json.dumps({"event_id": event_id, "thread_seq": thread_seq}),
+                },
+            )
+
+            return IngressResult(
+                tenant_id=tenant_id,
+                thread_id=thread_id,
+                job_id=job_id,
+                workflow_id=wf_id,
+                event_id=event_id,
+                thread_seq=thread_seq,
+                replayed=False,
+            )
+
+    async def enqueue_thread_event(
+        self,
+        *,
+        tenant_id: str,
+        thread_id: str,
+        job_id: str,
+        event_type: str,
+        idempotency_key: str,
+        payload: dict[str, Any],
+    ) -> IngressResult:
+        """Atomically append a follow-up event (input, approval, cancel, feed) to inbox + outbox."""
+        wf_id = workflow_id_for_thread(tenant_id, thread_id)
+        digest = payload_digest({"job_id": job_id, "event_type": event_type, "payload": payload})
+
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT event_id, thread_id, job_id, thread_seq, payload_digest
+                        FROM inbox_events
+                        WHERE tenant_id = :tid AND idempotency_key = :ikey
+                        """
+                        ),
+                        {"tid": tenant_id, "ikey": idempotency_key},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
+                if existing["payload_digest"] != digest:
+                    raise IdempotencyConflictError(
+                        f"Idempotency key '{idempotency_key}' already used with a different payload."
+                    )
+                return IngressResult(
+                    tenant_id=tenant_id,
+                    thread_id=str(existing["thread_id"]),
+                    job_id=str(existing["job_id"]),
+                    workflow_id=wf_id,
+                    event_id=str(existing["event_id"]),
+                    thread_seq=int(existing["thread_seq"]),
+                    replayed=True,
+                )
+
+            seq_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE threads
+                        SET next_seq = next_seq + 1, updated_at = NOW()
+                        WHERE tenant_id = :tid AND thread_id = :thid
+                        RETURNING next_seq
+                        """
+                        ),
+                        {"tid": tenant_id, "thid": thread_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            thread_seq = int(seq_row["next_seq"])
+            event_id = new_id("evt")
+
+            envelope = {
+                "event_id": event_id,
+                "tenant_id": tenant_id,
+                "thread_id": thread_id,
+                "job_id": job_id,
+                "thread_seq": thread_seq,
+                "event_type": event_type,
+                "payload": payload,
+            }
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO inbox_events (
+                        tenant_id, event_id, thread_id, job_id, thread_seq,
+                        idempotency_key, payload_digest, event_type, payload
+                    )
+                    VALUES (
+                        :tid, :eid, :thid, :jid, :seq,
+                        :ikey, :digest, :etype, CAST(:payload AS JSONB)
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "eid": event_id,
+                    "thid": thread_id,
+                    "jid": job_id,
+                    "seq": thread_seq,
+                    "ikey": idempotency_key,
+                    "digest": digest,
+                    "etype": event_type,
+                    "payload": json.dumps(envelope),
+                },
+            )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO outbox_events (
+                        tenant_id, thread_id, job_id, workflow_id, event_id,
+                        thread_seq, signal_name, payload, status
+                    )
+                    VALUES (
+                        :tid, :thid, :jid, :wfid, :eid,
+                        :seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "thid": thread_id,
+                    "jid": job_id,
+                    "wfid": wf_id,
+                    "eid": event_id,
+                    "seq": thread_seq,
+                    "payload": json.dumps(envelope),
+                },
+            )
+
+            return IngressResult(
+                tenant_id=tenant_id,
+                thread_id=thread_id,
+                job_id=job_id,
+                workflow_id=wf_id,
+                event_id=event_id,
+                thread_seq=thread_seq,
+                replayed=False,
+            )
+
+    # ---- Outbox Relay Operations ----
+
+    async def claim_outbox_batch(
+        self,
+        *,
+        worker_id: str,
+        batch_size: int = 20,
+        lease_seconds: int = 15,
+    ) -> list[ClaimedOutboxRow]:
+        """Claim due outbox rows with SKIP LOCKED and commit before any network I/O."""
+        async with self._db.relay_tx() as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        WITH due AS (
+                            SELECT outbox_id
+                            FROM outbox_events
+                            WHERE (status = 'pending' AND next_attempt_at <= NOW())
+                               OR (status = 'leased' AND leased_until <= NOW())
+                            ORDER BY outbox_id
+                            LIMIT :batch_size
+                            FOR UPDATE SKIP LOCKED
+                        )
+                        UPDATE outbox_events o
+                        SET status = 'leased',
+                            lease_owner = :worker_id,
+                            leased_until = NOW() + make_interval(secs => :lease_secs),
+                            attempts = o.attempts + 1
+                        FROM due
+                        WHERE o.outbox_id = due.outbox_id
+                        RETURNING
+                            o.outbox_id, o.tenant_id, o.thread_id, o.job_id,
+                            o.workflow_id, o.event_id, o.thread_seq, o.signal_name,
+                            o.payload, o.attempts, o.max_attempts
+                        """
+                        ),
+                        {
+                            "batch_size": batch_size,
+                            "worker_id": worker_id,
+                            "lease_secs": lease_seconds,
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            )
+
+        return [
+            ClaimedOutboxRow(
+                outbox_id=int(r["outbox_id"]),
+                tenant_id=str(r["tenant_id"]),
+                thread_id=str(r["thread_id"]),
+                job_id=str(r["job_id"]),
+                workflow_id=str(r["workflow_id"]),
+                event_id=str(r["event_id"]),
+                thread_seq=int(r["thread_seq"]),
+                signal_name=str(r["signal_name"]),
+                payload=dict(r["payload"]),
+                attempts=int(r["attempts"]),
+                max_attempts=int(r["max_attempts"]),
+            )
+            for r in rows
+        ]
+
+    async def ack_outbox(self, outbox_id: int) -> None:
+        async with self._db.relay_tx() as conn:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE outbox_events
+                    SET status = 'delivered', delivered_at = NOW(), leased_until = NULL
+                    WHERE outbox_id = :oid
+                    """
+                ),
+                {"oid": outbox_id},
+            )
+
+    async def fail_outbox(
+        self, outbox_id: int, error: str, attempts: int, max_attempts: int
+    ) -> str:
+        """Apply bounded exponential backoff or quarantine poison record."""
+        if attempts >= max_attempts:
+            new_status = "quarantined"
+            backoff_secs = 0
+        else:
+            new_status = "pending"
+            backoff_secs = min(60, 2 ** min(attempts, 6))
+
+        async with self._db.relay_tx() as conn:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE outbox_events
+                    SET status = :status,
+                        last_error = :err,
+                        leased_until = NULL,
+                        next_attempt_at = NOW() + make_interval(secs => :backoff)
+                    WHERE outbox_id = :oid
+                    """
+                ),
+                {
+                    "oid": outbox_id,
+                    "status": new_status,
+                    "err": error[:500],
+                    "backoff": backoff_secs,
+                },
+            )
+        return new_status
+
+    async def redeliver_quarantined_outbox(
+        self, *, tenant_id: str, outbox_id: int, principal_id: str
+    ) -> bool:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            res = await conn.execute(
+                text(
+                    """
+                    UPDATE outbox_events
+                    SET status = 'pending', attempts = 0, next_attempt_at = NOW(), last_error = NULL
+                    WHERE tenant_id = :tid AND outbox_id = :oid AND status = 'quarantined'
+                    RETURNING outbox_id
+                    """
+                ),
+                {"tid": tenant_id, "oid": outbox_id},
+            )
+            found = res.first() is not None
+            if found:
+                await conn.execute(
+                    text(
+                        """
+                        INSERT INTO audit_log (tenant_id, principal_id, action, resource_type, resource_id, outcome)
+                        VALUES (:tid, :pid, 'outbox.redeliver', 'outbox_event', :rid, 'accepted')
+                        """
+                    ),
+                    {"tid": tenant_id, "pid": principal_id, "rid": str(outbox_id)},
+                )
+            return found
+
+    # ---- Jobs, Checkpoints, Decisions, Timeline ----
+
+    async def get_job(self, *, tenant_id: str, job_id: str) -> JobRecord | None:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("SELECT * FROM jobs WHERE tenant_id = :tid AND job_id = :jid"),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        return JobRecord(
+            job_id=str(row["job_id"]),
+            tenant_id=str(row["tenant_id"]),
+            thread_id=str(row["thread_id"]),
+            workflow_id=str(row["workflow_id"]),
+            temporal_run_id=row["temporal_run_id"],
+            status=JobStatus(row["status"]),
+            revision=int(row["revision"]),
+            objective=str(row["objective"]),
+            wake_condition=row["wake_condition"],
+            parent_job_id=row["parent_job_id"],
+            effect_reuse_policy=row["effect_reuse_policy"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    async def get_latest_checkpoint(self, *, tenant_id: str, job_id: str) -> Checkpoint | None:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT payload
+                        FROM checkpoints
+                        WHERE tenant_id = :tid AND job_id = :jid
+                        ORDER BY revision DESC
+                        LIMIT 1
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        return migrate_checkpoint(dict(row["payload"]))
+
+    async def commit_transition(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        transition_id: str,
+        expected_revision: int,
+        event: TransitionEvent,
+        checkpoint: Checkpoint,
+        summary: str,
+        temporal_run_id: str | None = None,
+        wake_condition: str | None = None,
+        has_verified_evidence: bool = False,
+        timeline_payload: dict[str, Any] | None = None,
+    ) -> tuple[JobStatus, int]:
+        """Transactionally commit a job transition + checkpoint + timeline event.
+
+        Retries with the same `transition_id` return the prior committed result idempotently.
+        """
+        async with self._db.tenant_tx(tenant_id) as conn:
+            prior = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT c.revision, j.status
+                        FROM checkpoints c
+                        JOIN jobs j ON j.tenant_id = c.tenant_id AND j.job_id = c.job_id
+                        WHERE c.tenant_id = :tid AND c.job_id = :jid AND c.transition_id = :trid
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id, "trid": transition_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if prior is not None:
+                return JobStatus(prior["status"]), int(prior["revision"])
+
+            job_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT status, revision, thread_id
+                        FROM jobs
+                        WHERE tenant_id = :tid AND job_id = :jid
+                        FOR UPDATE
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if job_row is None:
+                raise ValueError(f"Job not found: {tenant_id}/{job_id}")
+
+            current_rev = int(job_row["revision"])
+            if current_rev != expected_revision:
+                raise OptimisticConcurrencyError(
+                    f"Revision mismatch for {job_id}: expected {expected_revision}, actual {current_rev}"
+                )
+
+            rule = apply_transition(
+                JobStatus(job_row["status"]),
+                event,
+                wake_condition=wake_condition,
+                has_verified_evidence=has_verified_evidence,
+            )
+            new_rev = current_rev + 1
+
+            await conn.execute(
+                text(
+                    """
+                    UPDATE jobs
+                    SET status = :status,
+                        revision = :rev,
+                        wake_condition = :wake,
+                        temporal_run_id = COALESCE(:run_id, temporal_run_id),
+                        updated_at = NOW()
+                    WHERE tenant_id = :tid AND job_id = :jid
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "status": rule.target.value,
+                    "rev": new_rev,
+                    "wake": wake_condition,
+                    "run_id": temporal_run_id,
+                },
+            )
+
+            updated_cp = checkpoint.model_copy(update={"wake_condition": wake_condition})
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO checkpoints (
+                        tenant_id, job_id, revision, transition_id, schema_version, payload
+                    )
+                    VALUES (:tid, :jid, :rev, :trid, 2, CAST(:payload AS JSONB))
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "rev": new_rev,
+                    "trid": transition_id,
+                    "payload": updated_cp.model_dump_json(),
+                },
+            )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO timeline_events (
+                        tenant_id, job_id, thread_id, transition_id, event_type, summary, payload
+                    )
+                    VALUES (
+                        :tid, :jid, :thid, :trid, :etype, :summary, CAST(:payload AS JSONB)
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "thid": str(job_row["thread_id"]),
+                    "trid": transition_id,
+                    "etype": f"job_{rule.target.value}",
+                    "summary": summary,
+                    "payload": json.dumps(timeline_payload or {}),
+                },
+            )
+            return rule.target, new_rev
+
+    async def save_immutable_decision(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        decision_id: str,
+        step_index: int,
+        model_version: str,
+        prompt_version: str,
+        decision: Decision,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: Decimal,
+    ) -> dict[str, Any]:
+        """Persist immutable decision keyed by (tenant_id, job_id, decision_id) for replay safety."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT decision_payload
+                        FROM decisions
+                        WHERE tenant_id = :tid AND job_id = :jid AND decision_id = :did
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id, "did": decision_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
+                return dict(existing["decision_payload"])
+
+            payload = decision.model_dump(mode="json")
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO decisions (
+                        tenant_id, job_id, decision_id, step_index, model_version,
+                        prompt_version, decision_kind, decision_payload,
+                        input_tokens, output_tokens, cost_usd
+                    )
+                    VALUES (
+                        :tid, :jid, :did, :step, :mver,
+                        :pver, :dkind, CAST(:payload AS JSONB),
+                        :in_tok, :out_tok, :cost
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "jid": job_id,
+                    "did": decision_id,
+                    "step": step_index,
+                    "mver": model_version,
+                    "pver": prompt_version,
+                    "dkind": decision.kind,
+                    "payload": json.dumps(payload),
+                    "in_tok": input_tokens,
+                    "out_tok": output_tokens,
+                    "cost": cost_usd,
+                },
+            )
+            return payload
+
+    async def list_timeline(
+        self, *, tenant_id: str, job_id: str, after_seq: int = 0, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT seq, event_type, summary, payload, created_at
+                        FROM timeline_events
+                        WHERE tenant_id = :tid AND job_id = :jid AND seq > :after_seq
+                        ORDER BY seq ASC
+                        LIMIT :limit
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id, "after_seq": after_seq, "limit": limit},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [
+            {
+                "seq": int(r["seq"]),
+                "event_type": str(r["event_type"]),
+                "summary": str(r["summary"]),
+                "payload": dict(r["payload"]),
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+
+    # ---- Operation Ledger & Fencing ----
+
+    async def propose_operation(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        intent: str,
+        tool_name: str,
+        tool_version: str,
+        destination: str,
+        canonical_args: dict[str, Any],
+        draft_artifact_id: str | None = None,
+        occurrence_key: str = "primary",
+    ) -> OperationRecord:
+        op_id = logical_operation_id(
+            tenant_id=tenant_id,
+            job_id=job_id,
+            intent=intent,
+            tool_name=tool_name,
+            tool_version=tool_version,
+            canonical_args=canonical_args,
+            occurrence_key=occurrence_key,
+        )
+        digest = payload_digest(canonical_args)
+
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT * FROM operations WHERE tenant_id = :tid AND operation_id = :oid"
+                        ),
+                        {"tid": tenant_id, "oid": op_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
+                return self._row_to_operation(existing)
+
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        INSERT INTO operations (
+                            tenant_id, operation_id, job_id, intent, tool_name, tool_version,
+                            destination, args_digest, args_payload, draft_artifact_id,
+                            provider_idempotency_key, status
+                        )
+                        VALUES (
+                            :tid, :oid, :jid, :intent, :tname, :tver,
+                            :dest, :digest, CAST(:args AS JSONB), :draft_id,
+                            :ikey, :status
+                        )
+                        RETURNING *
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "oid": op_id,
+                            "jid": job_id,
+                            "intent": intent,
+                            "tname": tool_name,
+                            "tver": tool_version,
+                            "dest": destination,
+                            "digest": digest,
+                            "args": json.dumps(canonical_args),
+                            "draft_id": draft_artifact_id,
+                            "ikey": op_id,
+                            "status": OperationStatus.PROPOSED.value,
+                        },
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            return self._row_to_operation(row)
+
+    async def claim_operation_for_dispatch(
+        self, *, tenant_id: str, operation_id: str
+    ) -> tuple[OperationRecord, int]:
+        """Conditionally claim an authorized operation, incrementing its fencing token."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE operations
+                        SET status = 'dispatching',
+                            fencing_token = fencing_token + 1,
+                            updated_at = NOW()
+                        WHERE tenant_id = :tid
+                          AND operation_id = :oid
+                          AND status IN ('authorized', 'dispatching')
+                        RETURNING *
+                        """
+                        ),
+                        {"tid": tenant_id, "oid": operation_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                cur = (
+                    (
+                        await conn.execute(
+                            text(
+                                "SELECT * FROM operations WHERE tenant_id = :tid AND operation_id = :oid"
+                            ),
+                            {"tid": tenant_id, "oid": operation_id},
+                        )
+                    )
+                    .mappings()
+                    .first()
+                )
+                if cur is None:
+                    raise ValueError(f"Operation not found: {operation_id}")
+                return self._row_to_operation(cur), int(cur["fencing_token"])
+
+            fencing = int(row["fencing_token"])
+            attempt_count_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT COALESCE(MAX(attempt_number), 0) + 1 AS next_attempt
+                        FROM operation_attempts
+                        WHERE tenant_id = :tid AND operation_id = :oid
+                        """
+                        ),
+                        {"tid": tenant_id, "oid": operation_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO operation_attempts (
+                        tenant_id, operation_id, attempt_number, fencing_token, status
+                    )
+                    VALUES (:tid, :oid, :anum, :ftok, 'dispatching')
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "oid": operation_id,
+                    "anum": int(attempt_count_row["next_attempt"]),
+                    "ftok": fencing,
+                },
+            )
+            return self._row_to_operation(row), fencing
+
+    async def record_operation_outcome(
+        self,
+        *,
+        tenant_id: str,
+        operation_id: str,
+        fencing_token: int,
+        status: OperationStatus,
+        provider_receipt_id: str | None = None,
+        error_message: str | None = None,
+    ) -> OperationRecord:
+        """Commit outcome only if fencing_token matches (prevents stale worker overwrite)."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE operations
+                        SET status = :status,
+                            provider_receipt_id = COALESCE(:receipt, provider_receipt_id),
+                            error_message = :err,
+                            updated_at = NOW()
+                        WHERE tenant_id = :tid
+                          AND operation_id = :oid
+                          AND fencing_token = :ftok
+                        RETURNING *
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "oid": operation_id,
+                            "ftok": fencing_token,
+                            "status": status.value,
+                            "receipt": provider_receipt_id,
+                            "err": error_message,
+                        },
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise OptimisticConcurrencyError(
+                    f"Stale fencing_token={fencing_token} for operation {operation_id}"
+                )
+
+            await conn.execute(
+                text(
+                    """
+                    UPDATE operation_attempts
+                    SET status = :status,
+                        provider_receipt_id = COALESCE(:receipt, provider_receipt_id),
+                        error_message = :err,
+                        finished_at = NOW()
+                    WHERE tenant_id = :tid
+                      AND operation_id = :oid
+                      AND fencing_token = :ftok
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "oid": operation_id,
+                    "ftok": fencing_token,
+                    "status": status.value,
+                    "receipt": provider_receipt_id,
+                    "err": error_message,
+                },
+            )
+            return self._row_to_operation(row)
+
+    async def get_operation(self, *, tenant_id: str, operation_id: str) -> OperationRecord | None:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT * FROM operations WHERE tenant_id = :tid AND operation_id = :oid"
+                        ),
+                        {"tid": tenant_id, "oid": operation_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        return self._row_to_operation(row) if row else None
+
+    async def list_operations_for_job(
+        self, *, tenant_id: str, job_id: str
+    ) -> list[OperationRecord]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT * FROM operations
+                        WHERE tenant_id = :tid AND job_id = :jid
+                        ORDER BY created_at ASC
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [self._row_to_operation(r) for r in rows]
+
+    # ---- Approvals ----
+
+    async def create_approval(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        operation_id: str,
+        tool_name: str,
+        destination: str,
+        payload_digest_str: str,
+        redacted_preview: str,
+        rationale: str,
+        decline_consequences: str,
+        policy_version: str,
+        ttl_seconds: int = 86400,
+    ) -> ApprovalRecord:
+        approval_id = new_id("appr")
+        expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT * FROM approvals
+                        WHERE tenant_id = :tid AND operation_id = :oid AND status = 'pending'
+                        """
+                        ),
+                        {"tid": tenant_id, "oid": operation_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
+                return self._row_to_approval(existing)
+
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        INSERT INTO approvals (
+                            tenant_id, approval_id, job_id, operation_id, tool_name,
+                            destination, payload_digest, redacted_preview, rationale,
+                            decline_consequences, policy_version, status, expires_at
+                        )
+                        VALUES (
+                            :tid, :aid, :jid, :oid, :tname,
+                            :dest, :digest, :preview, :rationale,
+                            :decline, :pver, 'pending', :exp
+                        )
+                        RETURNING *
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "aid": approval_id,
+                            "jid": job_id,
+                            "oid": operation_id,
+                            "tname": tool_name,
+                            "dest": destination,
+                            "digest": payload_digest_str,
+                            "preview": redacted_preview,
+                            "rationale": rationale,
+                            "decline": decline_consequences,
+                            "pver": policy_version,
+                            "exp": expires_at,
+                        },
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            return self._row_to_approval(row)
+
+    async def decide_approval(
+        self,
+        *,
+        tenant_id: str,
+        approval_id: str,
+        reviewer_id: str,
+        decision: ApprovalStatus,
+        expected_payload_digest: str | None = None,
+        note: str | None = None,
+    ) -> ApprovalRecord:
+        """Atomically consume an approval using database NOW() to resolve expiry races."""
+        if decision not in {ApprovalStatus.APPROVED, ApprovalStatus.DENIED}:
+            raise ValueError("Decision must be 'approved' or 'denied'")
+
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT a.*, (a.expires_at <= NOW()) AS is_expired, j.thread_id
+                        FROM approvals a
+                        JOIN jobs j ON j.tenant_id = a.tenant_id AND j.job_id = a.job_id
+                        WHERE a.tenant_id = :tid AND a.approval_id = :aid
+                        FOR UPDATE OF a
+                        """
+                        ),
+                        {"tid": tenant_id, "aid": approval_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise ApprovalConflictError(f"Approval not found: {approval_id}")
+
+            if row["status"] != ApprovalStatus.PENDING.value:
+                raise ApprovalConflictError(
+                    f"Approval {approval_id} already finalized with status '{row['status']}'."
+                )
+
+            if expected_payload_digest and row["payload_digest"] != expected_payload_digest:
+                raise ApprovalConflictError(
+                    f"Payload digest mismatch for approval {approval_id}; fresh approval required."
+                )
+
+            if bool(row["is_expired"]):
+                await conn.execute(
+                    text(
+                        """
+                        UPDATE approvals
+                        SET status = 'expired', decided_at = NOW()
+                        WHERE tenant_id = :tid AND approval_id = :aid
+                        """
+                    ),
+                    {"tid": tenant_id, "aid": approval_id},
+                )
+                raise ApprovalConflictError(f"Approval {approval_id} expired at database time.")
+
+            updated = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE approvals
+                        SET status = :status,
+                            reviewer_id = :reviewer,
+                            decision_note = :note,
+                            decided_at = NOW()
+                        WHERE tenant_id = :tid AND approval_id = :aid
+                        RETURNING *
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "aid": approval_id,
+                            "status": decision.value,
+                            "reviewer": reviewer_id,
+                            "note": note,
+                        },
+                    )
+                )
+                .mappings()
+                .one()
+            )
+
+            op_status = (
+                OperationStatus.AUTHORIZED.value
+                if decision == ApprovalStatus.APPROVED
+                else OperationStatus.REJECTED.value
+            )
+            await conn.execute(
+                text(
+                    """
+                    UPDATE operations
+                    SET status = :op_status, updated_at = NOW()
+                    WHERE tenant_id = :tid AND operation_id = :oid AND status = 'proposed'
+                    """
+                ),
+                {"tid": tenant_id, "oid": str(row["operation_id"]), "op_status": op_status},
+            )
+
+            # Wake workflow atomically through the outbox in the same transaction
+            thread_id = str(row["thread_id"])
+            wf_id = workflow_id_for_thread(tenant_id, thread_id)
+            seq_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        UPDATE threads
+                        SET next_seq = next_seq + 1, updated_at = NOW()
+                        WHERE tenant_id = :tid AND thread_id = :thid
+                        RETURNING next_seq
+                        """
+                        ),
+                        {"tid": tenant_id, "thid": thread_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            thread_seq = int(seq_row["next_seq"])
+            event_id = new_id("evt")
+            event_type = (
+                "approval_approved" if decision == ApprovalStatus.APPROVED else "approval_denied"
+            )
+            envelope = {
+                "event_id": event_id,
+                "tenant_id": tenant_id,
+                "thread_id": thread_id,
+                "job_id": str(row["job_id"]),
+                "thread_seq": thread_seq,
+                "event_type": event_type,
+                "payload": {
+                    "approval_id": approval_id,
+                    "operation_id": str(row["operation_id"]),
+                    "reviewer_id": reviewer_id,
+                    "decision": decision.value,
+                },
+            }
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO outbox_events (
+                        tenant_id, thread_id, job_id, workflow_id, event_id,
+                        thread_seq, signal_name, payload, status
+                    )
+                    VALUES (
+                        :tid, :thid, :jid, :wfid, :eid,
+                        :seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "thid": thread_id,
+                    "jid": str(row["job_id"]),
+                    "wfid": wf_id,
+                    "eid": event_id,
+                    "seq": thread_seq,
+                    "payload": json.dumps(envelope),
+                },
+            )
+
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO audit_log (
+                        tenant_id, principal_id, action, resource_type, resource_id, outcome, metadata
+                    )
+                    VALUES (
+                        :tid, :pid, :action, 'approval', :rid, :outcome, CAST(:meta AS JSONB)
+                    )
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "pid": reviewer_id,
+                    "action": f"approval.{decision.value}",
+                    "rid": approval_id,
+                    "outcome": decision.value,
+                    "meta": json.dumps({"operation_id": str(row["operation_id"])}),
+                },
+            )
+            return self._row_to_approval(updated)
+
+    async def get_approval(self, *, tenant_id: str, approval_id: str) -> ApprovalRecord | None:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT * FROM approvals WHERE tenant_id = :tid AND approval_id = :aid"
+                        ),
+                        {"tid": tenant_id, "aid": approval_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        return self._row_to_approval(row) if row else None
+
+    async def list_approvals_for_job(self, *, tenant_id: str, job_id: str) -> list[ApprovalRecord]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT * FROM approvals
+                        WHERE tenant_id = :tid AND job_id = :jid
+                        ORDER BY created_at ASC
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [self._row_to_approval(r) for r in rows]
+
+    # ---- Memory (PostgreSQL FTS default + optional pgvector RRF) ----
+
+    async def add_memory(self, record: MemoryRecord) -> None:
+        emb = _text_to_embedding_16(record.content)
+        async with self._db.tenant_tx(record.tenant_id) as conn:
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO memory_entries (
+                        tenant_id, memory_id, thread_id, kind, owner_principal_id,
+                        scope, content, embedding, source_event_id, confidence,
+                        corroborated, valid_from, valid_until, expires_at,
+                        superseded_by, executable
+                    )
+                    VALUES (
+                        :tid, :mid, :thid, :kind, :owner,
+                        :scope, :content, CAST(:emb AS vector), :src, :conf,
+                        :corr, :vfrom, :vuntil, :exp,
+                        :sup, FALSE
+                    )
+                    """
+                ),
+                {
+                    "tid": record.tenant_id,
+                    "mid": record.memory_id,
+                    "thid": record.thread_id,
+                    "kind": record.kind.value,
+                    "owner": record.owner_principal_id,
+                    "scope": record.scope,
+                    "content": record.content,
+                    "emb": emb,
+                    "src": record.source_event_id,
+                    "conf": record.confidence,
+                    "corr": record.corroborated,
+                    "vfrom": record.valid_from,
+                    "vuntil": record.valid_until,
+                    "exp": record.expires_at,
+                    "sup": record.superseded_by,
+                },
+            )
+
+    async def search_memories(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        query: str,
+        kinds: tuple[MemoryKind, ...] | None = None,
+        limit: int = 10,
+        use_vector_rrf: bool = False,
+        include_uncorroborated: bool = False,
+    ) -> list[MemoryRecord]:
+        """Access-filtered memory retrieval using FTS by default or FTS+pgvector RRF when flagged."""
+        kind_filter = [k.value for k in kinds] if kinds else None
+        async with self._db.tenant_tx(tenant_id) as conn:
+            fts_rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT *, ts_rank_cd(content_tsv, plainto_tsquery('english', :q)) AS rank
+                        FROM memory_entries
+                        WHERE tenant_id = :tid
+                          AND deleted_at IS NULL
+                          AND superseded_by IS NULL
+                          AND (scope != 'private' OR owner_principal_id = :pid)
+                          AND valid_from <= NOW()
+                          AND (valid_until IS NULL OR valid_until > NOW())
+                          AND (expires_at IS NULL OR expires_at > NOW())
+                          AND (:inc_uncorr OR corroborated = TRUE)
+                          AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
+                          AND content_tsv @@ plainto_tsquery('english', :q)
+                        ORDER BY rank DESC, created_at DESC
+                        LIMIT :lim
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "pid": principal_id,
+                            "q": query,
+                            "inc_uncorr": include_uncorroborated,
+                            "kinds": kind_filter,
+                            "lim": limit * 2,
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            )
+
+            by_id: dict[str, MemoryRecord] = {
+                str(r["memory_id"]): self._row_to_memory(r) for r in fts_rows
+            }
+            fts_ids = [str(r["memory_id"]) for r in fts_rows]
+
+            if not use_vector_rrf:
+                return [by_id[mid] for mid in fts_ids[:limit]]
+
+            q_emb = _text_to_embedding_16(query)
+            vec_rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT *, (embedding <=> CAST(:qemb AS vector)) AS dist
+                        FROM memory_entries
+                        WHERE tenant_id = :tid
+                          AND deleted_at IS NULL
+                          AND superseded_by IS NULL
+                          AND embedding IS NOT NULL
+                          AND (scope != 'private' OR owner_principal_id = :pid)
+                          AND valid_from <= NOW()
+                          AND (valid_until IS NULL OR valid_until > NOW())
+                          AND (expires_at IS NULL OR expires_at > NOW())
+                          AND (:inc_uncorr OR corroborated = TRUE)
+                          AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
+                        ORDER BY dist ASC, created_at DESC
+                        LIMIT :lim
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "pid": principal_id,
+                            "qemb": q_emb,
+                            "inc_uncorr": include_uncorroborated,
+                            "kinds": kind_filter,
+                            "lim": limit * 2,
+                        },
+                    )
+                )
+                .mappings()
+                .all()
+            )
+
+            for r in vec_rows:
+                by_id.setdefault(str(r["memory_id"]), self._row_to_memory(r))
+            vec_ids = [str(r["memory_id"]) for r in vec_rows]
+
+            fused = reciprocal_rank_fusion(fts_ids, vec_ids)
+            return [by_id[mid] for mid, _ in fused[:limit] if mid in by_id]
+
+    async def delete_memory(self, *, tenant_id: str, memory_id: str, principal_id: str) -> bool:
+        """Delete memory and scrub derived FTS/vector content while preserving audit metadata."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            res = await conn.execute(
+                text(
+                    """
+                    UPDATE memory_entries
+                    SET content = '',
+                        embedding = NULL,
+                        deleted_at = NOW()
+                    WHERE tenant_id = :tid AND memory_id = :mid AND deleted_at IS NULL
+                    RETURNING memory_id
+                    """
+                ),
+                {"tid": tenant_id, "mid": memory_id},
+            )
+            deleted = res.first() is not None
+            if deleted:
+                await conn.execute(
+                    text(
+                        """
+                        INSERT INTO audit_log (tenant_id, principal_id, action, resource_type, resource_id, outcome)
+                        VALUES (:tid, :pid, 'memory.delete', 'memory', :mid, 'deleted')
+                        """
+                    ),
+                    {"tid": tenant_id, "pid": principal_id, "mid": memory_id},
+                )
+            return deleted
+
+    # ---- Budgets ----
+
+    async def reserve_budget(
+        self,
+        *,
+        tenant_id: str,
+        job_id: str,
+        decision_id: str,
+        amount_usd: Decimal,
+        daily_limit_usd: Decimal,
+    ) -> str:
+        """Atomically reserve spend before inference, enforcing daily tenant cap."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            existing = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT reservation_id
+                        FROM budget_reservations
+                        WHERE tenant_id = :tid AND job_id = :jid AND decision_id = :did
+                        """
+                        ),
+                        {"tid": tenant_id, "jid": job_id, "did": decision_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if existing is not None:
+                return str(existing["reservation_id"])
+
+            spent_row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        SELECT COALESCE(SUM(COALESCE(actual_usd, reserved_usd)), 0) AS total_usd
+                        FROM budget_reservations
+                        WHERE tenant_id = :tid AND created_at >= date_trunc('day', NOW())
+                        """
+                        ),
+                        {"tid": tenant_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            total_today = Decimal(str(spent_row["total_usd"]))
+            if total_today + amount_usd > daily_limit_usd:
+                raise ValueError(
+                    f"Daily tenant spend limit exceeded ({total_today + amount_usd} > {daily_limit_usd})"
+                )
+
+            res_id = new_id("bud")
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO budget_reservations (
+                        tenant_id, reservation_id, job_id, decision_id, reserved_usd, status
+                    )
+                    VALUES (:tid, :rid, :jid, :did, :amt, 'reserved')
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "rid": res_id,
+                    "jid": job_id,
+                    "did": decision_id,
+                    "amt": amount_usd,
+                },
+            )
+            return res_id
+
+    async def reconcile_budget(
+        self, *, tenant_id: str, reservation_id: str, actual_usd: Decimal | None
+    ) -> None:
+        status = "reconciled" if actual_usd is not None else "unknown"
+        async with self._db.tenant_tx(tenant_id) as conn:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE budget_reservations
+                    SET actual_usd = :actual, status = :status, reconciled_at = NOW()
+                    WHERE tenant_id = :tid AND reservation_id = :rid
+                    """
+                ),
+                {"tid": tenant_id, "rid": reservation_id, "actual": actual_usd, "status": status},
+            )
+
+    # ---- Schedules ----
+
+    async def create_schedule(
+        self,
+        *,
+        tenant_id: str,
+        schedule_id: str,
+        thread_id: str,
+        cron_expression: str,
+        timezone: str,
+        overlap_policy: str,
+        catchup_window_seconds: int,
+        objective: str,
+    ) -> dict[str, Any]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                        INSERT INTO schedules (
+                            tenant_id, schedule_id, thread_id, cron_expression, timezone,
+                            overlap_policy, catchup_window_seconds, objective
+                        )
+                        VALUES (:tid, :sid, :thid, :cron, :tz, :ov, :cw, :obj)
+                        RETURNING *
+                        """
+                        ),
+                        {
+                            "tid": tenant_id,
+                            "sid": schedule_id,
+                            "thid": thread_id,
+                            "cron": cron_expression,
+                            "tz": timezone,
+                            "ov": overlap_policy,
+                            "cw": catchup_window_seconds,
+                            "obj": objective,
+                        },
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        return {
+            "schedule_id": str(row["schedule_id"]),
+            "thread_id": str(row["thread_id"]),
+            "cron_expression": str(row["cron_expression"]),
+            "timezone": str(row["timezone"]),
+            "overlap_policy": str(row["overlap_policy"]),
+            "catchup_window_seconds": int(row["catchup_window_seconds"]),
+            "objective": str(row["objective"]),
+            "active": bool(row["active"]),
+        }
+
+    # ---- Helpers ----
+
+    @staticmethod
+    def _row_to_operation(row: Any) -> OperationRecord:
+        return OperationRecord(
+            operation_id=str(row["operation_id"]),
+            tenant_id=str(row["tenant_id"]),
+            job_id=str(row["job_id"]),
+            intent=str(row["intent"]),
+            tool_name=str(row["tool_name"]),
+            tool_version=str(row["tool_version"]),
+            destination=str(row["destination"]),
+            args_digest=str(row["args_digest"]),
+            draft_artifact_id=row["draft_artifact_id"],
+            provider_idempotency_key=row["provider_idempotency_key"],
+            provider_receipt_id=row["provider_receipt_id"],
+            fencing_token=int(row["fencing_token"]),
+            status=OperationStatus(row["status"]),
+            error_message=row["error_message"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def _row_to_approval(row: Any) -> ApprovalRecord:
+        return ApprovalRecord(
+            approval_id=str(row["approval_id"]),
+            tenant_id=str(row["tenant_id"]),
+            job_id=str(row["job_id"]),
+            operation_id=str(row["operation_id"]),
+            tool_name=str(row["tool_name"]),
+            destination=str(row["destination"]),
+            payload_digest=str(row["payload_digest"]),
+            redacted_preview=str(row["redacted_preview"]),
+            rationale=str(row["rationale"]),
+            decline_consequences=str(row["decline_consequences"]),
+            policy_version=str(row["policy_version"]),
+            status=ApprovalStatus(row["status"]),
+            reviewer_id=row["reviewer_id"],
+            decision_note=row["decision_note"],
+            expires_at=row["expires_at"],
+            created_at=row["created_at"],
+            decided_at=row["decided_at"],
+        )
+
+    @staticmethod
+    def _row_to_memory(row: Any) -> MemoryRecord:
+        return MemoryRecord(
+            memory_id=str(row["memory_id"]),
+            tenant_id=str(row["tenant_id"]),
+            thread_id=row["thread_id"],
+            kind=MemoryKind(row["kind"]),
+            owner_principal_id=str(row["owner_principal_id"]),
+            scope=str(row["scope"]),
+            content=str(row["content"]),
+            source_event_id=str(row["source_event_id"]),
+            confidence=Decimal(str(row["confidence"])),
+            corroborated=bool(row["corroborated"]),
+            valid_from=row["valid_from"],
+            valid_until=row["valid_until"],
+            expires_at=row["expires_at"],
+            superseded_by=row["superseded_by"],
+            created_at=row["created_at"],
+        )

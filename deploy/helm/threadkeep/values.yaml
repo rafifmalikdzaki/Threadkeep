@@ -1,0 +1,74 @@
+image:
+  repository: ghcr.io/example/threadkeep
+  tag: "0.1.0"
+  digest: ""
+  pullPolicy: IfNotPresent
+
+env: production
+authMode: oidc
+
+externalSecrets:
+  databaseSecretName: threadkeep-db-credentials
+  oidcSecretName: threadkeep-oidc-config
+  s3SecretName: threadkeep-s3-credentials
+
+temporal:
+  target: temporal-frontend.temporal.svc.cluster.local:7233
+  namespace: default
+
+storage:
+  backend: s3
+  s3Bucket: threadkeep-artifacts
+  s3EndpointUrl: ""
+
+safety:
+  writesDisabled: "false"
+  allowedDestinations: "local-review"
+  enablePgvector: "false"
+
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+api:
+  replicas: 2
+  port: 8000
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+
+worker:
+  replicas: 2
+  minReplicas: 2
+  maxReplicas: 10
+  terminationGracePeriodSeconds: 120
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 1Gi
+
+relay:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+networkPolicy:
+  enabled: true

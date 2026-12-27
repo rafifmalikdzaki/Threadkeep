@@ -1,0 +1,21 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<1.0"]
+build-backend = "uv_build"
+
+[project]
+name = "threadkeep-cli"
+version = "0.1.0"
+description = "Typer and Rich operator CLI for Threadkeep"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "threadkeep-core",
+    "typer>=0.15.2,<1.0",
+    "rich>=13.9.4,<15.0",
+    "httpx>=0.28.1,<1.0",
+]
+
+[project.scripts]
+threadkeep = "threadkeep_cli.main:app"
+
+[tool.uv.sources]
+threadkeep-core = { workspace = true }

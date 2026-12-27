@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+echo "[threadkeep] Starting local Postgres (pgvector) and Temporal via Docker Compose..."
+docker compose -f deploy/compose/docker-compose.yml up -d postgres temporal
+
+echo "[threadkeep] Waiting for PostgreSQL readiness..."
+for _ in $(seq 1 30); do
+  if docker compose -f deploy/compose/docker-compose.yml exec -T postgres pg_isready -U postgres -d threadkeep >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+echo "[threadkeep] Running Alembic migrations..."
+uv run --locked alembic upgrade head
+
+echo "[threadkeep] Local infrastructure is ready."
+echo "  API:      uv run --locked threadkeep-api"
+echo "  Relay:    uv run --locked threadkeep-relay"
+echo "  Worker:   uv run --locked threadkeep-worker"
+echo "  CLI:      uv run --locked --package threadkeep-cli threadkeep --help"

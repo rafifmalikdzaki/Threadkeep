@@ -1,0 +1,95 @@
+[project]
+name = "threadkeep-workspace"
+version = "0.1.0"
+description = "Threadkeep durable agent execution platform workspace root"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/*", "packages/*"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.11.0",
+    "mypy>=1.15.0",
+    "pre-commit>=4.0.0",
+    "types-PyYAML>=6.0.12",
+]
+test = [
+    "pytest>=8.3.5",
+    "pytest-asyncio>=0.26.0",
+    "hypothesis>=6.130.0",
+    "httpx>=0.28.1",
+    "asgi-lifespan>=2.1.0",
+]
+eval = [
+    "numpy>=2.2.0",
+]
+docs = [
+    "PyYAML>=6.0.2",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = [
+    "packages/core/src",
+    "packages/runtime/src",
+    "packages/adapters/src",
+    "apps/api/src",
+    "apps/worker/src",
+    "apps/relay/src",
+    "apps/cli/src",
+    "tests",
+    "evals",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501", "B008"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_untyped_defs = true
+mypy_path = [
+    "packages/core/src",
+    "packages/runtime/src",
+    "packages/adapters/src",
+    "apps/api/src",
+    "apps/worker/src",
+    "apps/relay/src",
+    "apps/cli/src",
+]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = [
+    "temporalio.*",
+    "pydantic_ai.*",
+    "opentelemetry.*",
+    "prometheus_client.*",
+    "boto3.*",
+    "botocore.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "unit: fast pure unit tests",
+    "contract: schema and API contract tests",
+    "integration: requires PostgreSQL and/or Temporal",
+    "replay: Temporal recorded history replay tests",
+    "fault: fault injection and crash recovery tests",
+    "e2e: full acceptance scenario tests",
+    "load: local concurrency and throughput benchmarks",
+]

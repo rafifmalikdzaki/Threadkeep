@@ -1,0 +1,7 @@
+Compact conversation history for Threadkeep while preserving every required anchor verbatim:
+- All run IDs, job IDs, operation IDs, approval IDs, and artifact digests
+- All unresolved questions and open commitments
+- All errors, blockers, and failed approaches
+- All deadlines and wake conditions
+- The exact next action
+Never discard provenance or invent missing facts.

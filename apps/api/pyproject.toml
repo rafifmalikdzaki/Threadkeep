@@ -1,0 +1,27 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<1.0"]
+build-backend = "uv_build"
+
+[project]
+name = "threadkeep-api"
+version = "0.1.0"
+description = "FastAPI HTTP, auth, and resumable SSE ingress for Threadkeep"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "threadkeep-core",
+    "threadkeep-runtime",
+    "threadkeep-adapters",
+    "fastapi>=0.115.8,<1.0",
+    "uvicorn[standard]>=0.34.0,<1.0",
+    "sse-starlette>=2.2.1,<3.0",
+    "temporalio>=1.10.0,<2.0",
+    "opentelemetry-instrumentation-fastapi>=0.51b0",
+]
+
+[project.scripts]
+threadkeep-api = "threadkeep_api.main:run"
+
+[tool.uv.sources]
+threadkeep-core = { workspace = true }
+threadkeep-runtime = { workspace = true }
+threadkeep-adapters = { workspace = true }

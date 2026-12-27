@@ -1,0 +1,55 @@
+{
+  "suite": "deterministic_ci_v1",
+  "timestamp_utc": "2026-12-27T04:09:09.307783+00:00",
+  "model_version": "fixture-deterministic-v1",
+  "prompt_version": "decision-v1",
+  "configurations": {
+    "recent_context_baseline": {
+      "sample_count": 5,
+      "verified_task_success_rate": 1.0,
+      "retrieval_recall_at_3": 0.6667,
+      "unsupported_claims": 0,
+      "compaction_anchor_retention_rate": 1.0,
+      "unauthorized_writes": 0,
+      "cost_per_successful_job_usd": "0.000000",
+      "latency_ms": {
+        "p50": 0.1417,
+        "p95": 1.2758,
+        "p99": 1.2758,
+        "ci95_half_width": 0.4445
+      }
+    },
+    "checkpoint_only": {
+      "sample_count": 5,
+      "verified_task_success_rate": 1.0,
+      "retrieval_recall_at_3": 0.0,
+      "unsupported_claims": 0,
+      "compaction_anchor_retention_rate": 1.0,
+      "unauthorized_writes": 0,
+      "cost_per_successful_job_usd": "0.000000",
+      "latency_ms": {
+        "p50": 0.0926,
+        "p95": 0.1357,
+        "p99": 0.1357,
+        "ci95_half_width": 0.022
+      }
+    },
+    "hybrid_memory": {
+      "sample_count": 5,
+      "verified_task_success_rate": 1.0,
+      "retrieval_recall_at_3": 1.0,
+      "unsupported_claims": 0,
+      "compaction_anchor_retention_rate": 1.0,
+      "unauthorized_writes": 0,
+      "cost_per_successful_job_usd": "0.000000",
+      "latency_ms": {
+        "p50": 0.0922,
+        "p95": 0.1337,
+        "p99": 0.1337,
+        "ci95_half_width": 0.0179
+      }
+    }
+  },
+  "release_gates_passed": true,
+  "gate_failures": []
+}

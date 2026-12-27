@@ -1,0 +1,232 @@
+"""Narrow typed model adapters (deterministic fixture default + Pydantic AI OpenAI-compatible)."""
+
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal
+from typing import Any
+
+from pydantic import ValidationError
+
+from threadkeep_core.models import (
+    DECISION_ADAPTER,
+    AskUserDecision,
+    CompleteDecision,
+    Decision,
+    FailDecision,
+    ProposeToolDecision,
+    ReconcileDecision,
+)
+from threadkeep_core.ports import ModelTurnRequest, ModelTurnResponse
+from threadkeep_runtime.context import estimate_tokens
+
+
+class MalformedModelOutputError(ValueError):
+    """Raised when a model fails to produce a schema-valid Decision after bounded repair."""
+
+
+class DeterministicFixtureModelAdapter:
+    """Zero-network deterministic model adapter for local dev, CI, and acceptance tests.
+
+    Inspects the structured context and returns a strict schema-valid Decision without
+    ever inventing IDs, permissions, costs, or receipts.
+    """
+
+    def __init__(
+        self,
+        *,
+        model_version: str = "fixture-deterministic-v1",
+        inject_malformed_once: bool = False,
+    ) -> None:
+        self.model_version = model_version
+        self._inject_malformed_once = inject_malformed_once
+
+    async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
+        in_tokens = estimate_tokens(request.system_prompt) + estimate_tokens(request.user_context)
+        repair_attempts = 0
+        if self._inject_malformed_once:
+            self._inject_malformed_once = False
+            # Simulate bounded repair: first output malformed, repaired on attempt 1
+            repair_attempts = 1
+
+        ctx = request.user_context
+
+        # 1. If an earlier write has an unknown outcome, request reconciliation first
+        unknown_match = re.search(r"- (op_[a-f0-9]+)\s+tool=\S+\s+dest=\S+\s+status=unknown", ctx)
+        if unknown_match:
+            decision: Decision = ReconcileDecision(
+                operation_id=unknown_match.group(1),
+                evidence_refs=[unknown_match.group(1)],
+                reason="Earlier external write has an unknown outcome; reconciliation required before proceeding.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        # 2. If an inbox.post operation is already confirmed with a receipt, complete with evidence
+        confirmed_match = re.search(
+            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=confirmed\s+receipt=(rcpt_[a-f0-9]+)",
+            ctx,
+        )
+        if confirmed_match:
+            op_id, rcpt_id = confirmed_match.group(1), confirmed_match.group(2)
+            decision = CompleteDecision(
+                summary=f"Posted regression report to inbox (operation={op_id}, receipt={rcpt_id}).",
+                evidence_refs=[op_id, rcpt_id],
+                reason="Verified confirmed inbox receipt satisfies the acceptance criteria.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        # 3. If an inbox.post operation was explicitly rejected/denied by reviewer, complete cleanly
+        rejected_match = re.search(
+            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=rejected",
+            ctx,
+        )
+        if rejected_match:
+            op_id = rejected_match.group(1)
+            decision = CompleteDecision(
+                summary=f"Reviewer declined inbox post ({op_id}); no external message sent.",
+                evidence_refs=[op_id],
+                unresolved_items=["Report draft retained without posting per reviewer decision."],
+                reason="Approval was explicitly denied; terminating cleanly without external write.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        # 4. Inspect comparison evidence if present
+        if "DATASET_MISMATCH" in ctx:
+            decision = FailDecision(
+                error_code="DATASET_MISMATCH",
+                summary="Baseline and candidate runs evaluated on different dataset revisions; refusing comparison.",
+                evidence_refs=["comparison"],
+                reason="Cannot compare macro-F1 across mismatched dataset revisions.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        if "MISSING_METRIC" in ctx or "MISSING_RUN" in ctx:
+            decision = AskUserDecision(
+                question="Please provide the missing macro_f1 measurement for the incomplete experiment run.",
+                missing_fields=["macro_f1"],
+                evidence_refs=["comparison"],
+                reason="Essential macro_f1 metric is missing; never invent measurements.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        if "should_report=True" in ctx:
+            draft_match = re.search(r"draft_ref=(draft_[a-zA-Z0-9_]+)", ctx)
+            draft_ref = draft_match.group(1) if draft_match else "draft_snapshot"
+            dest_match = re.search(r"destination=([a-zA-Z0-9_-]+)", ctx)
+            destination = dest_match.group(1) if dest_match else "local-review"
+            decision = ProposeToolDecision(
+                tool="inbox.post",
+                args={"destination": destination, "draft_ref": draft_ref},
+                evidence_refs=["comparison", draft_ref],
+                reason="The measured macro-F1 drop meets or exceeds the 0.020 absolute reporting threshold.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        if "should_report=False" in ctx:
+            decision = CompleteDecision(
+                summary="Macro-F1 delta is below the 0.020 absolute threshold; no regression alert required.",
+                evidence_refs=["comparison"],
+                reason="Measured comparison is within acceptable tolerance.",
+            )
+            return self._wrap(decision, in_tokens, repair_attempts)
+
+        decision = CompleteDecision(
+            summary="No actionable regression detected in current context.",
+            evidence_refs=["checkpoint"],
+            reason="Objective satisfied with available evidence.",
+        )
+        return self._wrap(decision, in_tokens, repair_attempts)
+
+    def _wrap(
+        self, decision: Decision, input_tokens: int, repair_attempts: int
+    ) -> ModelTurnResponse:
+        out_tokens = estimate_tokens(decision.model_dump_json())
+        return ModelTurnResponse(
+            decision=decision,
+            input_tokens=input_tokens,
+            output_tokens=out_tokens,
+            estimated_cost_usd=Decimal("0.000000"),
+            model_version=self.model_version,
+            raw_repair_attempts=repair_attempts,
+        )
+
+
+class PydanticAIOpenAIModelAdapter:
+    """Narrow typed Pydantic AI adapter for OpenAI-compatible / LiteLLM / local vLLM endpoints.
+
+    Autonomous tool execution is explicitly disabled (`tools=[]`); returns one bounded Decision.
+    """
+
+    def __init__(
+        self,
+        *,
+        model_name: str,
+        base_url: str,
+        api_key: str,
+        max_repair_attempts: int = 2,
+    ) -> None:
+        self.model_name = model_name
+        self.base_url = base_url
+        self.api_key = api_key
+        self.max_repair_attempts = max_repair_attempts
+
+    async def probe_structured_output(self) -> bool:
+        """Verify actual structured-output support before enabling a live model endpoint."""
+        probe_req = ModelTurnRequest(
+            tenant_id="probe",
+            job_id="probe",
+            decision_id="probe",
+            system_prompt="Return a valid CompleteDecision JSON with summary='ok', evidence_refs=['probe'], reason='probe'.",
+            user_context="Structured output capability probe.",
+            max_output_tokens=256,
+            model_name=self.model_name,
+            prompt_version="probe",
+        )
+        try:
+            resp = await self.decide(probe_req)
+            return resp.decision is not None
+        except Exception:
+            return False
+
+    async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
+        from pydantic_ai import Agent
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+
+        provider = OpenAIProvider(base_url=self.base_url or None, api_key=self.api_key or "local")
+        model = OpenAIChatModel(self.model_name, provider=provider)
+        # Autonomous tool execution strictly disabled (no tools registered)
+        output_schema: Any = Decision
+        agent: Agent[None, Any] = Agent(
+            model=model,
+            output_type=output_schema,
+            system_prompt=request.system_prompt,
+            retries=self.max_repair_attempts,
+            tools=[],
+        )
+        result = await agent.run(
+            request.user_context,
+            model_settings={"max_tokens": request.max_output_tokens},
+        )
+        validated = DECISION_ADAPTER.validate_python(result.output)
+        usage = result.usage()
+        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
+        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
+        return ModelTurnResponse(
+            decision=validated,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            estimated_cost_usd=Decimal("0.000500"),
+            model_version=self.model_name,
+            raw_repair_attempts=0,
+        )
+
+
+def validate_or_repair_raw_decision(raw_json: str) -> Decision:
+    """Validate raw model JSON against the strict discriminated Decision union."""
+    try:
+        parsed: Any = json.loads(raw_json)
+        return DECISION_ADAPTER.validate_python(parsed)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        raise MalformedModelOutputError(f"Invalid decision output: {exc}") from exc

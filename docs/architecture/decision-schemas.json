@@ -1,0 +1,553 @@
+{
+  "decision_union": {
+    "$defs": {
+      "AskUserDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "ask_user",
+            "default": "ask_user",
+            "title": "Kind",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fields",
+            "type": "array"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "reason"
+        ],
+        "title": "AskUserDecision",
+        "type": "object"
+      },
+      "CompleteDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "complete",
+            "default": "complete",
+            "title": "Kind",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "unresolved_items": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unresolved Items",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "evidence_refs",
+          "reason"
+        ],
+        "title": "CompleteDecision",
+        "type": "object"
+      },
+      "FailDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "fail",
+            "default": "fail",
+            "title": "Kind",
+            "type": "string"
+          },
+          "error_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Error Code",
+            "type": "string"
+          },
+          "summary": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "summary",
+          "reason"
+        ],
+        "title": "FailDecision",
+        "type": "object"
+      },
+      "ProposeToolDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "propose_tool",
+            "default": "propose_tool",
+            "title": "Kind",
+            "type": "string"
+          },
+          "tool": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          },
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "occurrence_key": {
+            "default": "primary",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Occurrence Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "args",
+          "reason"
+        ],
+        "title": "ProposeToolDecision",
+        "type": "object"
+      },
+      "ReconcileDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "reconcile",
+            "default": "reconcile",
+            "title": "Kind",
+            "type": "string"
+          },
+          "operation_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "reason"
+        ],
+        "title": "ReconcileDecision",
+        "type": "object"
+      },
+      "SleepUntilDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "sleep_until",
+            "default": "sleep_until",
+            "title": "Kind",
+            "type": "string"
+          },
+          "wake_at": {
+            "format": "date-time",
+            "title": "Wake At",
+            "type": "string"
+          },
+          "wake_reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Wake Reason",
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Refs",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wake_at",
+          "wake_reason",
+          "reason"
+        ],
+        "title": "SleepUntilDecision",
+        "type": "object"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "ask_user": "#/$defs/AskUserDecision",
+        "complete": "#/$defs/CompleteDecision",
+        "fail": "#/$defs/FailDecision",
+        "propose_tool": "#/$defs/ProposeToolDecision",
+        "reconcile": "#/$defs/ReconcileDecision",
+        "sleep_until": "#/$defs/SleepUntilDecision"
+      },
+      "propertyName": "kind"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/ProposeToolDecision"
+      },
+      {
+        "$ref": "#/$defs/AskUserDecision"
+      },
+      {
+        "$ref": "#/$defs/SleepUntilDecision"
+      },
+      {
+        "$ref": "#/$defs/ReconcileDecision"
+      },
+      {
+        "$ref": "#/$defs/CompleteDecision"
+      },
+      {
+        "$ref": "#/$defs/FailDecision"
+      }
+    ]
+  },
+  "propose_tool": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "propose_tool",
+        "default": "propose_tool",
+        "title": "Kind",
+        "type": "string"
+      },
+      "tool": {
+        "maxLength": 128,
+        "minLength": 1,
+        "title": "Tool",
+        "type": "string"
+      },
+      "args": {
+        "additionalProperties": true,
+        "title": "Args",
+        "type": "object"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      },
+      "occurrence_key": {
+        "default": "primary",
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Occurrence Key",
+        "type": "string"
+      }
+    },
+    "required": [
+      "tool",
+      "args",
+      "reason"
+    ],
+    "title": "ProposeToolDecision",
+    "type": "object"
+  },
+  "ask_user": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "ask_user",
+        "default": "ask_user",
+        "title": "Kind",
+        "type": "string"
+      },
+      "question": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Question",
+        "type": "string"
+      },
+      "missing_fields": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Missing Fields",
+        "type": "array"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "question",
+      "reason"
+    ],
+    "title": "AskUserDecision",
+    "type": "object"
+  },
+  "sleep_until": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "sleep_until",
+        "default": "sleep_until",
+        "title": "Kind",
+        "type": "string"
+      },
+      "wake_at": {
+        "format": "date-time",
+        "title": "Wake At",
+        "type": "string"
+      },
+      "wake_reason": {
+        "maxLength": 500,
+        "minLength": 1,
+        "title": "Wake Reason",
+        "type": "string"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "wake_at",
+      "wake_reason",
+      "reason"
+    ],
+    "title": "SleepUntilDecision",
+    "type": "object"
+  },
+  "reconcile": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "reconcile",
+        "default": "reconcile",
+        "title": "Kind",
+        "type": "string"
+      },
+      "operation_id": {
+        "maxLength": 128,
+        "minLength": 1,
+        "title": "Operation Id",
+        "type": "string"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "operation_id",
+      "reason"
+    ],
+    "title": "ReconcileDecision",
+    "type": "object"
+  },
+  "complete": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "complete",
+        "default": "complete",
+        "title": "Kind",
+        "type": "string"
+      },
+      "summary": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "title": "Summary",
+        "type": "string"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1,
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "unresolved_items": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Unresolved Items",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "summary",
+      "evidence_refs",
+      "reason"
+    ],
+    "title": "CompleteDecision",
+    "type": "object"
+  },
+  "fail": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "const": "fail",
+        "default": "fail",
+        "title": "Kind",
+        "type": "string"
+      },
+      "error_code": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Error Code",
+        "type": "string"
+      },
+      "summary": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "title": "Summary",
+        "type": "string"
+      },
+      "evidence_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Evidence Refs",
+        "type": "array"
+      },
+      "reason": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "required": [
+      "error_code",
+      "summary",
+      "reason"
+    ],
+    "title": "FailDecision",
+    "type": "object"
+  }
+}

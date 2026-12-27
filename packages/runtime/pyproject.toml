@@ -1,0 +1,15 @@
+[build-system]
+requires = ["uv_build>=0.6.0,<1.0"]
+build-backend = "uv_build"
+
+[project]
+name = "threadkeep-runtime"
+version = "0.1.0"
+description = "Context assembly, compaction, decision orchestration, verification, and memory logic"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "threadkeep-core",
+]
+
+[tool.uv.sources]
+threadkeep-core = { workspace = true }
