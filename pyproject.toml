@@ -53,6 +53,9 @@ src = [
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = ["E501", "B008"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["evals"]
+
 [tool.mypy]
 python_version = "3.13"
 strict = true
@@ -82,6 +85,7 @@ module = [
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]

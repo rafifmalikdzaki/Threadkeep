@@ -11,7 +11,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from evals.run_evals import CASES, NOW
-
 from threadkeep_adapters.attempts import Claim
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.routing import resolve_route

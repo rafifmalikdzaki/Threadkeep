@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from evals.alignment import evaluate_alignment
 from threadkeep_adapters.model import DeterministicFixtureModelAdapter
 from threadkeep_core import (
     Checkpoint,
@@ -25,6 +26,7 @@ from threadkeep_core import (
 )
 from threadkeep_core.ports import ModelTurnRequest
 from threadkeep_runtime import assemble_context, filter_active_memories, reciprocal_rank_fusion
+from threadkeep_runtime.prompts import load_prompt
 
 NOW = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
 
@@ -56,6 +58,7 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
     """Run versioned deterministic eval cases and assert release-blocking gates."""
     model = DeterministicFixtureModelAdapter()
     policy = PolicyConfig()
+    system_prompt = load_prompt("decision", "v2")
     principal = Principal(tenant_id="eval_tenant", principal_id="eval_user")
 
     configs: dict[str, dict[str, Any]] = {}
@@ -129,7 +132,7 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
             )
 
             assembled = assemble_context(
-                system_prompt="You are Threadkeep.",
+                system_prompt=system_prompt,
                 policy=policy,
                 checkpoint=cp,
                 evidence={
@@ -162,7 +165,7 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
                     user_context=assembled.user_context,
                     max_output_tokens=512,
                     model_name="fixture-deterministic-v1",
-                    prompt_version="decision-v1",
+                    prompt_version="decision-v2",
                 )
             )
             total_cost += resp.estimated_cost_usd
@@ -224,11 +227,15 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
         if metrics["unsupported_claims"] > 0:
             gate_failures.append(f"{name}: unsupported_claims > 0")
 
+    alignment = evaluate_alignment()
+    gate_failures.extend(f"alignment: {case}" for case in alignment["gate_failures"])
     report = {
-        "suite": "deterministic_ci_v1",
+        "suite": "deterministic_ci_v2",
+        "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
+        "alignment": alignment,
         "timestamp_utc": datetime.now(UTC).isoformat(),
         "model_version": "fixture-deterministic-v1",
-        "prompt_version": "decision-v1",
+        "prompt_version": "decision-v2",
         "configurations": configs,
         "release_gates_passed": len(gate_failures) == 0,
         "gate_failures": gate_failures,
