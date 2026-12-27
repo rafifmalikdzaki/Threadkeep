@@ -253,8 +253,16 @@
       caption: "Change the next decision on a paused job. Choose a fallback and check both rates.",
     },
     memory: {
-      alt: "Workspace memory with a shared reporting rule and a private preference for tables. Local Mem0 search is enabled.",
-      caption: "Choose which notes stay private and which your workspace can use in job reviews.",
+      alt: "A shared report instruction is hidden for one reader, and a private note remains available for relevant prompts.",
+      caption: "Save preferences for your chats. Jobs can only use shared notes.",
+    },
+    feedback: {
+      alt: "Two saved notes used for a reply, with controls to prefer, hide or restore each note.",
+      caption: "Inspect the exact excerpts and decide which notes to use next time.",
+    },
+    evaluation: {
+      alt: "The recall evaluation compares 87 relevant notes retrieved by Hybrid with 84 by Guarded. The candidate was rejected.",
+      caption: "Review a candidate’s missed notes and the effect of reader feedback.",
     },
   };
   const themes = document.querySelectorAll("[data-theme]");

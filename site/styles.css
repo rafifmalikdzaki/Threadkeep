@@ -216,6 +216,9 @@ pre {
   font-weight: 500;
 }
 .preview-controls { margin-bottom: 14px; }
+.memory-heading { margin: 34px 0 12px; font-size: 22px; letter-spacing: -0.02em; }
+.desktop-preview [role=group]:has([data-preview]) { flex-wrap: wrap; }
+.desktop-preview [data-preview] { white-space: nowrap; }
 .desktop-preview figcaption { margin-top: 15px; }
 .desktop-preview button:hover { color: var(--ink); }
 .route-summary { margin: 0 0 20px; max-width: 74ch; }
@@ -605,6 +608,13 @@ button { font-family: inherit; }
   .hero-lead { font-size: 16px; margin-bottom: 20px; }
   .sim-modes { flex-wrap: wrap; }
   .section { padding: 40px 0; }
+}
+@media (max-width: 485px) {
+  .desktop-preview [role=group]:has([data-preview]) {
+    width: 100%;
+    gap: 2px;
+  }
+  .desktop-preview [data-preview] { flex: 1 1 30%; padding: 9px 2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

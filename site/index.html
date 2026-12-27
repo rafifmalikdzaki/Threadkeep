@@ -59,6 +59,8 @@
                 <button type="button" data-preview="desktop" aria-pressed="true">Job review</button>
                 <button type="button" data-preview="routing" aria-pressed="false">Model routing</button>
                 <button type="button" data-preview="memory" aria-pressed="false">Memory</button>
+                <button type="button" data-preview="feedback" aria-pressed="false">Feedback</button>
+                <button type="button" data-preview="evaluation" aria-pressed="false">Evaluation</button>
               </div>
               <div role="group" aria-label="Preview theme">
                 <button type="button" data-theme="light" aria-pressed="true">Light</button>
@@ -251,7 +253,7 @@
               <div>
                 <h3>PostgreSQL Row-Level Security</h3>
                 <p>
-                  All 20 tenant-scoped tables run under <code>FORCE ROW LEVEL SECURITY</code> using
+                  All 21 tenant-scoped tables run under <code>FORCE ROW LEVEL SECURITY</code> using
                   a non-owner <code>threadkeep_app</code> role and transaction-local
                   <code>SET LOCAL app.tenant_id</code>. Tested with single-connection pooling across
                   competing tenants.
@@ -293,7 +295,7 @@
           <div class="metric-grid">
             <div class="metric-card">
               <div class="label">Backend and native tests</div>
-              <div class="value">82 Python · 2 Rust</div>
+              <div class="value">119 Python · 2 Rust</div>
             </div>
             <div class="metric-card">
               <div class="label">Throughput across three runs</div>
@@ -342,7 +344,7 @@
                 <td class="num">1.0000</td>
               </tr>
               <tr>
-                <td>Retrieval recall@3</td>
+                <td>Example recall@3 (fixed rankings)</td>
                 <td class="num">0.6667</td>
                 <td class="num">0.0000</td>
                 <td class="num">1.0000</td>
@@ -362,8 +364,47 @@
             </tbody>
           </table></div>
           <p class="metric-note">
-            Nine browser scenarios exercise job review, routing, memory and chat. The evaluation uses five deterministic examples per configuration and fixed retrieval rankings.
-            These results describe fixture behavior. Staging and production require separate load and recovery tests.
+            Eleven browser scenarios cover job review, routing, memory and chat. The offline gate checks
+            five examples per configuration and 31 behavior cases for evidence, approval and spend.
+          </p>
+          <h3 class="memory-heading">Why the default memory policy stayed in place</h3>
+          <p class="route-summary">
+            Threadkeep tested 16 policies on 136 development questions. One candidate reached
+            the final comparison on 80 new synthetic questions with 89 relevant notes.
+          </p>
+          <div class="table-scroll"><table class="data-table">
+            <thead>
+              <tr>
+                <th>Local retrieval</th>
+                <th>Relevant notes found</th>
+                <th>Irrelevant notes</th>
+                <th>Snippet bytes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>PostgreSQL keywords</td>
+                <td class="num">77 / 89</td><td class="num">53</td><td class="num">6,636</td>
+              </tr>
+              <tr>
+                <td>Mem0 + PostgreSQL · Default</td>
+                <td class="num">87 / 89</td><td class="num">120</td><td class="num">10,518</td>
+              </tr>
+              <tr>
+                <td>Guarded · Rejected</td>
+                <td class="num">84 / 89</td><td class="num">96</td><td class="num">9,188</td>
+              </tr>
+            </tbody>
+          </table></div>
+          <p class="metric-note">
+            The candidate lost useful notes on three questions, so the default stayed in place.
+            The default also returned irrelevant notes on 15 of 16 no-match questions. Recall remains optional.
+          </p>
+          <p class="metric-note">
+            In 32 paired Mem0 searches, personal feedback moved the preferred note to first place
+            in 32 cases, up from 14. Snippet bytes fell by 32.33%. These synthetic results measure
+            retrieval behavior. Live answer quality and provider costs remain unmeasured.
+            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md">Reproduce the evaluation</a>.
           </p>
         </div>
       </section>
