@@ -58,11 +58,14 @@ Backend = Literal["postgres", "postgres-fallback", "mem0"]
 Preference = Literal["normal", "prefer", "hide"]
 
 
+Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored"]
+
+
 @dataclass(frozen=True)
 class RecallPolicy:
     """A small closed set. A learned choice cannot replace a prompt or authorize an action."""
 
-    mode: Literal["hybrid", "semantic", "supported", "consensus"]
+    mode: Mode
     limit: int
 
     @property
@@ -70,11 +73,12 @@ class RecallPolicy:
         return f"{self.mode}-{self.limit}"
 
 
-MODES: tuple[Literal["hybrid", "semantic", "supported", "consensus"], ...] = (
+MODES: tuple[Mode, ...] = (
     "hybrid",
     "semantic",
     "supported",
     "consensus",
+    "anchored",
 )
 POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 2, 3)}
 BASELINE = POLICIES["hybrid-3"]
@@ -105,6 +109,12 @@ class RankedNotes:
         if policy.mode == "semantic":
             return self.semantic
         fused = [key for key, _ in reciprocal_rank_fusion(self.lexical, self.semantic)]
+        if policy.mode == "anchored":
+            # Suppress the semantic tail only for an unambiguous keyword match
+            # independently placed first by Mem0. Keep paraphrases and ties.
+            if len(self.lexical) == 1 and self.lexical == self.semantic[:1]:
+                return self.lexical
+            return fused
         if policy.mode == "hybrid":
             return fused
         common = set(self.lexical).intersection(self.semantic)

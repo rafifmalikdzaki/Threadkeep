@@ -45,3 +45,12 @@ def test_duplicate_and_removed_notes_are_excluded():
     second = first.model_copy(update={"memory_id": "two"})
     matches = RankedNotes({"one": first, "two": second}, ["one", "two", "gone"], [], "postgres")
     assert [m.memory_id for m in matches.select(POLICIES["hybrid-3"])] == ["one"]
+
+
+def test_anchor_requires_an_unambiguous_independent_first_hit():
+    policy = POLICIES["anchored-3"]
+    pool = RankedNotes({}, ["a"], ["a", "b"], "mem0")
+    assert pool.order(policy) == ["a"]
+    for lexical in ([], ["b"], ["a", "b"]):
+        uncertain = RankedNotes({}, lexical, ["a", "b"], "mem0")
+        assert uncertain.order(policy) == uncertain.order()
