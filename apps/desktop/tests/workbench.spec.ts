@@ -576,6 +576,53 @@ test("reply sources teach private preferences across chats and respect deletion"
   await expect(dialog(page)).not.toContainText(second);
 });
 
+test("opt-in recall distinguishes a missing quantity from a saved answer", async ({
+  page,
+}) => {
+  const location = "The return shuttle leaves from the stone bridge.";
+  const capacity = "The return shuttle seats 18 passengers.";
+  const save = async (body: string) => {
+    await button(page, "Workspace").click();
+    await dialog(page)
+      .getByRole("button", { name: "Memory", exact: true })
+      .click();
+    await button(page, "New note").click();
+    await dialog(page)
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill(body);
+    await button(page, "Save memory").click();
+    await expect(dialog(page).getByText(body, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+  };
+  const ask = async (question: string) => {
+    await button(page, "New chat").click();
+    await button(page, "Use memory").click();
+    const input = page.getByRole("textbox", { name: "Message", exact: true });
+    await input.fill(question);
+    await input.press("Enter");
+    await expect(page.locator(".answer")).toBeVisible();
+    return page.locator(".answer");
+  };
+
+  await save(location);
+  const question = "How many seats are on the return shuttle?";
+  const noAnswer = await ask(question);
+  if (process.env.THREADKEEP_TEST_MEM0 === "1") {
+    await expect(noAnswer).toContainText("No matching saved notes");
+    await expect(noAnswer).not.toContainText(location);
+  }
+  const place = await ask("Where does the return shuttle leave from?");
+  await expect(place).toContainText(location);
+  await save(capacity);
+  const answer = await ask(question);
+  await expect(answer).toContainText(capacity);
+  if (process.env.THREADKEEP_TEST_MEM0 === "1") {
+    await expect(answer).not.toContainText(location);
+    await expect(button(page, "1 saved note")).toBeVisible();
+  }
+});
+
 test("workspace shows held-out relevance and the configured policy", async ({
   page,
 }) => {
