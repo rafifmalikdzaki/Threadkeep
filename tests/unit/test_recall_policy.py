@@ -11,6 +11,7 @@ from threadkeep_runtime.memory import (
     BALANCED,
     BASELINE,
     CAREFUL,
+    COMBINED,
     CONSERVATIVE,
     CONTEXTUAL,
     EVIDENCE,
@@ -443,7 +444,9 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT, POSITIVE, CONSERVATIVE])
+@pytest.mark.parametrize(
+    "policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT, POSITIVE, CONSERVATIVE, COMBINED]
+)
 def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
@@ -461,7 +464,7 @@ def test_supported_profiles_still_use_only_the_original_rankings():
         assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]
 
 
-@pytest.mark.parametrize("policy", [PAIRED, INTENT, POSITIVE, CONSERVATIVE])
+@pytest.mark.parametrize("policy", [PAIRED, INTENT, POSITIVE, CONSERVATIVE, COMBINED])
 def test_weak_tie_from_conversational_framing_needs_independent_support(policy):
     answer = record("entry").model_copy(update={"content": "Enter during the trailers."})
     extra = record("stubs").model_copy(update={"content": "Keep ticket stubs until the end."})
@@ -587,7 +590,7 @@ def test_replay_reuses_only_the_unpersonalized_shortlist(monkeypatch):
 
 
 @pytest.mark.parametrize("margin", [1, 2400, 4999, 5000])
-@pytest.mark.parametrize("policy", [POSITIVE, CONSERVATIVE])
+@pytest.mark.parametrize("policy", [POSITIVE, CONSERVATIVE, COMBINED])
 def test_positive_answers_survive_a_stronger_competitor_even_without_embedding_support(
     margin, policy
 ):
@@ -631,22 +634,59 @@ def test_positive_answers_survive_a_stronger_competitor_even_without_embedding_s
         ),
     ],
 )
+@pytest.mark.parametrize("policy", [CONSERVATIVE, COMBINED])
 def test_independent_support_retains_implicit_matches(
-    question, text, scope, lexical, dense, margin
+    question, text, scope, lexical, dense, margin, policy
 ):
     note = record("a").model_copy(update={"content": text, "scope": scope})
     evidence = Support(question, (dense,), {"a": margin, "x": -400})
     pool = RankedNotes({"a": note}, lexical, list(dense), "mem0", evidence)
     assert not pool.select(POSITIVE)
-    assert pool.select(CONSERVATIVE) == [note]
-    assert not pool.select(CONSERVATIVE, {"a": "hide"})
-    assert not replace(pool, notes={}).select(CONSERVATIVE)
+    assert pool.select(policy) == [note]
+    assert not pool.select(policy, {"a": "hide"})
+    assert not replace(pool, notes={}).select(policy)
 
 
-def test_agreement_on_topic_does_not_establish_a_count_or_preference():
+@pytest.mark.parametrize("policy", [CONSERVATIVE, COMBINED])
+def test_agreement_on_topic_does_not_establish_a_count_or_preference(policy):
     location = record("gate").model_copy(
         update={"scope": "tenant", "content": "The turnstile is next to the elevators."}
     )
     for question in ("How many turnstiles are there?", "Which turnstile do I prefer?"):
         support = Support(question, ({"gate": 865},), {"gate": -8660})
-        assert not support.keeps(location, ["gate"], CONSERVATIVE)
+        assert not support.keeps(location, ["gate"], policy)
+
+
+@pytest.mark.parametrize(
+    ("question", "constraint"),
+    [
+        ("Can I charge my phone at my table?", "There are no electrical sockets in the cafe."),
+        ("May we leave the courtyard?", "Visitors must remain inside the gates until noon."),
+        ("Apakah ada layanan malam?", "Kami tidak melayani penumpang setelah pukul tujuh."),
+    ],
+)
+def test_permission_questions_allow_an_indirect_answer(question, constraint):
+    answer = record("rule").model_copy(update={"content": constraint, "scope": "tenant"})
+    unrelated = record("other").model_copy(update={"content": "Tables are numbered."})
+    evidence = Support(
+        question,
+        ({"leader": 650, "rule": 577, "other": 572},),
+        {"leader": -3100, "rule": -7500, "other": -7500},
+    )
+    assert evidence.keeps(answer, ["leader"], COMBINED)
+    assert not evidence.keeps(unrelated, ["leader"], COMBINED)
+    assert not RankedNotes({}, [], [], "mem0", evidence).select(COMBINED, {"rule": "prefer"})
+
+
+@pytest.mark.parametrize(
+    "question", ["Berapa kursus bisa saya pilih?", "berapa kursus bisa saya pilih"]
+)
+def test_first_person_count_is_not_a_shared_preference(question):
+    note = record("courses").model_copy(
+        update={"content": "Setiap peserta mendapat dua kursus.", "scope": "tenant"}
+    )
+    support = Support(question, ({"courses": 806, "x": 750},), {"courses": -860, "x": -548})
+    pool = RankedNotes({"courses": note}, ["courses", "x"], ["courses", "x"], "mem0", support)
+    assert not pool.select(CONSERVATIVE)
+    assert pool.select(COMBINED) == [note]
+    assert not pool.select(COMBINED, {"courses": "hide"})

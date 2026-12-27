@@ -251,3 +251,53 @@ def independent_support(
     # A reader trained on English spans can underrate implicit answers and
     # other languages. Require both retrieval methods and one first place.
     return leader and corroborated and not _HISTORICAL_DATE.search(request)
+
+
+# A permission or availability question can be answered by a restriction.
+# The reader frequently finds no extractable span in a negative answer.
+_YES_NO = re.compile(
+    r"(?:^|[.?!]\s+|\n)(?:is|are|am|do|does|did|could|can|will|would|should|may|was|were"
+    r"|have|has|apakah|bisakah|bolehkah|apa boleh|ada|bisa)\b",
+    re.I,
+)
+_CONDITION = re.compile(
+    r"\b(?:no|not|never|without|forbidden|unavailable|banned|cannot|only|neither|either"
+    r"|must|can|allow\w*|permitted|prevent\w*|unless|except\w*"
+    r"|tidak|tanpa|bisa|tak|hanya|boleh|harus|dilarang)\b",
+    re.I,
+)
+_BERAPA = re.compile(r"\bberapa\b", re.I)
+
+
+def combined_evidence(
+    question: str, note: MemoryRecord, margin: int, *, leader: bool
+) -> bool | None:
+    """Check what fact is requested before comparing competing passages."""
+    text = note.content
+    if _YES_NO.search(question) and _CONDITION.search(text):
+        return True
+    if (
+        location_evidence(question, text)
+        or implicit_quantity(question, text)
+        or has_cost_evidence(question, text, leader=leader)
+    ):
+        return True
+
+    request = _request(question)
+    # A quantity can be requested in the first person. Determine the type
+    # of answer before treating "saya pilih" as a personal preference.
+    amount = _COUNT_ASK.search(request) or _AMOUNT_REQUEST.search(request)
+    if amount or _BERAPA.search(question):
+        expressed = _COUNT_HINT.search(text) or _AMOUNT.search(text) or _OPEN_COUNT.search(text)
+        if amount and not expressed and margin < 0:
+            return False
+        if expressed and leader:
+            return True
+    elif _PERSONAL.search(request):
+        return note.scope == "private" or bool(_PREFERENCE.search(text))
+
+    if leader:
+        return not (
+            margin < -6_000 and _HISTORICAL_DATE.search(request) and not _DATE_HINT.search(text)
+        )
+    return None

@@ -13,6 +13,7 @@ from threadkeep_core.models import Principal
 from threadkeep_runtime.memory import (
     BALANCED,
     CAREFUL,
+    COMBINED,
     CONSERVATIVE,
     CONTEXTUAL,
     EVIDENCE,
@@ -77,6 +78,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
         INTENT,
         POSITIVE,
         CONSERVATIVE,
+        COMBINED,
     ],
     ids=lambda p: p.name,
 )

@@ -13,6 +13,7 @@ from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.answer_evidence import (
     asks_for_identity_or_place,
+    combined_evidence,
     has_cost_evidence,
     implicit_quantity,
     incompatible,
@@ -91,6 +92,7 @@ Mode = Literal[
     "intent",
     "positive",
     "conservative",
+    "combined",
 ]
 
 
@@ -142,6 +144,7 @@ PAIRED = RecallPolicy("paired", 3)
 INTENT = RecallPolicy("intent", 3)
 POSITIVE = RecallPolicy("positive", 3)
 CONSERVATIVE = RecallPolicy("conservative", 3)
+COMBINED = RecallPolicy("combined", 3)
 
 # Each later reader retains this subset of earlier safeguards. Keep the
 # registry order stable because it breaks exact ties during offline search.
@@ -151,7 +154,7 @@ _PAIRED_SCORES = (PAIRED, *_INTENT)
 _FOLLOW_UPS = (CONTEXTUAL, *_PAIRED_SCORES)
 _IMPLICIT_FACTS = (EVIDENCE, *_FOLLOW_UPS)
 _SPECIFIC_FACTS = (SPECIFIC, *_IMPLICIT_FACTS)
-_INDEPENDENT_LEADERS = (STEADY, *_SPECIFIC_FACTS)
+_INDEPENDENT_LEADERS = (STEADY, *_SPECIFIC_FACTS, COMBINED)
 _UNMARKED = (BALANCED, *_INDEPENDENT_LEADERS)
 _SHORT_ANSWERS = (SELECTIVE, CAREFUL, *_UNMARKED)
 _READERS = (PRECISE, GROUNDED, *_SHORT_ANSWERS)
@@ -238,6 +241,52 @@ class Support:
     @cached_property
     def _question(self) -> str:
         return reader_question(self.query)
+
+    def _combined(self, note: MemoryRecord, lexical: list[str], scores: dict[str, int]) -> bool:
+        """Filter only the original shortlist using answer type and independent rankings."""
+        key = note.memory_id
+        margin = scores[key]
+        keyword = key in lexical
+        if margin >= 5_000 or (margin > 0 and keyword):
+            return True
+        whole = self.views[0]
+        leader = lexical[:1] == [key] or next(iter(whole), None) == key
+        verdict = combined_evidence(self._question, note, margin, leader=leader)
+        if verdict is not None:
+            return verdict
+
+        # Protect answers diluted by a conversational frame. A sentence can
+        # support an existing candidate but never nominate a new one.
+        parts = [view for view in self.views[1:] if key in view]
+        follow_up = self._question.count("?") > 1
+        if follow_up and keyword and parts:
+            return True
+        if margin < -10_000:
+            return False
+        lag = max(scores.values()) - margin
+        if not lag and margin >= -3_500:
+            return True
+        if lag <= 2_500 and (margin >= 0 or (keyword and key in whole and margin >= -3_000)):
+            return True
+
+        gaps = [max(view.values()) - view[key] for view in self.views if key in view]
+        if not gaps:
+            return False
+        gap = min(gaps)
+        if parts and (gap == 0 or (keyword and gap <= 130)):
+            return True
+        # A near tie on both scores can indicate a paraphrase. A weak
+        # semantic-only tie induced by a preface needs another signal.
+        if (
+            gap <= 50
+            and lag <= 3_000
+            and margin >= -3_500
+            and (keyword or parts or follow_up or len(self.views) == 1)
+        ):
+            return True
+        if whole.get(key, 0) < 620 or gap > 130:
+            return False
+        return keyword or gap <= 60 or margin >= 0 or follow_up or lag <= 2_500
 
     def _reader_verdict(
         self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy
@@ -384,6 +433,8 @@ class Support:
             references = self._identifiers if policy in _SHORT_ANSWERS else self._references
             if references and references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
+        if policy == COMBINED and self.answers and key in self.answers:
+            return self._combined(note, lexical, self.answers)
         if policy.uses_reader:
             verdict = self._reader_verdict(note, lexical, policy)
             if verdict is not None:

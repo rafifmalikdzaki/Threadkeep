@@ -595,7 +595,7 @@
   "method": "Synthetic opposing reader choices applied directly to three matched shared notes per workspace. Same probes before and after reopening storage and the ranker. No provider calls, fitted weights or private user data.",
   "paired_queries": 32,
   "passed": true,
-  "policy": "hybrid-3",
+  "policy": "combined-3",
   "reset_checks": 32,
   "suite": "personal_feedback_v1",
   "unaffected_job_checks": 32,

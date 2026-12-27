@@ -17,6 +17,7 @@ from threadkeep_core.models import Principal
 from threadkeep_runtime.memory import (
     BALANCED,
     CAREFUL,
+    COMBINED,
     CONSERVATIVE,
     CONTEXTUAL,
     EVIDENCE,
@@ -439,6 +440,7 @@ async def test_malformed_answer_scores_are_never_used(response):
         INTENT,
         POSITIVE,
         CONSERVATIVE,
+        COMBINED,
     ],
     ids=lambda p: p.name,
 )
