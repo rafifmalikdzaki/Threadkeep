@@ -13,6 +13,7 @@ from threadkeep_core.models import Principal
 from threadkeep_runtime.memory import (
     BALANCED,
     CAREFUL,
+    EVIDENCE,
     GROUNDED,
     PRECISE,
     SELECTIVE,
@@ -57,7 +58,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "policy",
-    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC],
+    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE],
     ids=lambda p: p.name,
 )
 async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):

@@ -25,7 +25,7 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v11 import HOLDOUT, TUNING
+from evals.memory_cases_v12 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
@@ -34,6 +34,7 @@ from threadkeep_runtime.memory import (
     BALANCED,
     BASELINE,
     CAREFUL,
+    EVIDENCE,
     GROUNDED,
     POLICIES,
     PRECISE,
@@ -43,7 +44,7 @@ from threadkeep_runtime.memory import (
     RecallPolicy,
 )
 
-SUITE = "memory_alignment_v11"
+SUITE = "memory_alignment_v12"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated phrasing controls. Never pool them with the held-out
@@ -338,6 +339,7 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
     careful = evaluate(rows, CAREFUL)
     balanced = evaluate(rows, BALANCED)
     steady = evaluate(rows, STEADY)
+    specific = evaluate(rows, SPECIFIC)
     return {
         "hybrid": original.summary(),
         "precise": prior.summary(),
@@ -352,6 +354,8 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
         "balanced_regressions": regressions(original, balanced),
         "steady": steady.summary(),
         "steady_regressions": regressions(original, steady),
+        "specific": specific.summary(),
+        "specific_regressions": regressions(original, specific),
         "challenger_regressions": regressions(original, challenger),
     }
 
@@ -461,7 +465,7 @@ async def run(
     rankers = [AuditedRanker() for _ in range(workers)] if settings.enable_mem0 else []
     sessions: list[Session] = []
     for index in range(workers):
-        engine = MemoryRecall(repo, replace(settings, memory_policy=SPECIFIC))
+        engine = MemoryRecall(repo, replace(settings, memory_policy=EVIDENCE))
         child = rankers[index] if rankers else None
         engine.ranker = child
         sessions.append((engine, child))

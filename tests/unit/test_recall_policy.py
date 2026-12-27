@@ -11,6 +11,7 @@ from threadkeep_runtime.memory import (
     BALANCED,
     BASELINE,
     CAREFUL,
+    EVIDENCE,
     FOCUSED,
     GROUNDED,
     POLICIES,
@@ -424,3 +425,31 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         source, ["x"], SPECIFIC
     )
     assert replace(support, answers=None).keeps(source, ["x"], SPECIFIC)
+
+
+@pytest.mark.parametrize(
+    ("question", "text"),
+    [
+        ("how much will the crossing cost me", "Passengers pay nothing on a Sunday."),
+        ("How much is the course?", "Tuition is covered by a sponsorship."),
+        ("berapa biaya parkir", "Parkir tidak dipungut biaya."),
+        ("How many guides are on duty?", "Carl and Mira run today's visit."),
+        ("Di mana tempat berkumpul?", "Semua berkumpul di aula."),
+        ("Which entrance do I take?", "Take the one alongside the clock tower."),
+    ],
+)
+def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text):
+    note = record("answer").model_copy(update={"content": text})
+    evidence = Support(question, ({"answer": 720},), {"answer": -12600})
+    assert evidence.keeps(note, ["answer"], EVIDENCE)
+    pool = RankedNotes({"answer": note}, ["answer"], ["answer"], "mem0", evidence)
+    assert pool.select(EVIDENCE) == [note]
+    assert not pool.select(EVIDENCE, {"answer": "hide"})
+
+
+def test_supported_profiles_still_use_only_the_original_rankings():
+    assert len(POLICIES) == len(set(POLICIES.values()))
+    for n in (1, 2, 3):
+        policy = POLICIES[f"supported-{n}"]
+        assert not policy.uses_scores
+        assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]

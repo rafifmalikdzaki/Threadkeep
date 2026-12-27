@@ -10,7 +10,13 @@ from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
-from threadkeep_runtime.answer_evidence import incompatible, missing_fact, unsupported_request
+from threadkeep_runtime.answer_evidence import (
+    asks_for_identity_or_place,
+    implicit_quantity,
+    incompatible,
+    missing_fact,
+    unsupported_request,
+)
 
 
 def filter_active_memories(
@@ -75,6 +81,7 @@ Mode = Literal[
     "balanced",
     "steady",
     "specific",
+    "evidence",
 ]
 
 
@@ -99,11 +106,12 @@ class RecallPolicy:
             "balanced",
             "steady",
             "specific",
+            "evidence",
         )
 
     @property
     def recognizes_unmarked(self) -> bool:
-        return self.mode in ("balanced", "steady", "specific")
+        return self.mode in ("balanced", "steady", "specific", "evidence")
 
     @property
     def uses_scores(self) -> bool:
@@ -136,6 +144,8 @@ STEADY = RecallPolicy("steady", 3)
 POLICIES[STEADY.name] = STEADY
 SPECIFIC = RecallPolicy("specific", 3)
 POLICIES[SPECIFIC.name] = SPECIFIC
+EVIDENCE = RecallPolicy("evidence", 3)
+POLICIES[EVIDENCE.name] = EVIDENCE
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -218,11 +228,15 @@ class Support:
         )
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
+        if policy == EVIDENCE:
+            if implicit_quantity(question, note.content):
+                return True
+            # A low span score alone cannot veto a corroborated location or identity.
+            if leads_keyword and leads_semantic and asks_for_identity_or_place(question):
+                return not incompatible(question, note, margin, protect_implicit=True)
         if policy.recognizes_unmarked and missing_fact(question, note, margin):
             return False
-        # SQL can identify the only answer even when the dense search has
-        # no results. For Steady, either independent leader gets the same veto.
-        if policy == SPECIFIC and unsupported_request(
+        if policy in (SPECIFIC, EVIDENCE) and unsupported_request(
             question,
             note.content,
             margin,
@@ -230,7 +244,8 @@ class Support:
             agreement=leads_keyword and leads_semantic,
         ):
             return False
-        if policy in (STEADY, SPECIFIC) and (leads_keyword or leads_semantic):
+        # SQL can supply the only answer even when dense search returns none.
+        if policy in (STEADY, SPECIFIC, EVIDENCE) and (leads_keyword or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
         if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
@@ -256,7 +271,10 @@ class Support:
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC) or len(self.views) > 1)
+            and (
+                policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE)
+                or len(self.views) > 1
+            )
             and (margin == best or close)
         ):
             return True
@@ -266,7 +284,7 @@ class Support:
         key = note.memory_id
         # A request that the reader could not evaluate supplies no evidence
         # of irrelevance. Preserve its original shortlist, including SQL-only hits.
-        if policy in (STEADY, SPECIFIC) and (not self.answers or key not in self.answers):
+        if policy in (STEADY, SPECIFIC, EVIDENCE) and (not self.answers or key not in self.answers):
             return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
@@ -281,7 +299,7 @@ class Support:
                 for word in terms
                 if any(c.isdigit() for c in word)
                 or (
-                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC)
+                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE)
                     and ("." in word or "_" in word)
                 )
             }

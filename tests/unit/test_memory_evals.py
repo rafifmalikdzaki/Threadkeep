@@ -17,6 +17,7 @@ from evals import memory_cases_v7 as v7
 from evals import memory_cases_v8 as v8
 from evals import memory_cases_v9 as v9
 from evals import memory_cases_v10 as v10
+from evals import memory_cases_v11 as v11
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -24,7 +25,7 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "0d82310c834d54f722cd887ce2533e46925da4a8594372a4c3c45cbea7bd33d3"
+        suite.validate_split() == "ac0235de37d41b3b17436028e276869bb857fb7131d847a386f1964d139f974a"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -35,11 +36,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v8.TUNING == v7.TUNING + v7.HOLDOUT
     assert v9.TUNING == v8.TUNING + v8.HOLDOUT
     assert v10.TUNING == v9.TUNING + v9.HOLDOUT
-    assert suite.TUNING == v10.TUNING + v10.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 1144
-    assert sum(len(space.queries) for space in suite.HOLDOUT) == 160
-    assert sum(len(space.queries) for space in suite.STRESS) == 5499
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 741
+    assert v11.TUNING == v10.TUNING + v10.HOLDOUT
+    assert suite.TUNING == v11.TUNING + v11.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 1304
+    assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
+    assert sum(len(space.queries) for space in suite.STRESS) == 6240
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 559
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -142,7 +144,7 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v10.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v11.json").read_text())
     current = json.loads(REPORT.read_text())
     previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
     current_controls = {row["case"]: row for row in current["stress"]["cases"]}
@@ -307,7 +309,7 @@ def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks()
     from threadkeep_runtime.memory import BALANCED, CAREFUL
 
     trials = json.loads(REPORT.read_text())["stress"]
-    assert trials["without_question_mark"] == 923
+    assert trials["without_question_mark"] == 1024
     rows = _examples(suite.STRESS, trials["cases"])
     checks = {
         "I missed the start. Can I still get in": "entry",
@@ -401,3 +403,24 @@ async def test_alignment_worker_limits_are_checked_before_connecting(value):
 
     with pytest.raises(ValueError, match="one to four"):
         await suite.run(ThreadkeepSettings(), workers=value)
+
+
+def test_new_policy_preserves_every_previously_lost_answer_on_the_retired_split():
+    import json
+
+    from evals.learning import evaluate, regressions
+    from evals.memory_replay import REPORT, _examples
+    from threadkeep_runtime.memory import EVIDENCE, SPECIFIC
+
+    prior = json.loads(REPORT.with_name("memory_alignment_v11.json").read_bytes())
+    variants = suite._framed(v11.HOLDOUT) + suite._unmarked(v11.HOLDOUT)
+    for section, spaces in [("holdout", v11.HOLDOUT), ("holdout_stress", variants)]:
+        observations = prior[section]
+        rows = _examples(spaces, observations["cases"])
+        baseline = evaluate(rows, BASELINE)
+        rejected = regressions(baseline, evaluate(rows, SPECIFIC))
+        assert any(error.endswith(":lost_relevant") for error in rejected)
+        assert rejected == observations["references"]["challenger_regressions"]
+        revised = evaluate(rows, EVIDENCE)
+        assert regressions(baseline, revised) == []
+        assert revised.summary()["irrelevant_selected"] < baseline.summary()["irrelevant_selected"]

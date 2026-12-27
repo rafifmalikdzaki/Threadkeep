@@ -168,3 +168,26 @@ def unsupported_request(
     return (
         margin < -6_000 and bool(_HISTORICAL_DATE.search(request)) and not _DATE_HINT.search(text)
     )
+
+
+# An extractive reader may give a strongly negative margin to an answer
+# without a number, especially when a price is waived or a list is given.
+_ZERO_OR_COVERED = re.compile(
+    r"\b(?:nothing|nil|none|free|complimentary|gratis|included|waived|covered|exempt\w*"
+    r"|pro bono|on the house|at our expense|without (?:payment|charge)|no (?:fee|cost|charge)"
+    r"|cuma[- ]cuma|ditanggung|dibebaskan|tanpa (?:ongkos|biaya)|tidak (?:ada|dipungut))\b",
+    re.I,
+)
+_ENUMERATION = re.compile(r"[,;/&+]|\b(?:and|dan|respectively|sebuah|seorang)\b", re.I)
+
+
+def implicit_quantity(question: str, text: str) -> bool:
+    """Do not require a digit or a recoverable span for an implicit amount."""
+    request = _request(question)
+    if _COUNT_ASK.search(request):
+        return bool(_ENUMERATION.search(text) or _ZERO_OR_COVERED.search(text))
+    return bool(_AMOUNT_REQUEST.search(request) and _ZERO_OR_COVERED.search(text))
+
+
+def asks_for_identity_or_place(question: str) -> bool:
+    return bool(_DIRECT_FACT.search(_request(question)))

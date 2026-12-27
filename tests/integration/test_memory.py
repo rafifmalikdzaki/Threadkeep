@@ -17,6 +17,7 @@ from threadkeep_core.models import Principal
 from threadkeep_runtime.memory import (
     BALANCED,
     CAREFUL,
+    EVIDENCE,
     FOCUSED,
     GROUNDED,
     PRECISE,
@@ -419,7 +420,7 @@ async def test_malformed_answer_scores_are_never_used(response):
 
 @pytest.mark.parametrize(
     "policy",
-    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC],
+    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE],
     ids=lambda p: p.name,
 )
 async def test_reader_only_sees_short_redacted_candidates_and_deletion_wins(monkeypatch, policy):
