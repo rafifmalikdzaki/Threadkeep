@@ -54,16 +54,24 @@
             </div>
           </div>
           <figure id="desktop" class="desktop-preview">
-            <a id="screen-link" href="assets/desktop-light.png" aria-label="Open the full-size desktop capture">
-              <img id="screen" src="assets/desktop-light.png" width="1320" height="860"
-                alt="Threadkeep lists two jobs needing attention. The selected job shows a macro-F1 drop of 0.027, a pending review and an answer based on revision 2." />
-            </a>
-            <figcaption>
-              <span>Desktop v0.2 · Offline example</span>
+            <div class="preview-controls">
+              <div role="group" aria-label="Preview a desktop task">
+                <button type="button" data-preview="desktop" aria-pressed="true">Job review</button>
+                <button type="button" data-preview="routing" aria-pressed="false">Model routing</button>
+                <button type="button" data-preview="memory" aria-pressed="false">Memory</button>
+              </div>
               <div role="group" aria-label="Preview theme">
                 <button type="button" data-theme="light" aria-pressed="true">Light</button>
                 <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
               </div>
+            </div>
+            <a id="screen-link" href="assets/desktop-light.png" aria-label="Open the full-size desktop capture">
+              <img id="screen" src="assets/desktop-light.png" width="1320" height="860"
+                alt="Threadkeep lists two jobs needing attention. The selected job shows a macro-F1 drop of 0.027, a pending review and an answer based on revision 2." />
+            </a>
+            <figcaption aria-live="polite">
+              <span id="screen-caption">Ask about a result while the report waits for approval.</span>
+              <span>Desktop v0.2 · Local example</span>
             </figcaption>
           </figure>
           <div class="guarantee-strip">
@@ -134,14 +142,14 @@
             One Python workspace and a Tauri 2.0 desktop shell split into independently runnable
             processes. No GPU, cloud account, or paid API key required to run the default stack.
           </p>
-          <div class="tab-bar" role="tablist">
-            <button type="button" class="tab-btn active" data-arch-tab="ownership">
+          <div class="tab-bar" role="group" aria-label="Architecture topics">
+            <button type="button" class="tab-btn active" data-arch-tab="ownership" aria-pressed="true">
               Ownership split
             </button>
-            <button type="button" class="tab-btn" data-arch-tab="cost">
-              3-tier cost routing
+            <button type="button" class="tab-btn" data-arch-tab="cost" aria-pressed="false">
+              Per-job routing
             </button>
-            <button type="button" class="tab-btn" data-arch-tab="security">
+            <button type="button" class="tab-btn" data-arch-tab="security" aria-pressed="false">
               Tenant isolation &amp; safety
             </button>
           </div>
@@ -182,10 +190,16 @@
           </div>
 
           <div class="tab-panel" data-arch-panel="cost">
+            <p class="route-summary">
+              Choose a primary model and an optional fallback on each job. With Economy on,
+              Threadkeep sent <strong>2 requests instead of 5</strong> in a
+              <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/evals/reports/decision_costs.json">five-case simulation</a>.
+              Actual charges depend on model and token usage.
+            </p>
             <div class="table-scroll"><table class="tier-table">
               <thead>
                 <tr>
-                  <th>Tier</th>
+                  <th>Route</th>
                   <th>Model / Mechanism</th>
                   <th>When it runs</th>
                   <th class="num">Input / Output (USD per 1M)</th>
@@ -193,27 +207,27 @@
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>Tier 0</strong></td>
+                  <td><strong>Local</strong></td>
                   <td><code>tier0-deterministic-fast-path</code> + decision cache</td>
-                  <td>Activity retries and settled postconditions (confirmed receipt or denial)</td>
+                  <td>Reuse a decision, check a receipt or handle a clear comparison in Economy mode.</td>
                   <td class="num">$0.00 / $0.00</td>
                 </tr>
                 <tr>
-                  <td><strong>Tier 1</strong></td>
-                  <td><code>mistral-5-nano</code> (default live)</td>
-                  <td>Routine single-step structured decisions with tools disabled</td>
+                  <td><strong>Mistral</strong></td>
+                  <td><code>mistral-5-nano</code></td>
+                  <td>The lowest reference rate here for a live review. Select it as primary or fallback.</td>
                   <td class="num">$0.15 / $0.60</td>
                 </tr>
                 <tr>
-                  <td><strong>Tier 2</strong></td>
+                  <td><strong>Mistral</strong></td>
                   <td><code>mistral-5-flash</code></td>
-                  <td>Automatic escalation only on Tier 1 failure or repair need</td>
+                  <td>Choose Flash directly or as a fallback for Nano or Gemini.</td>
                   <td class="num">$0.30 / $1.20</td>
                 </tr>
                 <tr>
-                  <td><strong>Optional</strong></td>
+                  <td><strong>Google</strong></td>
                   <td><code>gemini-3-flash-preview</code> (low / medium thinking)</td>
-                  <td>Alternative live provider routed via <code>TieredModelRouter</code></td>
+                  <td>Use Gemini first or as a fallback for Mistral.</td>
                   <td class="num">$0.50 / $3.00</td>
                 </tr>
                 <tr>
@@ -225,10 +239,10 @@
               </tbody>
             </table></div>
             <p class="metric-note">
-              Rates reflect the reference pricing table in
-              <code>packages/adapters/src/threadkeep_adapters/model.py</code>. Pre-call budget
-              reservations enforce per-wake step caps, active wall-time limits (excluding waits),
-              and daily tenant USD caps.
+              Each decision allows one primary attempt and one optional fallback. A timeout with an uncertain charge
+              stops automatic retries. Review the recorded attempts in Evidence.
+              <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/decision-routing.md">How routing works</a>
+              explains the reference rates, budget reservations and provider consent.
             </p>
           </div>
 
@@ -272,22 +286,22 @@
         <div class="wrap">
           <h2 class="section-title">Measured local benchmarks &amp; eval gates</h2>
           <p class="section-sub">
-            Two runs of 20 jobs at concurrency 10 on Linux x86_64 with Python 3.13.5, Docker PostgreSQL
-            16, Temporal Dev Server and the offline fixture. Both predate general chat and cost
-            <code>$0.00</code> in inference.
+            Each run used 20 jobs at concurrency 10 on Linux x86_64 with Python 3.13.5, Docker PostgreSQL
+            16, Temporal Dev Server and the offline fixture. The three latest runs cost
+            <code>$0.00</code> in inference. Two missed the 250 ms ingress p95 target.
           </p>
           <div class="metric-grid">
             <div class="metric-card">
               <div class="label">Backend and native tests</div>
-              <div class="value">44 Python · 2 Rust</div>
+              <div class="value">82 Python · 2 Rust</div>
             </div>
             <div class="metric-card">
-              <div class="label">Throughput (c=10, 20 jobs)</div>
-              <div class="value">5.62 jobs/s</div>
+              <div class="label">Throughput across three runs</div>
+              <div class="value">7.18–7.80 jobs/s</div>
             </div>
             <div class="metric-card">
-              <div class="label">Restart interval</div>
-              <div class="value">229.01 ms</div>
+              <div class="label">Median restart interval</div>
+              <div class="value">231.23 ms</div>
             </div>
             <div class="metric-card">
               <div class="label">Local DR restore RTO</div>
@@ -296,7 +310,7 @@
           </div>
           <div class="table-scroll"><table class="data-table">
             <thead>
-              <tr><th>Job benchmark</th><th>v0.1</th><th>v0.2</th></tr>
+              <tr><th>Historical job benchmark</th><th>v0.1</th><th>v0.2</th></tr>
             </thead>
             <tbody>
               <tr><td>Wall time</td><td>2.426 s</td><td>3.562 s</td></tr>
@@ -348,7 +362,7 @@
             </tbody>
           </table></div>
           <p class="metric-note">
-            Six desktop browser scenarios exercise job review and chat. The evaluation uses five deterministic examples per configuration and fixed retrieval rankings.
+            Nine browser scenarios exercise job review, routing, memory and chat. The evaluation uses five deterministic examples per configuration and fixed retrieval rankings.
             These results describe fixture behavior. Staging and production require separate load and recovery tests.
           </p>
         </div>
@@ -388,6 +402,11 @@ THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop</pre>
             <code>THREADKEEP_ENABLE_LIVE_CHAT=true</code>. Review
             <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/conversations.md">data sharing and costs</a>
             before enabling it.
+          </p>
+          <p class="metric-note">
+            Choose a decision model for each job. The local launcher offers configured Gemini and Mistral models
+            and starts with offline decisions. Save private or shared notes in Workspace. For optional local
+            semantic search, run <code>./scripts/setup-mem0</code> once and restart the desktop.
           </p>
           <h3 style="margin-top: 28px">Verification scope</h3>
           <div class="table-scroll"><table class="data-table">

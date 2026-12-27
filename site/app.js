@@ -243,15 +243,44 @@
     });
   }
 
+  const screens = {
+    desktop: {
+      alt: document.getElementById("screen").alt,
+      caption: document.getElementById("screen-caption").textContent,
+    },
+    routing: {
+      alt: "Change decision model dialog with Gemini 3 Flash, Mistral 5 Flash fallback, reference rates and consent for both providers.",
+      caption: "Change the next decision on a paused job. Choose a fallback and check both rates.",
+    },
+    memory: {
+      alt: "Workspace memory with a shared reporting rule and a private preference for tables. Local Mem0 search is enabled.",
+      caption: "Choose which notes stay private and which your workspace can use in job reviews.",
+    },
+  };
   const themes = document.querySelectorAll("[data-theme]");
-  function preview(theme) {
-    const path = "assets/desktop-" + theme + ".png";
-    document.getElementById("screen").src = path;
+  const views = document.querySelectorAll("[data-preview]");
+  let view = "desktop";
+  let theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+
+  function preview() {
+    const path = "assets/" + view + "-" + theme + ".png";
+    const screen = document.getElementById("screen");
+    screen.src = path;
+    screen.alt = screens[view].alt;
     document.getElementById("screen-link").href = path;
+    document.getElementById("screen-caption").textContent = screens[view].caption;
     themes.forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.theme === theme)));
+    views.forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.preview === view)));
   }
-  themes.forEach((item) => item.addEventListener("click", () => preview(item.dataset.theme)));
-  if (window.matchMedia("(prefers-color-scheme: dark)").matches) preview("dark");
+  themes.forEach((item) => item.addEventListener("click", () => {
+    theme = item.dataset.theme;
+    preview();
+  }));
+  views.forEach((item) => item.addEventListener("click", () => {
+    view = item.dataset.preview;
+    preview();
+  }));
+  preview();
 
   // Architecture tabs
   const archTabs = document.querySelectorAll("[data-arch-tab]");
@@ -259,7 +288,10 @@
   archTabs.forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.getAttribute("data-arch-tab");
-      archTabs.forEach((b) => b.classList.toggle("active", b === btn));
+      archTabs.forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
       archPanels.forEach((p) => {
         p.classList.toggle("active", p.getAttribute("data-arch-panel") === target);
       });

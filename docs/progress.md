@@ -1,10 +1,26 @@
 # Threadkeep Implementation Progress & Resumption Record
 
-- **Current Milestone:** v0.2 runtime hardening, desktop workbench and publication
+- **Current milestone** Per-job routing, local semantic search and cost measurement
 - **Date:** 2026-12-27
 - **Python / uv:** CPython `3.13.5` / `uv 0.13.7`
 
-## Desktop and chat release checks
+## Model routing and memory checks
+
+The [desktop](architecture/decision-routing.md) supports primary and fallback selection on new jobs, retries, reviewed drafts and queued or safely paused jobs. The worker verifies each route and records attempts separately. [Saved notes](architecture/conversations.md#saved-memory) use PostgreSQL and optional local Mem0 retrieval.
+
+| Local check | Result |
+|---|---|
+| Workspace | Both locks checked, workspace synced, 95 files formatted, lint clean and 47 Python sources type checked. Alembic reached `0005_attempt_usage`. CLI help passed. |
+| Python | 82 passed in the standard suite. One additional test passed against the installed Mem0 ranker, checking a paraphrase, scope isolation and deletion. |
+| Desktop | 9 Chromium scenarios passed with PostgreSQL alone and with Mem0 enabled. 2 Rust tests passed. The Linux Tauri release build opened under WebKitGTK. A simulated Gemini rate limit fell back to Mistral Nano and reached approval. |
+| Container | Read-only root filesystem, UID 10001, CLI, imports and migration to head passed. |
+| Recovery and evaluation | The mock inbox held one receipt after recovery with a Decimal drop of 0.027. Deterministic gates passed. [Request counts](../evals/reports/decision_costs.json) fell from five to two in each simulated route. |
+| Load | [Three isolated fixture runs](architecture/benchmarks.md#local-routing-build) measured 7.18–7.80 jobs/s. Two missed the ingress p95 target. The initial series included an unrelated outbox backlog. |
+| Product site | The six desktop preview combinations worked at five widths from 320 to 1360 pixels. Both browser simulations finished with one delivery. |
+
+The tests substitute local responses for live provider calls. No billing, provider quality, staging or production claims follow from them. The hosted [CI](../.github/workflows/ci.yml) and [Pages](../.github/workflows/pages.yml) workflows run independently.
+
+## Earlier desktop and chat release checks
 
 The expanded release suite passed **44 Python tests**, **2 Rust tests** and **6 Chromium scenarios** locally. Type checking covered 40 Python source files. The Linux Tauri debug build opened in WebKitGTK, and the [light](../site/assets/desktop-light.png) and [dark](../site/assets/desktop-dark.png) captures use local fixture data. The browser tests include WCAG rule checks on selected screens. A read-only, unprivileged container running CPython 3.13.18 passed the CLI, import and migration checks. The same image completed the worker restart and lost-response demo with one matching mock inbox receipt. The local workspace stays on 3.13.5.
 
