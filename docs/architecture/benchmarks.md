@@ -39,3 +39,29 @@ Throughput fell and both runs missed the provisional ingress p95 target of 250 m
 The [harness](../../tests/load/run_benchmark.py) drives the API in process and polls job status. Its restart interval includes a fixed 200 ms wait after the workload completes. It does not measure the time to recover an in-flight job. The [recovery demo](../../scripts/demo) checks the original receipt and inbox count after a lost response and worker restart. Neither benchmark measures desktop interaction, SSE delivery or live inference latency.
 
 To repeat the exercise, start the local services with `./scripts/dev` and run `uv run --locked python tests/load/run_benchmark.py`. The harness writes `.threadkeep-data/latest-benchmark.md`, preserving the historical comparison.
+
+## Decision traffic
+
+The [decision evaluation](../../evals/decision_costs.py) exercises the worker's first decision on the same five comparisons for each of Mistral 5 Nano, Mistral 5 Flash and Gemini 3 Flash. Each profile uses simulated provider replies and a stubbed ledger. It checks the expected action, draft reference and destination. The per-route totals matched across all three targets.
+
+| Per five first decisions | Full review | Economy | Reduction |
+|---|---:|---:|---:|
+| Model requests | 5 | 2 | 60.00% |
+| System and user prompt bytes (UTF-8) | 8,831 | 1,038 | 88.25% |
+| Sum of output token limits | 5,120 | 1,024 | 80.00% |
+
+The two reports at or above the threshold still needed a model review. Missing data, a dataset mismatch and a below-threshold comparison took local paths. The byte count excludes SDK framing and output schemas. Output limits are maximums. The evaluation does not measure provider accuracy, invoice amounts, token consumption or the effect of fallback on a real workload.
+
+Run `uv run --locked python -m evals.decision_costs --check` to reproduce the [saved breakdown](../../evals/reports/decision_costs.json). The normal `./scripts/eval` also runs this check. Its separate fixed-ranking recall examples do not measure Mem0 retrieval quality.
+
+## Local routing build
+
+Three sequential [harness](../../tests/load/run_benchmark.py) runs on 2026-12-27 started from a newly migrated database, using 20 jobs per run at concurrency 10. Each job had a below-threshold comparison, fixture mode and no semantic ranking. These runs measure the local orchestration path. They cannot establish live provider latency or a causal improvement over the historical runs.
+
+| Run | Wall (s) | Jobs/s | Ingress p50 / p95 / p99 (ms) | End to end p50 / p95 / p99 (ms) | Restart interval (ms) |
+|---|---:|---:|---|---|---:|
+| 1 | 2.564 | 7.80 | 190.69 / 222.83 / 234.60 | 1199.97 / 1466.42 / 1628.07 | 240.07 |
+| 2 | 2.730 | 7.33 | 148.30 / 276.83 / 290.14 | 1232.19 / 1601.45 / 1610.09 | 231.23 |
+| 3 | 2.786 | 7.18 | 213.02 / 421.19 / 425.29 | 1253.72 / 1578.82 / 1621.97 | 222.32 |
+
+Only the first run met the provisional 250 ms ingress p95 target. The [raw reports](../../evals/reports/routing_local.json) also preserve a separate exploratory series (2.29, 7.15 and 7.32 jobs/s). Its first run picked up a backlog of unrelated synthetic requests in the test database, including already-closed jobs. The routing tests now remove their own pending outbox entries during teardown. The isolated series uses a separate database to avoid that confound.

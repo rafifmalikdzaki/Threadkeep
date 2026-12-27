@@ -1,0 +1,131 @@
+{
+  "runtime_commit": "432813d62045eda00726347ab7ddaa5e4b3e9e9b",
+  "command": "uv run --locked python tests/load/run_benchmark.py",
+  "environment": "Local Docker PostgreSQL 16 and Temporal development server, fixture model. Sequential invocations, independent tenants and task queues.",
+  "initial_series_note": "An existing test database contained unrelated pending outbox events from routing unit and integration checks. Its first invocation also processed that backlog. Do not pool these runs with the isolated series.",
+  "initial_series": [
+    {
+      "timestamp_utc": "2026-12-27T07:29:57.837218+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 8.728,
+      "throughput_jobs_per_sec": 2.29,
+      "ingress_latency_ms": {
+        "p50": 269.9,
+        "p95": 309.41,
+        "p99": 309.91
+      },
+      "e2e_latency_ms": {
+        "p50": 1495.57,
+        "p95": 7457.64,
+        "p99": 7469.41
+      },
+      "worker_restart_recovery_ms": 216.28,
+      "spend_usd_fixture_model": "0.000000"
+    },
+    {
+      "timestamp_utc": "2026-12-27T07:30:02.615944+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 2.798,
+      "throughput_jobs_per_sec": 7.15,
+      "ingress_latency_ms": {
+        "p50": 201.37,
+        "p95": 261.23,
+        "p99": 270.33
+      },
+      "e2e_latency_ms": {
+        "p50": 1229.49,
+        "p95": 1541.7,
+        "p99": 1554.98
+      },
+      "worker_restart_recovery_ms": 215.07,
+      "spend_usd_fixture_model": "0.000000"
+    },
+    {
+      "timestamp_utc": "2026-12-27T07:30:07.459910+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 2.732,
+      "throughput_jobs_per_sec": 7.32,
+      "ingress_latency_ms": {
+        "p50": 129.08,
+        "p95": 266.55,
+        "p99": 272.68
+      },
+      "e2e_latency_ms": {
+        "p50": 1336.91,
+        "p95": 1530.33,
+        "p99": 1597.7
+      },
+      "worker_restart_recovery_ms": 223.94,
+      "spend_usd_fixture_model": "0.000000"
+    }
+  ],
+  "isolated_series_note": "All three invocations used a second, newly created and migrated database. No independent job producers.",
+  "isolated_series": [
+    {
+      "timestamp_utc": "2026-12-27T07:30:41.698250+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 2.564,
+      "throughput_jobs_per_sec": 7.8,
+      "ingress_latency_ms": {
+        "p50": 190.69,
+        "p95": 222.83,
+        "p99": 234.6
+      },
+      "e2e_latency_ms": {
+        "p50": 1199.97,
+        "p95": 1466.42,
+        "p99": 1628.07
+      },
+      "worker_restart_recovery_ms": 240.07,
+      "spend_usd_fixture_model": "0.000000"
+    },
+    {
+      "timestamp_utc": "2026-12-27T07:30:46.605886+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 2.73,
+      "throughput_jobs_per_sec": 7.33,
+      "ingress_latency_ms": {
+        "p50": 148.3,
+        "p95": 276.83,
+        "p99": 290.14
+      },
+      "e2e_latency_ms": {
+        "p50": 1232.19,
+        "p95": 1601.45,
+        "p99": 1610.09
+      },
+      "worker_restart_recovery_ms": 231.23,
+      "spend_usd_fixture_model": "0.000000"
+    },
+    {
+      "timestamp_utc": "2026-12-27T07:30:51.318332+00:00",
+      "hardware": "Linux x86_64 (Python 3.13.5)",
+      "concurrency": 10,
+      "total_jobs": 20,
+      "wall_seconds": 2.786,
+      "throughput_jobs_per_sec": 7.18,
+      "ingress_latency_ms": {
+        "p50": 213.02,
+        "p95": 421.19,
+        "p99": 425.29
+      },
+      "e2e_latency_ms": {
+        "p50": 1253.72,
+        "p95": 1578.82,
+        "p99": 1621.97
+      },
+      "worker_restart_recovery_ms": 222.32,
+      "spend_usd_fixture_model": "0.000000"
+    }
+  ]
+}
