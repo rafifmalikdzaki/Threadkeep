@@ -1705,6 +1705,7 @@ class ThreadkeepRepository:
                         :corr, :vfrom, :vuntil, :exp,
                         :sup, FALSE
                     )
+                    ON CONFLICT (tenant_id, memory_id) DO NOTHING
                     """
                 ),
                 {
@@ -1736,95 +1737,72 @@ class ThreadkeepRepository:
         limit: int = 10,
         use_vector_rrf: bool = False,
         include_uncorroborated: bool = False,
+        shared_only: bool = False,
+        memory_ids: list[str] | None = None,
     ) -> list[MemoryRecord]:
-        """Access-filtered memory retrieval using FTS by default or FTS+pgvector RRF when flagged."""
-        kind_filter = [k.value for k in kinds] if kinds else None
+        """One visibility predicate for browsing, recall, vector search and revalidation."""
+        query = query.replace("\x00", "").strip()[:512]
+        params: dict[str, Any] = {
+            "tid": tenant_id,
+            "pid": principal_id,
+            "shared": shared_only,
+            "q": query,
+            "inc_uncorr": include_uncorroborated,
+            "kinds": [k.value for k in kinds] if kinds else None,
+            "ids": memory_ids,
+            "lim": limit * 2 if use_vector_rrf and query else limit,
+        }
+        # All variable data is bound. Invalid legacy scopes are invisible by default.
+        visible = """
+            tenant_id = :tid
+            AND deleted_at IS NULL AND superseded_by IS NULL
+            AND (scope = 'tenant' OR (NOT :shared AND scope = 'private' AND owner_principal_id = :pid))
+            AND valid_from <= NOW()
+            AND (valid_until IS NULL OR valid_until > NOW())
+            AND (expires_at IS NULL OR expires_at > NOW())
+            AND (:inc_uncorr OR corroborated)
+            AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
+            AND (CAST(:ids AS TEXT[]) IS NULL OR memory_id = ANY(CAST(:ids AS TEXT[])))
+        """
+        # Build an OR of normalized, quoted lexemes. Natural questions rarely contain
+        # exactly the words in a saved preference. No raw query syntax is accepted.
+        search = f"""
+            WITH terms AS (
+                SELECT CAST(string_agg(quote_literal(word), ' | ') AS tsquery) AS phrase
+                FROM unnest(tsvector_to_array(to_tsvector('english', :q))) AS words(word)
+            )
+            SELECT m.* FROM memory_entries m CROSS JOIN terms
+            WHERE {visible} AND m.content_tsv @@ phrase
+            ORDER BY ts_rank_cd(m.content_tsv, phrase) DESC, created_at DESC, memory_id
+            LIMIT :lim
+        """
+        recent = f"""
+            SELECT * FROM memory_entries WHERE {visible}
+            ORDER BY created_at DESC, memory_id LIMIT :lim
+        """
         async with self._db.tenant_tx(tenant_id) as conn:
-            fts_rows = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        SELECT *, ts_rank_cd(content_tsv, plainto_tsquery('english', :q)) AS rank
-                        FROM memory_entries
-                        WHERE tenant_id = :tid
-                          AND deleted_at IS NULL
-                          AND superseded_by IS NULL
-                          AND (scope != 'private' OR owner_principal_id = :pid)
-                          AND valid_from <= NOW()
-                          AND (valid_until IS NULL OR valid_until > NOW())
-                          AND (expires_at IS NULL OR expires_at > NOW())
-                          AND (:inc_uncorr OR corroborated = TRUE)
-                          AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
-                          AND content_tsv @@ plainto_tsquery('english', :q)
-                        ORDER BY rank DESC, created_at DESC
-                        LIMIT :lim
-                        """
-                        ),
-                        {
-                            "tid": tenant_id,
-                            "pid": principal_id,
-                            "q": query,
-                            "inc_uncorr": include_uncorroborated,
-                            "kinds": kind_filter,
-                            "lim": limit * 2,
-                        },
-                    )
+            rows = (await conn.execute(text(search if query else recent), params)).mappings()
+            hits = {str(row["memory_id"]): self._row_to_memory(row) for row in rows}
+            if not use_vector_rrf or not query:
+                return list(hits.values())[:limit]
+
+            lexical = list(hits)
+            vector_search = f"""
+                SELECT * FROM memory_entries WHERE {visible} AND embedding IS NOT NULL
+                ORDER BY embedding <=> CAST(:qemb AS vector), created_at DESC, memory_id
+                LIMIT :lim
+            """
+            rows = (
+                await conn.execute(
+                    text(vector_search), {**params, "qemb": _text_to_embedding_16(query)}
                 )
-                .mappings()
-                .all()
-            )
-
-            by_id: dict[str, MemoryRecord] = {
-                str(r["memory_id"]): self._row_to_memory(r) for r in fts_rows
-            }
-            fts_ids = [str(r["memory_id"]) for r in fts_rows]
-
-            if not use_vector_rrf:
-                return [by_id[mid] for mid in fts_ids[:limit]]
-
-            q_emb = _text_to_embedding_16(query)
-            vec_rows = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        SELECT *, (embedding <=> CAST(:qemb AS vector)) AS dist
-                        FROM memory_entries
-                        WHERE tenant_id = :tid
-                          AND deleted_at IS NULL
-                          AND superseded_by IS NULL
-                          AND embedding IS NOT NULL
-                          AND (scope != 'private' OR owner_principal_id = :pid)
-                          AND valid_from <= NOW()
-                          AND (valid_until IS NULL OR valid_until > NOW())
-                          AND (expires_at IS NULL OR expires_at > NOW())
-                          AND (:inc_uncorr OR corroborated = TRUE)
-                          AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
-                        ORDER BY dist ASC, created_at DESC
-                        LIMIT :lim
-                        """
-                        ),
-                        {
-                            "tid": tenant_id,
-                            "pid": principal_id,
-                            "qemb": q_emb,
-                            "inc_uncorr": include_uncorroborated,
-                            "kinds": kind_filter,
-                            "lim": limit * 2,
-                        },
-                    )
-                )
-                .mappings()
-                .all()
-            )
-
-            for r in vec_rows:
-                by_id.setdefault(str(r["memory_id"]), self._row_to_memory(r))
-            vec_ids = [str(r["memory_id"]) for r in vec_rows]
-
-            fused = reciprocal_rank_fusion(fts_ids, vec_ids)
-            return [by_id[mid] for mid, _ in fused[:limit] if mid in by_id]
+            ).mappings()
+            vector_ids = []
+            for row in rows:
+                key = str(row["memory_id"])
+                hits.setdefault(key, self._row_to_memory(row))
+                vector_ids.append(key)
+            return [hits[mid] for mid, _ in reciprocal_rank_fusion(lexical, vector_ids)[:limit]]
 
     async def delete_memory(self, *, tenant_id: str, memory_id: str, principal_id: str) -> bool:
         """Delete memory and scrub derived FTS/vector content while preserving audit metadata."""
@@ -1837,10 +1815,11 @@ class ThreadkeepRepository:
                         embedding = NULL,
                         deleted_at = NOW()
                     WHERE tenant_id = :tid AND memory_id = :mid AND deleted_at IS NULL
+                      AND owner_principal_id = :pid
                     RETURNING memory_id
                     """
                 ),
-                {"tid": tenant_id, "mid": memory_id},
+                {"tid": tenant_id, "mid": memory_id, "pid": principal_id},
             )
             deleted = res.first() is not None
             if deleted:

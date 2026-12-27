@@ -309,7 +309,7 @@ def memory_search(
 @app.command(name="memory-add")
 def memory_add(
     content: str = typer.Argument(..., help="Semantic fact content"),
-    scope: str = typer.Option("tenant", "--scope"),
+    scope: str = typer.Option("private", "--scope", help="private or tenant"),
     kind: str = typer.Option("semantic", "--kind"),
     api_url: str = typer.Option(_default_api_url(), "--api-url"),
     token: str = typer.Option(_default_token(), "--token", show_default=False),

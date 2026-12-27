@@ -1,0 +1,113 @@
+"""Persistent, opt-in recall is scoped to the reader, even with optional ranking."""
+
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from asgi_lifespan import LifespanManager
+from httpx import ASGITransport, AsyncClient
+
+from threadkeep_adapters import Authenticator, ThreadkeepSettings
+from threadkeep_api.app import create_app
+from threadkeep_core.models import Principal
+from threadkeep_worker.activities import ThreadkeepActivities
+
+pytestmark = pytest.mark.integration
+
+
+async def test_memory_scope_survives_reopening_and_is_checked_on_delete():
+    cfg = ThreadkeepSettings.from_env()
+    tenant = "mem-" + uuid4().hex
+
+    def headers(user="alice", space=tenant, read_only=False):
+        who = Principal(tenant_id=space, principal_id=user)
+        if read_only:
+            who = who.model_copy(update={"scopes": ("memory:read",)})
+        return {"Authorization": "Bearer " + Authenticator(cfg).mint_local_dev_token(who)}
+
+    app = create_app(cfg)
+    async with (
+        LifespanManager(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", headers=headers()
+        ) as client,
+    ):
+        url = "/v1/memory"
+        note = {"content": "My favorite palette is ink blue."}
+        assert (
+            await client.post(url, json=note, headers=headers(read_only=True))
+        ).status_code == 403
+        for invalid in ({**note, "scope": "other"}, {"content": "   "}, {"content": "\x00"}):
+            assert (await client.post(url, json=invalid)).status_code == 422
+        private = (await client.post(url, json=note)).json()
+        assert private["scope"] == "private"
+        shared = (
+            await client.post(
+                url, json={"scope": "tenant", "content": "Weekly reports include a histogram."}
+            )
+        ).json()
+        await client.post(
+            url, json={"content": "A rumor", "corroborated": False, "scope": "tenant"}
+        )
+    reopened = create_app(cfg)
+    async with (
+        LifespanManager(reopened),
+        AsyncClient(
+            transport=ASGITransport(app=reopened), base_url="http://test", headers=headers()
+        ) as client,
+    ):
+        mine = (await client.get(url)).json()
+        assert mine["can_write"]
+        assert [m["memory_id"] for m in mine["items"]] == [
+            shared["memory_id"],
+            private["memory_id"],
+        ]
+        assert all(m["can_delete"] for m in mine["items"])
+        found = await client.get(url, params={"q": "Which palette should I use?"})
+        assert [m["memory_id"] for m in found.json()["items"]] == [private["memory_id"]]
+        others = (await client.get(url, headers=headers("bob", read_only=True))).json()
+        assert not others["can_write"] and len(others["items"]) == 1
+        assert others["items"][0]["memory_id"] == shared["memory_id"]
+        assert not others["items"][0]["can_delete"]
+        assert not (await client.get(url, headers=headers(space=tenant + "-other"))).json()["items"]
+        # A shared job cannot use even its submitter's private notes.
+        repo = reopened.state.container.repo
+        for vectors in (False, True):
+            records = await repo.search_memories(
+                tenant_id=tenant,
+                principal_id="alice",
+                query="palette histogram",
+                shared_only=True,
+                use_vector_rrf=vectors,
+            )
+            assert [r.memory_id for r in records] == [shared["memory_id"]]
+        for memory in (private, shared):
+            path = url + "/" + memory["memory_id"]
+            for denied in [headers("bob"), headers(space=tenant + "-other")]:
+                assert (await client.delete(path, headers=denied)).status_code == 404
+            assert (await client.delete(path)).status_code == 200
+        assert not (await client.get(url)).json()["items"]
+
+
+async def test_replayed_consolidation_neither_duplicates_nor_restores_forgotten_memories():
+    cfg = ThreadkeepSettings.from_env()
+    app = create_app(cfg)
+    tenant = "episode-" + uuid4().hex
+    async with LifespanManager(app):
+        repo = app.state.container.repo
+        await repo.ensure_tenant(tenant)
+        activities = ThreadkeepActivities(SimpleNamespace(settings=cfg, repo=repo))
+        args = {
+            "tenant_id": tenant,
+            "thread_id": "trial",
+            "source_event_id": "event-1",
+            "principal_id": "owner",
+            "summary": "Completed the weekly trial.",
+        }
+        first = await activities.consolidate_memory(args)
+        assert first == await activities.consolidate_memory(args)
+        params = {"tenant_id": tenant, "principal_id": "owner"}
+        assert len(await repo.search_memories(**params, query="")) == 1
+        assert await repo.delete_memory(**params, memory_id=first["memory_id"])
+        assert first == await activities.consolidate_memory(args)
+        assert not await repo.search_memories(**params, query="weekly", use_vector_rrf=True)

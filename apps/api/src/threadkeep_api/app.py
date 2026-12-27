@@ -99,7 +99,7 @@ class CreateScheduleRequest(StrictRequest):
 class CreateMemoryRequest(StrictRequest):
     thread_id: str | None = None
     kind: MemoryKind = MemoryKind.SEMANTIC
-    scope: str = Field(default="tenant")
+    scope: Literal["private", "tenant"] = "private"
     content: str = Field(min_length=1, max_length=4000)
     source_event_id: str = Field(default="manual")
     confidence: Decimal = Field(default=Decimal("1.000"), ge=Decimal("0"), le=Decimal("1"))
@@ -787,8 +787,10 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
     @app.post("/v1/memory", status_code=status.HTTP_201_CREATED)
     async def create_memory(
         body: CreateMemoryRequest,
-        principal: Principal = Depends(require_scope("memory:read")),
+        principal: Principal = Depends(require_scope("memory:write")),
     ) -> dict[str, Any]:
+        if not body.content.strip() or "\x00" in body.content:
+            raise HTTPException(422, "Enter a non-empty note.")
         await container.repo.ensure_tenant(principal.tenant_id)
         rec = MemoryRecord(
             memory_id=new_id("mem"),
@@ -797,7 +799,7 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
             kind=body.kind,
             owner_principal_id=principal.principal_id,
             scope=body.scope,
-            content=body.content,
+            content=body.content.strip(),
             source_event_id=body.source_event_id,
             confidence=body.confidence,
             corroborated=body.corroborated,
@@ -809,7 +811,7 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
     @app.get("/v1/memory")
     async def search_memory(
-        q: str = Query(..., min_length=1),
+        q: str = Query(default="", max_length=512),
         limit: int = Query(default=10, ge=1, le=50),
         principal: Principal = Depends(require_scope("memory:read")),
     ) -> dict[str, Any]:
@@ -820,7 +822,17 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
             limit=limit,
             use_vector_rrf=cfg.enable_pgvector,
         )
-        return {"items": [m.model_dump(mode="json") for m in items]}
+        return {
+            "items": [
+                {
+                    **m.model_dump(mode="json"),
+                    "can_delete": m.owner_principal_id == principal.principal_id
+                    and "memory:delete" in principal.scopes,
+                }
+                for m in items
+            ],
+            "can_write": "memory:write" in principal.scopes,
+        }
 
     @app.delete("/v1/memory/{memory_id}")
     async def delete_memory(

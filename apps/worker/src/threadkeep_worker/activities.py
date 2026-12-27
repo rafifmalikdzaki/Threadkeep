@@ -21,7 +21,7 @@ from threadkeep_adapters.providers import (
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.telemetry import OPERATIONS_EXECUTED, STEP_DURATION_SECONDS
 from threadkeep_core.experiment import DEFAULT_DROP_THRESHOLD, compare_experiment_runs
-from threadkeep_core.ids import new_id, payload_digest, sha256_hex
+from threadkeep_core.ids import payload_digest, sha256_hex
 from threadkeep_core.models import (
     DECISION_ADAPTER,
     TERMINAL_JOB_STATUSES,
@@ -484,11 +484,13 @@ class ThreadkeepActivities:
         tenant_id = str(args["tenant_id"])
         thread_id = str(args["thread_id"])
         principal_id = str(args.get("principal_id", "system"))
-        source_event_id = str(args.get("source_event_id", "completion"))
+        source_event_id = str(args["source_event_id"])
         summary = str(args["summary"])
 
         rec = MemoryRecord(
-            memory_id=new_id("mem"),
+            # Temporal can redeliver after commit. A deleted episode must stay deleted.
+            memory_id="mem_"
+            + payload_digest([tenant_id, thread_id, source_event_id]).split(":")[1],
             tenant_id=tenant_id,
             thread_id=thread_id,
             kind=MemoryKind.EPISODE,

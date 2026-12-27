@@ -20,7 +20,9 @@ def filter_active_memories(
     for rec in records:
         if rec.tenant_id != tenant_id:
             continue
-        if rec.scope == "private" and rec.owner_principal_id != principal_id:
+        if rec.scope != "tenant" and (
+            rec.scope != "private" or rec.owner_principal_id != principal_id
+        ):
             continue
         if rec.superseded_by is not None:
             continue

@@ -250,6 +250,7 @@ class Principal(StrictModel):
         "approvals:read",
         "approvals:decide",
         "memory:read",
+        "memory:write",
         "memory:delete",
         "schedules:write",
     )
@@ -318,7 +319,7 @@ class MemoryRecord(StrictModel):
     thread_id: str | None = None
     kind: MemoryKind
     owner_principal_id: str
-    scope: str = "tenant"
+    scope: Literal["private", "tenant"] = "tenant"
     content: str
     source_event_id: str
     confidence: Decimal = Field(ge=Decimal("0"), le=Decimal("1"))

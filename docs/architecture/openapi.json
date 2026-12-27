@@ -1975,10 +1975,11 @@
           {
             "name": "q",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1,
+              "maxLength": 512,
+              "default": "",
               "title": "Q"
             }
           },
@@ -2432,8 +2433,12 @@
           },
           "scope": {
             "type": "string",
+            "enum": [
+              "private",
+              "tenant"
+            ],
             "title": "Scope",
-            "default": "tenant"
+            "default": "private"
           },
           "content": {
             "type": "string",

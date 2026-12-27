@@ -140,6 +140,7 @@ class DecisionRunner:
             memories = await self.repo.search_memories(
                 tenant_id=step.tenant,
                 principal_id=owner,
+                shared_only=True,
                 query=cp.objective,
                 limit=3,
                 use_vector_rrf=self.cfg.enable_pgvector,
