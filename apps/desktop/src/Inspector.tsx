@@ -25,6 +25,7 @@ import {
   words,
 } from "./ui";
 import { ComparisonLine } from "./Result";
+import { canChange, targetLabel } from "./Routing";
 import { ReviewAction, type Decision } from "./Review";
 
 export function Timeline({ detail }: { detail: JobDetail }) {
@@ -260,7 +261,33 @@ export function Evidence({
         })}
       </section>
       <section>
-        <h3>Model decisions</h3>
+        <div className="section-heading">
+          <h3>Model decisions</h3>
+          {canChange(job) && (
+            <Button
+              size="compact"
+              variant="secondary"
+              onClick={() => decision("route")}
+            >
+              Change decision model
+            </Button>
+          )}
+        </div>
+        {job.decision_route && (
+          <div className="job-route">
+            <span>{targetLabel(job.decision_route.primary)}</span>
+            {job.decision_route.fallback && (
+              <>
+                <ChevronRight size={14} />
+                <span>{targetLabel(job.decision_route.fallback)}</span>
+              </>
+            )}
+            {job.decision_route.primary.provider !== "fixture" &&
+              job.decision_route.economy && (
+                <span className="route-tag">Economy</span>
+              )}
+          </div>
+        )}
         {usage && (
           <p className="subtle">
             {usage.decision_count} decisions · {usage.total_input_tokens} input
@@ -268,6 +295,28 @@ export function Evidence({
             {usage.total_cost_usd}
           </p>
         )}
+        {!!usage?.local_decisions && (
+          <p className="caption">
+            {usage.local_decisions} resolved locally · {usage.provider_attempts}{" "}
+            provider requests
+          </p>
+        )}
+        {detail.decision_attempts?.map((a) => (
+          <div className="attempt-row" key={a.decision_id + a.number}>
+            <span>{a.number === 1 ? "Primary" : "Fallback"}</span>
+            <strong>{targetLabel(a.target)}</strong>
+            <span className={a.outcome === "accepted" ? "accepted" : ""}>
+              {words(a.outcome)}
+            </span>
+            <span>
+              {a.actual_usd !== null
+                ? "$" + a.actual_usd
+                : a.status === "unknown"
+                  ? "Cost unknown"
+                  : "$" + a.reserved_usd + " reserved"}
+            </span>
+          </div>
+        ))}
         {decisions?.map((d) => (
           <details className="advanced" key={d.decision_id}>
             <summary>
@@ -275,7 +324,12 @@ export function Evidence({
             </summary>
             <dl className="data">
               <DataRow label="Decision ID" value={d.decision_id} copy />
+              <DataRow label="Resolved by" value={words(d.source)} />
               <DataRow label="Prompt" value={d.prompt_version} />
+              <DataRow
+                label="Saved notes used"
+                value={String(d.memory_count)}
+              />
               <DataRow
                 label="Usage"
                 value={`${d.input_tokens} in / ${d.output_tokens} out · $${d.cost_usd}`}

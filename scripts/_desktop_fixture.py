@@ -13,10 +13,12 @@ import uuid
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 import uvicorn
 from psycopg import sql
+from pydantic_ai.exceptions import ModelHTTPError
 
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
@@ -26,12 +28,23 @@ from threadkeep_relay.main import serve_relay
 from threadkeep_worker.main import serve_worker
 
 
+async def gemini_busy(*args: Any, **kwargs: Any) -> None:
+    """Interpose before any Google SDK transport, for a reproducible fallback."""
+    raise ModelHTTPError(429, "gemini-3-flash-preview")
+
+
 async def local_completion(request: dict[str, Any]) -> dict[str, Any]:
     """The test's only provider is a loopback structured-output HTTP fixture."""
-    assert request["model"] == "test-chat-local" and len(request["tools"]) == 1
+    assert (
+        request["model"] in {"test-chat-local", "mistral-5-nano", "mistral-5-flash"}
+        and len(request["tools"]) == 1
+    )
     context = json.loads(request["messages"][-1]["content"])
     assert context.get("evidence") is None
-    if context["message"] == "Wait for cancellation":
+    if request["model"] != "test-chat-local":
+        assert context["comparison"]["macro_f1_drop"] == "0.027"
+        answer = "Verified regression warrants human review."
+    elif context["message"] == "Wait for cancellation":
         await asyncio.sleep(2)
         answer = "This late reply must never appear."
     elif context["history"]:
@@ -58,7 +71,11 @@ async def local_completion(request: dict[str, Any]) -> dict[str, Any]:
                             "type": "function",
                             "function": {
                                 "name": request["tools"][0]["function"]["name"],
-                                "arguments": json.dumps({"text": answer}),
+                                "arguments": json.dumps(
+                                    {"text": answer}
+                                    if request["model"] == "test-chat-local"
+                                    else {"action": "request_review", "reason": answer}
+                                ),
                             },
                         }
                     ],
@@ -106,6 +123,10 @@ def main() -> None:
             privileged_tools_task_queue=f"{name}-tools",
             artifact_dir=Path(workdir),
             enable_live_chat=True,
+            enable_live_decisions=True,
+            gemini_api_key="loopback",
+            mistral_api_key="loopback",
+            mistral_base_url="http://127.0.0.1:8000/mock/v1",
             model_name="test-chat-local",
             openai_base_url="http://127.0.0.1:8000/mock/v1",
         )
@@ -124,7 +145,8 @@ def main() -> None:
 
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, on_shutdown)
-            asyncio.run(serve(cfg))
+            with patch("google.genai.models.AsyncModels.generate_content", new=gemini_busy):
+                asyncio.run(serve(cfg))
         finally:
             admin.execute(sql.SQL("DROP DATABASE {}").format(db))
 

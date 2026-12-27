@@ -23,7 +23,39 @@ export interface RuntimeInfo {
   allowed_destinations: string[];
 }
 
+export interface DecisionModel {
+  id: string;
+  name: string;
+  provider: "fixture" | "mistral" | "gemini" | "openai_compatible";
+  thinking: string | null;
+  input_per_million?: string | null;
+  output_per_million?: string | null;
+}
+export interface DecisionRoute<T = string> {
+  primary: T;
+  fallback: T | null;
+  economy: boolean;
+  use_memory: boolean;
+}
+export interface DecisionCatalog {
+  default: DecisionRoute;
+  models: DecisionModel[];
+  economy_available: boolean;
+  memory_available: boolean;
+}
+export interface DecisionAttempt {
+  decision_id: string;
+  number: number;
+  target: DecisionModel;
+  outcome: string;
+  status: string;
+  actual_usd: string | null;
+  reserved_usd: string;
+}
+
 export interface JobSummary {
+  decision_route: DecisionRoute<DecisionModel> | null;
+  route_revision: number;
   job_id: string;
   tenant_id: string;
   thread_id: string;
@@ -76,6 +108,8 @@ export interface DecisionSummary {
   model_version: string;
   prompt_version: string;
   decision_kind: string;
+  source: string;
+  memory_count: number;
   input_tokens: number;
   output_tokens: number;
   cost_usd: string;
@@ -83,6 +117,9 @@ export interface DecisionSummary {
 }
 
 export interface UsageSummary {
+  local_decisions: number;
+  provider_attempts: number;
+  unknown_usd: string;
   total_input_tokens: number;
   total_output_tokens: number;
   total_cost_usd: string;
@@ -109,6 +146,7 @@ export interface JobDetail {
   operations: OperationItem[];
   approvals: ApprovalItem[];
   decisions?: DecisionSummary[];
+  decision_attempts: DecisionAttempt[];
   usage_summary?: UsageSummary;
   artifact_links?: ArtifactLink[];
   timeline: TimelineEvent[];
@@ -354,7 +392,30 @@ export class ThreadkeepClient {
     });
   }
 
+  async decisionCatalog(): Promise<DecisionCatalog> {
+    return this.request("/v1/decision-models", { headers: this.headers() });
+  }
+
+  async changeRoute(
+    job: JobSummary,
+    route: DecisionRoute,
+  ): Promise<JobSummary> {
+    return this.request(
+      `/v1/jobs/${encodeURIComponent(job.job_id)}/decision-route`,
+      {
+        method: "PUT",
+        headers: this.headers(),
+        body: JSON.stringify({
+          decision_route: route,
+          expected_revision: job.revision,
+          expected_route_revision: job.route_revision,
+        }),
+      },
+    );
+  }
+
   async submitJob(params: {
+    decision_route: DecisionRoute;
     thread_id: string;
     objective: string;
     input_payload: Record<string, unknown>;
@@ -372,6 +433,7 @@ export class ThreadkeepClient {
         thread_id: params.thread_id,
         objective: params.objective,
         input_payload: params.input_payload,
+        decision_route: params.decision_route,
       }),
     });
   }
@@ -401,13 +463,17 @@ export class ThreadkeepClient {
 
   async retryJob(
     jobId: string,
-    effectReusePolicy: "reuse_confirmed" | "none" = "reuse_confirmed",
+    effectReusePolicy: "reuse_confirmed" | "none",
+    route: DecisionRoute,
     key = crypto.randomUUID() as string,
   ): Promise<{ job_id: string; parent_job_id: string }> {
     return this.request(`/v1/jobs/${encodeURIComponent(jobId)}/retry`, {
       method: "POST",
       headers: this.headers({ "Idempotency-Key": `desktop-retry-${key}` }),
-      body: JSON.stringify({ effect_reuse_policy: effectReusePolicy }),
+      body: JSON.stringify({
+        effect_reuse_policy: effectReusePolicy,
+        decision_route: route,
+      }),
     });
   }
 

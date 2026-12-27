@@ -255,3 +255,86 @@ test("general chat uses a consented model, reads text, keeps history and stops l
   await expect(page.getByText(/Reply stopped/)).toBeVisible();
   await expect(page.locator(".answer")).toHaveCount(2);
 });
+
+test("a paused job switches to Gemini and falls back once to Mistral with fresh consent", async ({
+  page,
+}) => {
+  await button(page, "New job").click();
+  const select = dialog(page).getByRole("combobox", {
+    name: "Decision model",
+    exact: true,
+  });
+  const fallback = dialog(page).getByRole("combobox", {
+    name: "Fallback model",
+    exact: true,
+  });
+  const consent = dialog(page).getByRole("checkbox", {
+    name: /Allow paid requests/,
+  });
+  await expect(select).toHaveValue("fixture");
+  await expect(fallback).toBeDisabled();
+  await button(page, "Missing metric").click();
+  await select.selectOption("mistral-nano");
+  await expect(button(page, "Start job")).toBeDisabled();
+  await consent.check();
+  await fallback.selectOption("gemini");
+  await expect(consent).not.toBeChecked();
+  await expect(dialog(page)).toContainText("Mistral and Google");
+  await consent.check();
+  await button(page, "Start job").click();
+  await expect(button(page, "Add input")).toBeVisible();
+  await button(page, "Change decision model").click();
+  await expect(select).toHaveValue("mistral-nano");
+  await select.selectOption("gemini");
+  await expect(fallback).toHaveValue("");
+  await fallback.selectOption("mistral-flash");
+  await expect(dialog(page)).toContainText("Google and Mistral");
+  await expect(button(page, "Save route")).toBeDisabled();
+  await expect(
+    dialog(page).getByRole("checkbox", { name: /Economy/ }),
+  ).toBeChecked();
+  await consent.check();
+  await dialog(page)
+    .getByRole("checkbox", { name: "Use shared memory" })
+    .check();
+  await expect(consent).not.toBeChecked();
+  await expect(dialog(page)).toContainText("relevant shared notes");
+  await consent.check();
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    accessibility.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await viewportCheck(page);
+  await button(page, "Save route").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 1320, height: 860 });
+  await page.reload();
+  await button(page, "Add input").click();
+  await dialog(page).getByLabel("Candidate macro-F1").fill("0.765");
+  await button(page, "Resume job").click();
+  await expect(button(page, "Review request")).toBeVisible();
+  await tab(page, "Evidence").click();
+  await expect(page.locator(".job-route")).toContainText("Gemini 3 Flash");
+  await expect(page.locator(".job-route")).toContainText("Mistral 5 Flash");
+  await expect(page.locator(".attempt-row")).toHaveCount(2);
+  await expect(page.locator(".attempt-row").first()).toContainText(/Rejected/i);
+  await expect(page.locator(".attempt-row").last()).toContainText(/Accepted/i);
+  await expect(page.getByText(/1 resolved locally/)).toBeVisible();
+  await tab(page, "Timeline").click();
+  await expect(page.locator(".timeline")).toContainText("Next decision");
+  await tab(page, "Thread").click();
+  await button(page, "Review request").click();
+  await button(page, "Decline").click();
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await button(page, "Retry job").click();
+  await expect(select).toHaveValue("gemini");
+  await expect(fallback).toHaveValue("mistral-flash");
+  await expect(consent).not.toBeChecked();
+  await select.selectOption("fixture");
+  await dialog(page).getByRole("button", { name: "Retry job" }).click();
+  await expect(page.locator(".nav-item")).toHaveCount(2);
+  await expect(button(page, "Add input")).toBeVisible();
+});

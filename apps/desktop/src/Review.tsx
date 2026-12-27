@@ -30,6 +30,7 @@ import {
   useRequestKey,
 } from "./ui";
 import { scorePattern } from "./JobForm";
+import { RouteDialog, RoutePicker, useRouteChoice } from "./Routing";
 
 type Props = {
   client: ThreadkeepClient;
@@ -38,7 +39,8 @@ type Props = {
   changed: (jobId?: string) => void;
   close: () => void;
 };
-export type Decision = "review" | "input" | "reconcile" | "cancel" | "retry";
+export type Decision =
+  "route" | "review" | "input" | "reconcile" | "cancel" | "retry";
 
 export function nextStep({ job, operations, approvals }: JobDetail) {
   const operation = operations.find((o) => o.status === "unknown");
@@ -97,6 +99,7 @@ export function DecisionDialog({ kind, ...props }: Props & { kind: Decision }) {
   const { detail, close } = props;
   const approval = detail.approvals.find((a) => a.status === "pending");
   const operation = detail.operations.find((o) => o.status === "unknown");
+  if (kind === "route") return <RouteDialog {...props} />;
   if (kind === "review" && approval)
     return <Approval {...props} item={approval} />;
   if (kind === "reconcile" && operation)
@@ -445,6 +448,7 @@ function JobControl({
   const action = useAction(),
     key = useRequestKey();
   const [reuse, setReuse] = useState(true);
+  const route = useRouteChoice(client, detail.job, retry);
   return (
     <Modal
       title={retry ? "Retry job" : "Cancel this job?"}
@@ -457,6 +461,7 @@ function JobControl({
             ? "Create a linked job with the original inputs. Any new delivery still requires approval."
             : "The worker will stop at the next safe point. Previously delivered messages and unresolved operations stay in the ledger."}
         </p>
+        {retry && <RoutePicker state={route} />}
         {retry && (
           <label className="choice">
             <input
@@ -474,14 +479,16 @@ function JobControl({
           </Button>
           <Button
             variant={retry ? "primary" : "destructive"}
-            disabled={action.pending}
+            disabled={action.pending || (retry && !route.valid)}
             onClick={() =>
               void action.run(async () => {
                 if (retry) {
+                  if (!route.value || !route.valid) return;
                   const result = await client.retryJob(
                     detail.job.job_id,
                     reuse ? "reuse_confirmed" : "none",
-                    key.forValue(reuse),
+                    route.value,
+                    key.forValue([reuse, route.value]),
                   );
                   changed(result.job_id);
                 } else {

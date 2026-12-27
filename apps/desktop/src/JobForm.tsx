@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RoutePicker, useRouteChoice } from "./Routing";
 import { ArrowRight, FlaskConical } from "lucide-react";
 import {
   digest,
@@ -65,6 +66,7 @@ export function JobForm({
   started,
   suggestion,
 }: Props) {
+  const route = useRouteChoice(client);
   const [preset, setPreset] = useState(suggestion ? -1 : 0);
   const [values, setValues] = useState(() =>
     suggestion ? fromDraft(suggestion) : example(0),
@@ -89,6 +91,7 @@ export function JobForm({
     };
   }
   async function submit() {
+    if (!route.valid || !route.value) return;
     const run = async (role: "baseline" | "candidate") => {
       const snapshot = {
         run_id: `${thread.trim()}-${role}`,
@@ -107,6 +110,7 @@ export function JobForm({
     const payload = {
       thread_id: thread.trim(),
       objective: values.objective.trim(),
+      decision_route: route.value,
       input_payload: {
         threshold: values.threshold.trim(),
         destination,
@@ -150,7 +154,7 @@ export function JobForm({
           <div className="examples">
             <p className="eyebrow">
               <FlaskConical size={15} />
-              Example inputs
+              Examples
             </p>
             <div className="chip-row">
               {examples.map(([label], i) => (
@@ -235,6 +239,7 @@ export function JobForm({
             </select>
           </label>
         </div>
+        <RoutePicker state={route} />
         <details className="advanced">
           <summary>Thread and delivery settings</summary>
           <div className="fields">
@@ -264,10 +269,6 @@ export function JobForm({
         <Notice error={action.error} />
         <footer className="actions">
           <span className="caption">
-            {runtime.model_provider === "fixture"
-              ? "Offline fixture"
-              : `${runtime.model_name} · Usage may incur charges`}{" "}
-            ·{" "}
             {runtime.writes_disabled
               ? "Writes disabled"
               : "Approval required to send"}
@@ -283,7 +284,7 @@ export function JobForm({
           <Button
             type="submit"
             loading={action.pending}
-            disabled={!valid || action.pending}
+            disabled={!valid || !route.valid || action.pending}
           >
             Start job <ArrowRight size={15} />
           </Button>

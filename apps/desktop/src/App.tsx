@@ -1,3 +1,4 @@
+import { canChange, targetLabel } from "./Routing";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   QueryClient,
@@ -517,6 +518,20 @@ function Workbench({ connection, onConnect }: SessionProps) {
                       ? "Reconnecting"
                       : "Connecting"}
                 </span>
+              )}
+              {canChange(job) && (
+                <button
+                  className="inline-link quick-model"
+                  aria-label="Change decision model"
+                  onClick={() => setDecision("route")}
+                >
+                  <span>
+                    {job.decision_route
+                      ? targetLabel(job.decision_route.primary)
+                      : "Decision model"}
+                  </span>{" "}
+                  <span>Change model</span>
+                </button>
               )}
               {step && (
                 <button

@@ -11,6 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { type ChatModel, type ThreadkeepClient } from "./api";
+import { rates, targetLabel } from "./Routing";
 import { type Connection, ConnectionForm } from "./Connection";
 import {
   Button,
@@ -409,12 +410,16 @@ function Schedules({ client }: { client: ThreadkeepClient }) {
 }
 
 function Models({
-  connection: { client, runtime },
+  connection: { client },
   models,
 }: {
   connection: Connection;
   models: ChatModel[];
 }) {
+  const catalog = useQuery({
+    queryKey: ["decision-models"],
+    queryFn: () => client.decisionCatalog(),
+  });
   const budget = useQuery({
     queryKey: ["budget"],
     queryFn: () => client.budgetSummary(),
@@ -450,20 +455,28 @@ function Models({
         )
       )}
       <h3>Job routing</h3>
-      <dl className="data">
-        <DataRow
-          label="Fast path"
-          value={runtime.routing_tiers?.tier0_fast_path ? "Enabled" : "Off"}
-        />
-        <DataRow
-          label="Primary"
-          value={runtime.routing_tiers?.tier1_model ?? runtime.model_name}
-        />
-        <DataRow
-          label="Escalation"
-          value={runtime.routing_tiers?.tier2_escalation_model ?? "None"}
-        />
-      </dl>
+      <p className="caption">
+        Choose models on each job or change them while waiting for input. Prices
+        are in USD per million tokens.
+      </p>
+      {catalog.error ? (
+        <Notice error={catalog.error} retry={() => void catalog.refetch()} />
+      ) : catalog.data ? (
+        <dl className="data">
+          {catalog.data.models.map((m) => (
+            <DataRow
+              key={m.id}
+              label={
+                targetLabel(m) +
+                (catalog.data.default.primary === m.id ? " · Default" : "")
+              }
+              value={m.provider === "fixture" ? "Free" : rates(m)}
+            />
+          ))}
+        </dl>
+      ) : (
+        <Busy />
+      )}
       <h3>General chat</h3>
       {!live.length ? (
         <p>

@@ -1433,7 +1433,7 @@ body.tahoeui .tk-modal {
   color: var(--ink);
 }
 body.tahoeui .tk-modal:has(.job-form) {
-  max-width: 650px;
+  max-width: 700px;
 }
 body.tahoeui .tk-modal:has(.tools-layout) {
   max-width: 840px;
@@ -1522,6 +1522,23 @@ select {
 }
 .examples .eyebrow {
   margin-bottom: 9px;
+}
+@media (min-width: 735px) {
+  .job-form .examples {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+  .job-form .examples .chip {
+    padding-inline: 8px;
+  }
+  .job-form .examples .eyebrow {
+    flex: none;
+    margin: 0;
+  }
+}
+body.tahoeui .tk-modal:has(.job-form) .modal-title {
+  margin-bottom: 16px;
 }
 .run-grid {
   display: grid;
@@ -2006,5 +2023,156 @@ select {
   }
   .job-foot button + button {
     margin-left: 8px;
+  }
+}
+
+.job-form.form-stack {
+  gap: 12px;
+}
+.job-form .actions {
+  position: sticky;
+  bottom: -12px;
+  background: var(--panel);
+  padding-block: 6px;
+  margin-bottom: -6px;
+  box-shadow: 0 -12px 12px -6px var(--panel);
+  z-index: 1;
+}
+.tk-modal:has(.job-form) {
+  scroll-padding-bottom: 72px;
+}
+.route-picker {
+  min-width: 0;
+  padding: 14px 15px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--well) 62%, var(--panel));
+  display: grid;
+  gap: 10px;
+}
+.route-picker .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.route-picker select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.route-picker select:disabled {
+  color: var(--soft);
+  cursor: default;
+}
+.route-picker .choice {
+  gap: 7px;
+  font-weight: 530;
+  font-size: 13px;
+}
+.route-picker .choice input {
+  margin: 0;
+}
+.route-options,
+.route-rate,
+.job-route,
+.attempt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.route-options {
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+.route-options svg,
+.route-rate > svg {
+  color: var(--brand-ink);
+  flex: none;
+}
+.route-rate span svg {
+  display: inline;
+  vertical-align: middle;
+  margin-inline: 3px;
+}
+.route-consent {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.route-consent input {
+  align-self: flex-start;
+  margin-top: 2px !important;
+}
+.route-picker .caption {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.job-route {
+  flex-wrap: wrap;
+  font-weight: 580;
+  margin: 8px 0;
+}
+.route-tag {
+  background: var(--sel);
+  color: var(--brand-ink);
+  font-weight: 560;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 7px;
+}
+.attempt-row {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+  color: var(--soft);
+}
+.attempt-row strong {
+  color: var(--ink);
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.attempt-row .accepted {
+  color: var(--brand-ink);
+}
+.attempt-row span:last-child {
+  min-width: 84px;
+  text-align: right;
+}
+.job-foot button.quick-model {
+  color: var(--brand-ink);
+  gap: 8px;
+  min-width: 0;
+}
+.quick-model span:first-child {
+  color: var(--soft);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 175px;
+}
+.quick-model span:last-child {
+  white-space: nowrap;
+}
+@media (max-width: 950px) {
+  .quick-model span:first-child {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .route-picker {
+    padding: 12px;
+  }
+  .route-picker .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .attempt-row span:last-child {
+    min-width: unset;
+  }
+  .job-foot:has(.quick-model) > span:first-child {
+    display: none;
+  }
+  .job-foot:has(.quick-model) {
+    justify-content: space-between;
+  }
+  .job-foot:has(.quick-model) button {
+    margin: 0;
   }
 }
