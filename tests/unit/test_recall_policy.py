@@ -8,6 +8,7 @@ import pytest
 
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import (
+    BALANCED,
     BASELINE,
     CAREFUL,
     FOCUSED,
@@ -18,6 +19,7 @@ from threadkeep_runtime.memory import (
     RankedNotes,
     Support,
     assessable,
+    reader_question,
     support_queries,
 )
 
@@ -286,3 +288,63 @@ def test_careful_protects_an_implicit_paraphrase_without_rescuing_every_match():
     assert support.keeps(first, [], CAREFUL)
     assert not support.keeps(unrelated, [], CAREFUL)
     assert not support.keeps(first, ["first"], SELECTIVE)
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("where is the archive", "where is the archive?"),
+        ("Something came up. Can I reschedule", "Something came up. Can I reschedule?"),
+        ("berapa harga tiket", "berapa harga tiket?"),
+        ("Which token is valid?", "Which token is valid?"),
+        ("Which file? Keep it", "Which file? Keep it"),
+        ("Do this now.", "Do this now."),
+        ("campus lane", "campus lane"),
+        ("What " + "a" * 507, "What " + "a" * 507),
+    ],
+)
+def test_only_the_reader_can_infer_unmarked_questions(query, expected):
+    assert reader_question(query) == expected
+    assert reader_question(expected) == expected
+    assert not assessable("where is the desk and what is the fee")
+
+
+def test_balanced_protects_the_best_weak_answer_after_a_punctuation_rank_swap():
+    evidence = Support(
+        "I missed the start. Can I still get in",
+        ({"stub": 603, "entry": 594}, {}, {"stub": 602, "entry": 583}),
+        {"stub": -1778, "entry": -683},
+    )
+    entrance = record("entry").model_copy(
+        update={"content": "Late entry is allowed only during the trailers."}
+    )
+    assert not evidence.keeps(entrance, [], CAREFUL)
+    assert evidence.keeps(entrance, [], BALANCED)
+    assert replace(evidence, answers={}).keeps(entrance, [], BALANCED)
+    unrelated = replace(evidence, answers={"stub": 12000, "entry": -3000})
+    assert not unrelated.keeps(entrance, [], BALANCED)
+
+
+@pytest.mark.parametrize(
+    ("question", "statement", "margin", "expected"),
+    [
+        ("Who delivers the mail?", "Mail goes in the blue tray.", -15000, False),
+        ("Who delivers the mail?", "Mail is delivered by a courier.", 6500, True),
+        ("how much is admission", "Pay at the ticket window before entry.", -1500, False),
+        ("how much is admission", "Admission is free.", -1500, True),
+        ("how many tickets were sold", "Sales closed at noon.", -1800, False),
+        ("how many tickets were sold", "Sales exceeded a hundred.", -1800, True),
+        ("berapa harga teh", "Teh panas disajikan setiap hari.", -2700, False),
+        ("berapa harga teh", "Teh panas gratis.", -2700, True),
+        ("when does practice end", "Practice ends on the whistle.", -14000, True),
+    ],
+)
+def test_balanced_filters_absent_facts_but_honours_reader_choices(
+    question, statement, margin, expected
+):
+    note = record("a").model_copy(update={"content": statement})
+    evidence = Support(question, ({"a": 800},), {"a": margin})
+    pool = RankedNotes({"a": note}, ["a"], ["a"], "mem0", evidence)
+    assert bool(pool.select(BALANCED)) == expected
+    assert not pool.select(BALANCED, {"a": "hide"})
+    assert pool.select(BALANCED, {"a": "prefer"}) == [note]

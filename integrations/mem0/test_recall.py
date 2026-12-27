@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
-from threadkeep_runtime.memory import CAREFUL, GROUNDED, PRECISE, SELECTIVE
+from threadkeep_runtime.memory import BALANCED, CAREFUL, GROUNDED, PRECISE, SELECTIVE
 
 
 @pytest.mark.integration
@@ -47,7 +47,9 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("policy", [PRECISE, GROUNDED, SELECTIVE, CAREFUL], ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "policy", [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED], ids=lambda p: p.name
+)
 async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):
     from datetime import UTC, datetime
     from decimal import Decimal
@@ -105,6 +107,19 @@ async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_p
         negative = await recall.prompt(**reader, query=question, shared_only=False)
         assert negative.backend == "mem0" and negative.policy == policy.name
         assert not negative.items
+        if policy == BALANCED:
+            # Both gates must hold when a question is typed informally.
+            for prompt in (question[:-1], question[:-1].lower()):
+                no_answer = await recall.prompt(**reader, query=prompt, shared_only=False)
+                assert no_answer.policy == policy.name and not no_answer.items
+            pickup = await recall.prompt(
+                **reader, query="where does the return shuttle leave from", shared_only=False
+            )
+            assert [n.memory_id for n in pickup.items] == ["location"]
+            informal = await recall.prompt(
+                **reader, query="I missed the start. Can I still get in", shared_only=True
+            )
+            assert any(n.memory_id == "entry" for n in informal.items)
         assert await repo.set_memory_preference(**reader, memory_id="location", preference="prefer")
         preferred = await recall.prompt(**reader, query=question, shared_only=False)
         assert [n.memory_id for n in preferred.items] == ["location"]

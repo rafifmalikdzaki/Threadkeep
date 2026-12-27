@@ -14,6 +14,7 @@ from evals import memory_cases_v4 as v4
 from evals import memory_cases_v5 as v5
 from evals import memory_cases_v6 as v6
 from evals import memory_cases_v7 as v7
+from evals import memory_cases_v8 as v8
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -21,7 +22,7 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "7cadd48ef36d0b0bb259f4444d2d381b45072210b207e4ddfde05bcef31de71b"
+        suite.validate_split() == "77a96df130e09c139193aea69045f663378c3a441ec077c794a78a7c56bf7001"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -29,11 +30,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v5.TUNING == v4.TUNING + v4.HOLDOUT
     assert v6.TUNING == v5.TUNING + v5.HOLDOUT
     assert v7.TUNING == v6.TUNING + v6.HOLDOUT
-    assert suite.TUNING == v7.TUNING + v7.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 760
-    assert sum(len(space.queries) for space in suite.HOLDOUT) == 144
-    assert sum(len(space.queries) for space in suite.STRESS) == 3040
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 576
+    assert v8.TUNING == v7.TUNING + v7.HOLDOUT
+    assert suite.TUNING == v8.TUNING + v8.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 904
+    assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
+    assert sum(len(space.queries) for space in suite.STRESS) == 4406
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 544
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -136,8 +138,10 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v7.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v8.json").read_text())
     current = json.loads(REPORT.read_text())
+    previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
+    assert current["stress"]["cases"][: len(previous_controls)] == previous_controls
     old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
     for before, after in zip(old, current["tuning"]["cases"], strict=True):
         for field in (
@@ -231,7 +235,11 @@ def test_replay_requires_all_held_out_variants_and_the_recorded_encoder():
     from evals.memory_replay import REPORT, check_record
 
     proof = json.loads(REPORT.read_text())
-    assert len(proof["holdout_stress"]["cases"]) == 4 * len(proof["holdout"]["cases"])
+    extra = proof["holdout_stress"]["without_question_mark"]
+    assert extra == sum(
+        q.endswith("?") and q.count("?") == 1 for s in suite.HOLDOUT for _, q, _ in s.queries
+    )
+    assert len(proof["holdout_stress"]["cases"]) == 4 * len(proof["holdout"]["cases"]) + extra
     removed = proof["holdout_stress"]["cases"].pop()
     with pytest.raises(ValueError, match="Incomplete"):
         check_record(proof, BASELINE)
@@ -260,3 +268,72 @@ def test_paired_report_separates_tasks_and_never_offsets_lost_hits():
     detail = paired_changes(rows, include_ids=True)
     assert detail["job"]["unanswered_with_results"] == ["e"]
     assert detail["chat"]["missed_relevant"] == ["a", "b"]
+
+
+def test_punctuation_controls_only_drop_a_single_terminal_question_mark():
+    from evals.memory_cases import Workspace
+
+    original = Workspace(
+        "desk",
+        {"name": "The desk assistant is Kai."},
+        {},
+        (
+            ("job", "Who works at the desk?", ("name",)),
+            ("chat", "What? Who is on duty?", ("name",)),
+            ("chat", "who works at the desk", ("name",)),
+            ("job", "Where is the desk?", ()),
+        ),
+    )
+    (variation,) = suite._unmarked((original,))
+    assert variation.name != original.name
+    assert variation.shared == original.shared
+    assert variation.queries == (
+        ("job", "Who works at the desk", ("name",)),
+        ("job", "Where is the desk", ()),
+    )
+    assert not suite._unmarked((variation,))
+
+
+def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks():
+    import json
+
+    from evals.memory_replay import REPORT, _examples
+    from threadkeep_runtime.memory import BALANCED, CAREFUL
+
+    trials = json.loads(REPORT.read_text())["stress"]
+    assert trials["without_question_mark"] == 790
+    rows = _examples(suite.STRESS, trials["cases"])
+    checks = {
+        "I missed the start. Can I still get in": "entry",
+        "Can a listener call in a request": "line",
+    }
+    for row in rows:
+        support = row.ranks.support
+        assert support is not None
+        if support.query in checks:
+            expected = checks.pop(support.query)
+            assert expected in row.relevant
+            assert expected in {n.memory_id for n in row.ranks.select(BASELINE)}
+            assert expected not in {n.memory_id for n in row.ranks.select(CAREFUL)}
+            assert expected in {n.memory_id for n in row.ranks.select(BALANCED)}
+    assert not checks
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    ["WHEN   IS IT READY", "Please check the project notes. When is it ready"],
+)
+def test_development_variants_cannot_be_reserved_as_fresh_questions(monkeypatch, duplicate):
+    from evals.memory_cases import Workspace
+
+    dev = Workspace(
+        "first",
+        {"one": "The report is ready at noon."},
+        {},
+        (("job", "When is it ready?", ("one",)),),
+    )
+    test = Workspace("second", {"two": "The draft was disapproved."}, {}, (("job", duplicate, ()),))
+    monkeypatch.setattr(suite, "TUNING", (dev,))
+    monkeypatch.setattr(suite, "HOLDOUT", (test,))
+    with pytest.raises(ValueError, match="Partitions overlap"):
+        suite.validate_split()

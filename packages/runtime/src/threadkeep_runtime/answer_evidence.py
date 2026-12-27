@@ -23,10 +23,13 @@ _QUANTITY = re.compile(
 )
 # Absence of digits alone is weak evidence. Protect word numbers, intervals,
 # relative amounts, exceptions and explicit statements that no limit exists.
-_MEASURE = re.compile(
-    r"\d|[$€£¥%]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+_CARDINALS = (
+    r"zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
     r"|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?"
-    r"|millions?|dozens?|single|double|triple|once|twice|pair|couple|between|at least"
+    r"|millions?|dozens?|single|double|triple|once|twice|pair|couple"
+)
+_MEASURE = re.compile(
+    rf"\d|[$€£¥%]|\b(?:{_CARDINALS}|between|at least"
     r"|half|quarters?|each|every\w*|both|all|few|some|several|many|most|per|about"
     r"|no|not|none|never|free|included|complimentary|unlimited|unrestricted|without|waived"
     r"|unknown|varies|depend\w*|until|before|after|when\w*|always|as|while|immediate\w*|instant\w*"
@@ -49,14 +52,42 @@ _OPEN_COUNT = re.compile(
 )
 
 
+# A schedule such as "before closing" is a time cue, not a count. Keep
+# numerical, approximate, unlimited, variable and unknown amounts.
+_AMOUNT = re.compile(
+    rf"\d|[$€£¥%]|\b(?:{_CARDINALS}|half|quarter|both|all|few|some|several|many|most|per|no|not|none|never"
+    r"|free|included|complimentary|unlimited|unrestricted|without|waived|unknown"
+    r"|varies|depend\w*|enough|additional|less|more|fewer|discount\w*|cheaper"
+    r"|nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|belas|puluh"
+    r"|ratus|ribu|juta|gratis|tanpa|tidak)\b",
+    re.I,
+)
+_AMOUNT_REQUEST = re.compile(r"\b(?:how much|berapa (?:harga|biaya|banyak))\b", re.I)
+_DIRECT = re.compile(r"^(?:who|whose|what time|which year)\b", re.I)
+
+
+def _request(question: str) -> str:
+    # Ignore an introduction or a second question that could change the intent.
+    if question.count("?") != 1:
+        return ""
+    return re.split(r"[.!]\s+|[\r\n]+", question.split("?")[0])[-1]
+
+
+def missing_fact(question: str, note: MemoryRecord, margin: int) -> bool:
+    """Reject clear no-answer evidence even for a leading topical match."""
+    request = _request(question)
+    if not request or margin >= 0:
+        return False
+    if _COUNT.search(request) or _AMOUNT_REQUEST.search(request):
+        return not (_AMOUNT.search(note.content) or _OPEN_COUNT.search(note.content))
+    return margin < -10_000 and bool(_DIRECT.search(request))
+
+
 def incompatible(
     question: str, note: MemoryRecord, margin: int, *, protect_implicit: bool = False
 ) -> bool:
     """A veto only. Never let an intent match add a result or change its scope."""
-    if question.count("?") != 1:
-        return False
-    # Don't treat a preference or a number in an introductory sentence as a request.
-    request = re.split(r"[.!]\s+|[\r\n]+", question.split("?")[0])[-1]
+    request = _request(question)
     if _PERSONAL.search(request):
         return note.scope == "tenant" and not _PREFERENCE.search(note.content)
     # Don't overrule strong retrieval evidence on the basis of a missing

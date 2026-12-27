@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -23,14 +24,23 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v8 import HOLDOUT, TUNING
+from evals.memory_cases_v9 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, GROUNDED, POLICIES, PRECISE, SELECTIVE, RecallPolicy
+from threadkeep_runtime.memory import (
+    BALANCED,
+    BASELINE,
+    CAREFUL,
+    GROUNDED,
+    POLICIES,
+    PRECISE,
+    SELECTIVE,
+    RecallPolicy,
+)
 
-SUITE = "memory_alignment_v8"
+SUITE = "memory_alignment_v9"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated phrasing controls. Never pool them with the held-out
@@ -58,8 +68,22 @@ def _framed(group: tuple[Workspace, ...]) -> tuple[Workspace, ...]:
     )
 
 
-STRESS = _framed(TUNING)
-HOLDOUT_STRESS = _framed(HOLDOUT)
+def _unmarked(group: tuple[Workspace, ...]) -> tuple[Workspace, ...]:
+    """Drop a single terminal question mark and keep the original judgments."""
+    controls = []
+    for space in group:
+        queries = tuple(
+            (task, question[:-1], gold)
+            for task, question, gold in space.queries
+            if question.endswith("?") and question.count("?") == 1
+        )
+        if queries:
+            controls.append(replace(space, name="unmarked_" + space.name, queries=queries))
+    return tuple(controls)
+
+
+STRESS = _framed(TUNING) + _unmarked(TUNING)
+HOLDOUT_STRESS = _framed(HOLDOUT) + _unmarked(HOLDOUT)
 
 
 @contextmanager
@@ -121,6 +145,19 @@ def validate_split() -> str:
                 ):
                     raise ValueError("Invalid or repeated judgment")
                 questions.add(query.casefold())
+
+    # A missing question mark or a conversational frame must not let a
+    # development example reappear as an independent evaluation question.
+    def normalized(group: tuple[Workspace, ...]) -> set[tuple[str, ...]]:
+        variants = group + _framed(group) + _unmarked(group)
+        prompts = (q for s in variants for _, q, _ in s.queries)
+        bodies = (value for s in group for value in (s.shared | s.private).values())
+        return {
+            tuple(re.findall(r"\w+", text.casefold())) for seq in (prompts, bodies) for text in seq
+        }
+
+    if normalized(TUNING) & normalized(HOLDOUT):
+        raise ValueError("Partitions overlap after normalizing wording and punctuation")
     encoded = json.dumps(
         [[asdict(s) for s in group] for group in (TUNING, HOLDOUT)], sort_keys=True
     ).encode()
@@ -267,6 +304,7 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
     prior = evaluate(rows, PRECISE)
     grounded = evaluate(rows, GROUNDED)
     selective = evaluate(rows, SELECTIVE)
+    careful = evaluate(rows, CAREFUL)
     return {
         "hybrid": original.summary(),
         "precise": prior.summary(),
@@ -275,6 +313,8 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
         "grounded_regressions": regressions(original, grounded),
         "selective": selective.summary(),
         "selective_regressions": regressions(original, selective),
+        "careful": careful.summary(),
+        "careful_regressions": regressions(original, careful),
         "challenger_regressions": regressions(original, challenger),
     }
 
@@ -285,6 +325,7 @@ def _stress_results(
     previous, candidate = evaluate(rows, active), evaluate(rows, chosen)
     return {
         "frames": list(FRAMES),
+        "without_question_mark": sum(r.key.startswith("unmarked_") for r in rows),
         "references": _references(rows, candidate),
         "active": previous.summary(),
         "challenger": candidate.summary(),
@@ -374,7 +415,9 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
     safety = evaluate_alignment()
     db = Database(settings.database_url)
     repo = ThreadkeepRepository(db)
-    engine = MemoryRecall(repo, settings)
+    # Collect the full evidence once, including reader checks for questions
+    # without punctuation. Earlier policies ignore those extra scores.
+    engine = MemoryRecall(repo, replace(settings, memory_policy=BALANCED))
     ranker = AuditedRanker() if settings.enable_mem0 else None
     engine.ranker = ranker
     try:

@@ -16,11 +16,13 @@ from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.memory import (
+    BALANCED,
     BASELINE,
     Backend,
     RankedNotes,
     Support,
     assessable,
+    reader_question,
     support_queries,
 )
 
@@ -279,10 +281,16 @@ class MemoryRecall:
         if not self.ranker.answers or support is None:
             return pool
         shortlist = pool.select(BASELINE)
-        if not shortlist or not assessable(safe_query):
+        if (
+            not shortlist
+            or not assessable(safe_query)
+            or ("?" not in safe_query and self.policy != BALANCED)
+        ):
             return replace(pool, support=replace(support, answers={}))
 
-        scores = await self.ranker.assess(safe_query, [note.content for note in shortlist])
+        scores = await self.ranker.assess(
+            reader_question(safe_query), [note.content for note in shortlist]
+        )
         # Access may change during either child exchange. Discard scores if
         # the shortlist changed, and never reintroduce a deleted or hidden ID.
         authorized = await self.repo.search_memories(

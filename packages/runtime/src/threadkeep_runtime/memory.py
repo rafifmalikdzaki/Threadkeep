@@ -10,7 +10,7 @@ from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
-from threadkeep_runtime.answer_evidence import incompatible
+from threadkeep_runtime.answer_evidence import incompatible, missing_fact
 
 
 def filter_active_memories(
@@ -72,6 +72,7 @@ Mode = Literal[
     "grounded",
     "selective",
     "careful",
+    "balanced",
 ]
 
 
@@ -88,7 +89,7 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in ("precise", "grounded", "selective", "careful")
+        return self.mode in ("precise", "grounded", "selective", "careful", "balanced")
 
     @property
     def uses_scores(self) -> bool:
@@ -115,6 +116,8 @@ SELECTIVE = RecallPolicy("selective", 3)
 POLICIES[SELECTIVE.name] = SELECTIVE
 CAREFUL = RecallPolicy("careful", 3)
 POLICIES[CAREFUL.name] = CAREFUL
+BALANCED = RecallPolicy("balanced", 3)
+POLICIES[BALANCED.name] = BALANCED
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -122,12 +125,31 @@ _COMPOUND = re.compile(
 )
 _SENTENCE = re.compile(r"(?<=[.?!])\s+|[\r\n]+")
 _TOKEN = re.compile(r"\w+(?:[._-]\w+)*")
+_INTERROGATIVE = re.compile(
+    r"^(?:what|where|when|why|who|whose|which|how|can|could|should|would|will|do|does|did"
+    r"|is|are|was|were|has|have|apa(?:kah)?|siapa|di mana|ke mana|berapa|kapan|bagaimana"
+    r"|kenapa|mengapa|bisa(?:kah)?|jam berapa)\b",
+    re.I,
+)
+
+
+def reader_question(query: str) -> str:
+    """Restore an omitted question mark only for the reader, never for retrieval."""
+    if (
+        query
+        and "?" not in query
+        and len(query) < 512
+        and query[-1].isalnum()
+        and _INTERROGATIVE.search(_SENTENCE.split(query)[-1])
+    ):
+        return query + "?"
+    return query
 
 
 def assessable(query: str) -> bool:
     """Only ask the extractive reader about short, single-topic questions."""
     return (
-        "?" in query
+        "?" in reader_question(query)
         and not _COMPOUND.search(query)
         and len(_SENTENCE.split(query)) <= 3
         and len(_TOKEN.findall(query)) >= 3
@@ -162,6 +184,9 @@ class Support:
         key = note.memory_id
         if not self.answers or key not in self.answers:
             return None
+        question = reader_question(self.query) if policy == BALANCED else self.query
+        if "?" not in question:
+            return None
         margin = self.answers[key]
         # Negative margins favor the no-answer token. Require strong evidence
         # to veto a leader or restore an otherwise unsupported candidate.
@@ -175,9 +200,11 @@ class Support:
         )
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
-        if policy == CAREFUL and (strong or leads_semantic):
-            return not incompatible(self.query, note, margin, protect_implicit=True)
-        if policy != PRECISE and incompatible(self.query, note, margin):
+        if policy == BALANCED and missing_fact(question, note, margin):
+            return False
+        if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
+            return not incompatible(question, note, margin, protect_implicit=True)
+        if policy != PRECISE and incompatible(question, note, margin):
             return False
         if policy == SELECTIVE and strong:
             return True
@@ -187,15 +214,20 @@ class Support:
             return None
         best = max(self.answers.values())
         # Only resolve competing answers when there is one direct request.
-        if self.query.count("?") == 1 and best >= 9_000 and margin < -1_000:
+        if question.count("?") == 1 and best >= 9_000 and margin < -1_000:
             return False
+        close = key in whole and max(whole.values()) - whole[key] <= 25
+        # A small change in punctuation can swap two weak near-ties. Do not
+        # discard an equally plausible paraphrase for a marginal reader vote.
+        if policy == BALANCED and close and margin == best and margin >= -1_000:
+            return True
         # A follow-up can refer back to an earlier sentence. Protect a
         # plausible answer if it wins the reader vote or nearly ties on
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (policy in (SELECTIVE, CAREFUL) or len(self.views) > 1)
-            and (margin == best or (key in whole and max(whole.values()) - whole[key] <= 25))
+            and (policy in (SELECTIVE, CAREFUL, BALANCED) or len(self.views) > 1)
+            and (margin == best or close)
         ):
             return True
         return None
@@ -214,7 +246,7 @@ class Support:
                 word
                 for word in terms
                 if any(c.isdigit() for c in word)
-                or (policy in (SELECTIVE, CAREFUL) and ("." in word or "_" in word))
+                or (policy in (SELECTIVE, CAREFUL, BALANCED) and ("." in word or "_" in word))
             }
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
@@ -230,6 +262,11 @@ class Support:
                     next(iter(view)) == key
                     or lexical[:1] == [key]
                     or (view[key] >= 620 and max(view.values()) - view[key] < 110)
+                    or (
+                        policy == BALANCED
+                        and not self.answers
+                        and max(view.values()) - view[key] <= 25
+                    )
                 )
                 for view in self.views
             )
