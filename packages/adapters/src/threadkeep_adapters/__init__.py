@@ -7,6 +7,7 @@ from threadkeep_adapters.db import Database
 from threadkeep_adapters.model import (
     DeterministicFixtureModelAdapter,
     MalformedModelOutputError,
+    PydanticAIGeminiModelAdapter,
     PydanticAIOpenAIModelAdapter,
     validate_or_repair_raw_decision,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "MockNonIdempotentInboxProvider",
     "OptimisticConcurrencyError",
     "ProviderFaultConfig",
+    "PydanticAIGeminiModelAdapter",
     "PydanticAIOpenAIModelAdapter",
     "S3ArtifactStore",
     "SimulatedLostResponseError",

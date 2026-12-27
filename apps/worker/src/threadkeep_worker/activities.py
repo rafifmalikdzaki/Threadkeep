@@ -12,7 +12,11 @@ from temporalio import activity
 
 from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.config import ThreadkeepSettings
-from threadkeep_adapters.model import DeterministicFixtureModelAdapter, PydanticAIOpenAIModelAdapter
+from threadkeep_adapters.model import (
+    DeterministicFixtureModelAdapter,
+    PydanticAIGeminiModelAdapter,
+    PydanticAIOpenAIModelAdapter,
+)
 from threadkeep_adapters.providers import (
     MockIdempotentInboxProvider,
     MockNonIdempotentInboxProvider,
@@ -515,6 +519,12 @@ class ThreadkeepActivities:
 
 
 def build_model_adapter(settings: ThreadkeepSettings) -> ModelPort:
+    if settings.model_provider == "gemini" and settings.gemini_api_key:
+        return PydanticAIGeminiModelAdapter(
+            api_key=settings.gemini_api_key,
+            model_name=settings.gemini_model,
+            thinking_level=settings.gemini_thinking_level,
+        )
     if settings.model_provider == "openai_compatible" and settings.openai_base_url:
         return PydanticAIOpenAIModelAdapter(
             model_name=settings.model_name,

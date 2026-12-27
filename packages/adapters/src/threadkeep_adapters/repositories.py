@@ -1788,7 +1788,70 @@ class ThreadkeepRepository:
             "active": bool(row["active"]),
         }
 
+    async def list_jobs(self, *, tenant_id: str, limit: int = 50) -> list[JobRecord]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                            SELECT * FROM jobs
+                            WHERE tenant_id = :tid
+                            ORDER BY created_at DESC
+                            LIMIT :lim
+                            """
+                        ),
+                        {"tid": tenant_id, "lim": limit},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [self._row_to_job(r) for r in rows]
+
+    async def list_approvals(
+        self, *, tenant_id: str, status_filter: str | None = None, limit: int = 50
+    ) -> list[ApprovalRecord]:
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                            SELECT * FROM approvals
+                            WHERE tenant_id = :tid
+                              AND (CAST(:st AS TEXT) IS NULL OR status = CAST(:st AS TEXT))
+                            ORDER BY created_at DESC
+                            LIMIT :lim
+                            """
+                        ),
+                        {"tid": tenant_id, "st": status_filter, "lim": limit},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return [self._row_to_approval(r) for r in rows]
+
     # ---- Helpers ----
+
+    @staticmethod
+    def _row_to_job(row: Any) -> JobRecord:
+        return JobRecord(
+            job_id=str(row["job_id"]),
+            tenant_id=str(row["tenant_id"]),
+            thread_id=str(row["thread_id"]),
+            workflow_id=str(row["workflow_id"]),
+            temporal_run_id=row["temporal_run_id"],
+            status=JobStatus(row["status"]),
+            revision=int(row["revision"]),
+            objective=str(row["objective"]),
+            wake_condition=row["wake_condition"],
+            parent_job_id=row["parent_job_id"],
+            effect_reuse_policy=row["effect_reuse_policy"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
 
     @staticmethod
     def _row_to_operation(row: Any) -> OperationRecord:

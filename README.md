@@ -21,7 +21,10 @@ uv sync --locked --all-packages --all-groups
 #     delivers duplicate event, asserts 1 inbox item + original receipt + timeline)
 ./scripts/demo
 
-# 3. Run full quality & verification suite
+# 3. Launch the Tauri 2.0 Operator Workbench (auto-detects GEMINI_API_KEY in .env for gemini-3-flash-preview)
+./scripts/desktop
+
+# 4. Run full quality & verification suite
 uv run --locked ruff format --check .
 uv run --locked ruff check .
 uv run --locked mypy apps packages

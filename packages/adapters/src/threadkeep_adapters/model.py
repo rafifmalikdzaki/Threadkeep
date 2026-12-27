@@ -210,7 +210,7 @@ class PydanticAIOpenAIModelAdapter:
             model_settings={"max_tokens": request.max_output_tokens},
         )
         validated = DECISION_ADAPTER.validate_python(result.output)
-        usage = result.usage()
+        usage = result.usage
         in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
         out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
         return ModelTurnResponse(
@@ -218,6 +218,105 @@ class PydanticAIOpenAIModelAdapter:
             input_tokens=in_tok,
             output_tokens=out_tok,
             estimated_cost_usd=Decimal("0.000500"),
+            model_version=self.model_name,
+            raw_repair_attempts=0,
+        )
+
+
+class PydanticAIGeminiModelAdapter:
+    """Narrow typed Pydantic AI adapter for Google Gemini Developer API (long-horizon agentic Flash).
+
+    Uses `GEMINI_API_KEY` from `.env` with `gemini-3-flash-preview` (or configured Gemini Flash model).
+    Autonomous tool execution is strictly disabled (`tools=[]`) and private thinking traces are never persisted.
+    """
+
+    # Reference Gemini 3 Flash pricing: $0.50 / 1M input tokens, $3.00 / 1M output tokens
+    INPUT_USD_PER_MILLION = Decimal("0.50")
+    OUTPUT_USD_PER_MILLION = Decimal("3.00")
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model_name: str = "gemini-3-flash-preview",
+        thinking_level: str = "low",
+        max_repair_attempts: int = 2,
+    ) -> None:
+        if not api_key or not api_key.strip():
+            raise ValueError("GEMINI_API_KEY is required for PydanticAIGeminiModelAdapter")
+        self._api_key = api_key
+        self.model_name = model_name
+        self.thinking_level = thinking_level
+        self.max_repair_attempts = max_repair_attempts
+
+    async def probe_structured_output(self) -> tuple[bool, str]:
+        """Verify live Gemini structured-output support before enabling for jobs."""
+        probe_req = ModelTurnRequest(
+            tenant_id="probe",
+            job_id="probe",
+            decision_id="probe",
+            system_prompt=(
+                "Return a schema-valid CompleteDecision JSON with summary='ok', "
+                "evidence_refs=['probe'], reason='structured output probe'."
+            ),
+            user_context="Structured output capability probe.",
+            max_output_tokens=256,
+            model_name=self.model_name,
+            prompt_version="probe",
+        )
+        try:
+            resp = await self.decide(probe_req)
+            return (
+                True,
+                f"Verified {resp.model_version} -> {resp.decision.kind} (tokens={resp.input_tokens}+{resp.output_tokens})",
+            )
+        except Exception as exc:
+            return False, f"Probe failed: {exc}"
+
+    async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
+        from pydantic_ai import Agent
+        from pydantic_ai.models.google import GoogleModel, GoogleModelSettings
+        from pydantic_ai.providers.google import GoogleProvider
+
+        provider = GoogleProvider(api_key=self._api_key)
+        model = GoogleModel(self.model_name, provider=provider)
+        output_schema: Any = Decision
+
+        agent: Agent[None, Any] = Agent(
+            model=model,
+            output_type=output_schema,
+            system_prompt=request.system_prompt,
+            retries=self.max_repair_attempts,
+            tools=[],
+        )
+
+        if self.thinking_level in {"minimal", "low", "medium", "high"}:
+            model_settings: GoogleModelSettings = GoogleModelSettings(
+                max_tokens=request.max_output_tokens,
+                google_thinking_config={"thinking_level": self.thinking_level},  # type: ignore[typeddict-item]
+            )
+        else:
+            model_settings = GoogleModelSettings(max_tokens=request.max_output_tokens)
+
+        result = await agent.run(
+            request.user_context,
+            model_settings=model_settings,
+        )
+        validated = DECISION_ADAPTER.validate_python(result.output)
+        usage = result.usage
+        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
+        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
+
+        cost = (
+            (Decimal(in_tok) / Decimal(1_000_000)) * self.INPUT_USD_PER_MILLION
+            + (Decimal(out_tok) / Decimal(1_000_000)) * self.OUTPUT_USD_PER_MILLION
+        ).quantize(Decimal("0.000001"))
+
+        return ModelTurnResponse(
+            decision=validated,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            estimated_cost_usd=cost,
             model_version=self.model_name,
             raw_repair_attempts=0,
         )

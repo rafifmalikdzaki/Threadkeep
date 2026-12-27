@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 from threadkeep_core.policy import PolicyConfig
 
 
@@ -40,6 +42,9 @@ class ThreadkeepSettings:
     model_name: str = "fixture-deterministic-v1"
     openai_base_url: str = ""
     openai_api_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3-flash-preview"
+    gemini_thinking_level: str = "low"
 
     artifact_backend: str = "local"
     artifact_dir: Path = Path(".threadkeep-data/artifacts")
@@ -72,10 +77,14 @@ class ThreadkeepSettings:
 
     @classmethod
     def from_env(cls) -> ThreadkeepSettings:
+        load_dotenv(override=False)
         dests_raw = os.environ.get(
             "THREADKEEP_ALLOWED_DESTINATIONS", "local-review,local-staging-inbox"
         )
         dests = frozenset(d.strip() for d in dests_raw.split(",") if d.strip())
+        provider = os.environ.get("THREADKEEP_MODEL_PROVIDER", "fixture")
+        gemini_model = os.environ.get("THREADKEEP_GEMINI_MODEL", "gemini-3-flash-preview")
+        default_model = gemini_model if provider == "gemini" else "fixture-deterministic-v1"
         settings = cls(
             env=os.environ.get("THREADKEEP_ENV", "development"),
             auth_mode=os.environ.get("THREADKEEP_AUTH_MODE", "local_dev"),
@@ -95,10 +104,13 @@ class ThreadkeepSettings:
             ),
             temporal_target=os.environ.get("THREADKEEP_TEMPORAL_TARGET", "localhost:7233"),
             temporal_namespace=os.environ.get("THREADKEEP_TEMPORAL_NAMESPACE", "default"),
-            model_provider=os.environ.get("THREADKEEP_MODEL_PROVIDER", "fixture"),
-            model_name=os.environ.get("THREADKEEP_MODEL_NAME", "fixture-deterministic-v1"),
+            model_provider=provider,
+            model_name=os.environ.get("THREADKEEP_MODEL_NAME", default_model),
             openai_base_url=os.environ.get("THREADKEEP_OPENAI_BASE_URL", ""),
             openai_api_key=os.environ.get("THREADKEEP_OPENAI_API_KEY", ""),
+            gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
+            gemini_model=gemini_model,
+            gemini_thinking_level=os.environ.get("THREADKEEP_GEMINI_THINKING_LEVEL", "low"),
             artifact_backend=os.environ.get("THREADKEEP_ARTIFACT_BACKEND", "local"),
             artifact_dir=Path(
                 os.environ.get("THREADKEEP_ARTIFACT_DIR", ".threadkeep-data/artifacts")

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+# Start Postgres + Temporal and migrate
+./scripts/dev >/dev/null
+
+# Use Gemini 3 Flash from .env when GEMINI_API_KEY is present, else deterministic fixture
+if grep -q '^GEMINI_API_KEY=.\+' .env 2>/dev/null; then
+  export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-gemini}"
+  export THREADKEEP_GEMINI_MODEL="${THREADKEEP_GEMINI_MODEL:-gemini-3-flash-preview}"
+  export THREADKEEP_GEMINI_THINKING_LEVEL="${THREADKEEP_GEMINI_THINKING_LEVEL:-low}"
+  echo "[desktop] Using Gemini API (${THREADKEEP_GEMINI_MODEL}, thinking=${THREADKEEP_GEMINI_THINKING_LEVEL})"
+else
+  export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-fixture}"
+  echo "[desktop] GEMINI_API_KEY not found in .env; using deterministic fixture model"
+fi
+
+uv run --locked threadkeep-api &
+API_PID=$!
+uv run --locked threadkeep-relay &
+RELAY_PID=$!
+uv run --locked threadkeep-worker &
+WORKER_PID=$!
+
+cleanup() {
+  kill "$API_PID" "$RELAY_PID" "$WORKER_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+cd apps/desktop
+bun run tauri dev

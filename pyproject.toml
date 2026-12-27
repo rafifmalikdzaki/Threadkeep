@@ -11,6 +11,7 @@ package = false
 
 [tool.uv.workspace]
 members = ["apps/*", "packages/*"]
+exclude = ["apps/desktop"]
 
 [dependency-groups]
 dev = [

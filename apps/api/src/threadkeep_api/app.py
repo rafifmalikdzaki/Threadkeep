@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,6 +21,7 @@ from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.auth import Authenticator, AuthError
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.db import Database
+from threadkeep_adapters.model import PydanticAIGeminiModelAdapter
 from threadkeep_adapters.providers import MockIdempotentInboxProvider
 from threadkeep_adapters.repositories import (
     ApprovalConflictError,
@@ -113,6 +115,20 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
     )
     app.state.container = container
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:1420",
+            "http://127.0.0.1:1420",
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     if cfg.otel_enabled:
         FastAPIInstrumentor.instrument_app(app)
 
@@ -139,6 +155,83 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok", "env": cfg.env}
+
+    @app.get("/v1/runtime/info")
+    async def runtime_info() -> dict[str, Any]:
+        return {
+            "env": cfg.env,
+            "auth_mode": cfg.auth_mode,
+            "model_provider": cfg.model_provider,
+            "model_name": cfg.gemini_model if cfg.model_provider == "gemini" else cfg.model_name,
+            "gemini_configured": bool(cfg.gemini_api_key),
+            "gemini_model": cfg.gemini_model,
+            "gemini_thinking_level": cfg.gemini_thinking_level,
+            "writes_disabled": cfg.writes_disabled,
+            "allowed_destinations": sorted(cfg.allowed_destinations),
+        }
+
+    @app.post("/v1/runtime/probe-model")
+    async def probe_model(
+        _: Principal = Depends(require_scope("jobs:read")),
+    ) -> dict[str, Any]:
+        if not cfg.gemini_api_key:
+            return {
+                "ok": False,
+                "provider": "gemini",
+                "model": cfg.gemini_model,
+                "detail": "GEMINI_API_KEY is not configured in .env",
+            }
+        adapter = PydanticAIGeminiModelAdapter(
+            api_key=cfg.gemini_api_key,
+            model_name=cfg.gemini_model,
+            thinking_level=cfg.gemini_thinking_level,
+        )
+        ok, detail = await adapter.probe_structured_output()
+        return {
+            "ok": ok,
+            "provider": "gemini",
+            "model": cfg.gemini_model,
+            "thinking_level": cfg.gemini_thinking_level,
+            "detail": detail,
+        }
+
+    @app.post("/v1/dev/token")
+    async def dev_token(
+        tenant_id: str = Query(default="local-desktop"),
+        principal_id: str = Query(default="research-engineer"),
+    ) -> dict[str, str]:
+        if cfg.auth_mode != "local_dev" or cfg.env.lower() in {"production", "prod", "staging"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"error_code": "FORBIDDEN", "message": "Dev token endpoint disabled."},
+            )
+        token = container.auth.mint_local_dev_token(
+            Principal(
+                tenant_id=tenant_id,
+                principal_id=principal_id,
+                roles=("admin", "operator"),
+            )
+        )
+        return {"token": token, "tenant_id": tenant_id, "principal_id": principal_id}
+
+    @app.get("/v1/jobs")
+    async def list_jobs(
+        limit: int = Query(default=50, ge=1, le=200),
+        principal: Principal = Depends(require_scope("jobs:read")),
+    ) -> dict[str, Any]:
+        jobs = await container.repo.list_jobs(tenant_id=principal.tenant_id, limit=limit)
+        return {"items": [j.model_dump(mode="json") for j in jobs], "count": len(jobs)}
+
+    @app.get("/v1/approvals")
+    async def list_approvals(
+        status_filter: str | None = Query(default=None, alias="status"),
+        limit: int = Query(default=50, ge=1, le=200),
+        principal: Principal = Depends(require_scope("approvals:read")),
+    ) -> dict[str, Any]:
+        apprs = await container.repo.list_approvals(
+            tenant_id=principal.tenant_id, status_filter=status_filter, limit=limit
+        )
+        return {"items": [a.model_dump(mode="json") for a in apprs], "count": len(apprs)}
 
     @app.get("/metrics")
     async def metrics() -> Response:
