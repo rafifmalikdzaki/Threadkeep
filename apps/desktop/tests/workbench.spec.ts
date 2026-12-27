@@ -1,0 +1,257 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const api = "http://127.0.0.1:8000";
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true }).first();
+const tab = (page: Page, name: string) =>
+  page.getByRole("tab", { name, exact: true });
+const dialog = (page: Page) => page.getByRole("dialog");
+const viewportCheck = async (page: Page) => {
+  const overflow = await page.evaluate(() =>
+    [
+      document.documentElement,
+      document.body,
+      ...document.querySelectorAll(
+        ".stage,.thread-view,.message-list,.tk-modal",
+      ),
+    ]
+      .filter((el) => el.scrollWidth > el.clientWidth + 2)
+      .map((e) => e.className),
+  );
+  expect(overflow).toEqual([]);
+};
+
+test.beforeEach(async ({ page, request }) => {
+  const response = await request.get(api + "/v1/runtime/info");
+  expect(response.ok()).toBeTruthy();
+  const info = await response.json();
+  expect(info.auth_mode).toBe("local_dev");
+  expect(info.model_provider).toBe("fixture");
+  expect(info.model_name).toBe("fixture-deterministic-v1");
+  const tenant = "desktop-" + randomUUID();
+  // Scope this run to a fresh tenant. All API responses, artifacts and streams are real.
+  await page.route("**/v1/dev/token?*", (route) => {
+    const url = new URL(route.request().url());
+    url.searchParams.set("tenant_id", tenant);
+    return route.continue({ url: url.toString() });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Run your first comparison")).toBeVisible();
+});
+
+async function start(page: Page, preset = "Regression") {
+  await button(page, "New job").click();
+  await expect(dialog(page)).toBeVisible();
+  await button(page, preset).click();
+  await button(page, "Start job").click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test("an interrupted delivery requires a matching receipt and a verification note", async ({
+  page,
+}) => {
+  await button(page, "New job").click();
+  await page.getByText("Thread and delivery settings").click();
+  await dialog(page).getByLabel("Delivery mode").selectOption("non_idempotent");
+  await button(page, "Start job").click();
+  await button(page, "Review request").click();
+  await button(page, "Approve & send").click();
+  await button(page, "Check receipt").click();
+  const confirm = button(page, "Confirm delivery");
+  await expect(confirm).toBeDisabled();
+  await dialog(page).getByRole("radio").check();
+  await expect(confirm).toBeDisabled();
+  await dialog(page)
+    .getByLabel("Verification note")
+    .fill("Matched the destination, job, report, and receipt.");
+  await confirm.click();
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await button(page, "Workspace").click();
+  await dialog(page)
+    .getByRole("button", { name: "Inbox", exact: true })
+    .click();
+  await expect(dialog(page).locator("details")).toHaveCount(1);
+});
+
+test("a question survives reload, preserves approval and links the reviewed evidence", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await start(page);
+  await expect(button(page, "Review request")).toBeVisible();
+  await expect(page.getByText("0.027 drop")).toBeVisible();
+  const message = page.getByRole("textbox", { name: "Ask about this job" });
+  await message.fill("Why did this trigger an alert?");
+  await message.press("Enter");
+  await expect(page.locator(".answer")).toContainText("0.007");
+  await page.reload();
+  await expect(page.locator(".answer")).toContainText("0.007");
+  await expect(button(page, "Review request")).toBeVisible();
+  await page.getByRole("button", { name: /Sources · r/ }).click();
+  await expect(dialog(page)).toContainText("sha256:");
+  await button(page, "View current evidence").click();
+  await page.getByRole("button", { name: /Run comparison/ }).click();
+  await expect(
+    page.getByText("Verified against response digest"),
+  ).toBeVisible();
+  await tab(page, "Timeline").click();
+  await expect(page.locator(".timeline li").first()).toBeVisible();
+  await tab(page, "Thread").click();
+  await page.setViewportSize({ width: 960, height: 640 });
+  await button(page, "Review request").click();
+  await expect(dialog(page)).toContainText("Payload digest");
+  await dialog(page).getByRole("textbox").fill("Reviewed the exact drop.");
+  await viewportCheck(page);
+  await button(page, "Approve & send").click();
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await page.locator(".receipt-link").click();
+  await expect(page.locator(".ledger")).toContainText("rcpt_");
+  await button(page, "Retry job").click();
+  await dialog(page).getByRole("button", { name: "Retry job" }).click();
+  await expect(page.locator(".nav-item")).toHaveCount(2);
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await tab(page, "Evidence").click();
+  await expect(
+    page.locator(".data-row").filter({ hasText: "Parent" }),
+  ).toBeVisible();
+  await button(page, "Workspace").click();
+  await dialog(page)
+    .getByRole("button", { name: "Inbox", exact: true })
+    .click();
+  await expect(dialog(page).locator("details")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test("a draft requires an explicit start, supports follow-up, rename, and delete", async ({
+  page,
+}) => {
+  await button(page, "New chat").click();
+  await button(page, "Draft a comparison").click();
+  const input = page.getByRole("textbox", { name: "Job prompt" });
+  await input.press("Shift+Enter");
+  await expect(input).toHaveValue(/\n/);
+  await button(page, "Send message").click();
+  await button(page, "Review draft").click();
+  await expect(dialog(page).getByLabel("baseline score")).toHaveValue("0.792");
+  await expect(dialog(page).getByLabel("candidate score")).toHaveValue("0.765");
+  await button(page, "Cancel").click();
+  await tab(page, "Jobs").click();
+  await expect(page.getByText("No jobs yet")).toBeVisible();
+  await button(page, "Rename chat").click();
+  await dialog(page).getByRole("textbox").fill("Study notes");
+  await button(page, "Save").click();
+  await expect(
+    page.getByRole("heading", { name: "Study notes" }),
+  ).toBeVisible();
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("What can I do here?");
+  await button(page, "Send message").click();
+  await expect(page.locator(".answer")).toHaveCount(2);
+  await button(page, "Review draft").click();
+  await button(page, "Start job").click();
+  await expect(button(page, "Review request")).toBeVisible();
+  await button(page, "Review request").click();
+  await button(page, "Decline").click();
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await expect(page.getByText(/Delivery declined/)).toBeVisible();
+  await tab(page, "Chats").click();
+  await page.getByRole("button", { name: /Study notes/ }).click();
+  await button(page, "Delete chat").click();
+  await dialog(page).getByRole("button", { name: "Delete chat" }).click();
+  await expect(page.getByText("No saved conversations")).toBeVisible();
+});
+
+test("missing data, matched thresholds, dark theme and narrow layouts", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 960, height: 640 });
+  await expect(page.locator("body")).toHaveAttribute("data-theme", "dark");
+  await start(page, "Missing metric");
+  await button(page, "Add input").click();
+  await dialog(page).getByLabel("Candidate macro-F1").fill("0.772");
+  await button(page, "Resume job").click();
+  await expect(button(page, "Review request")).toBeVisible();
+  await expect(page.getByText("0.020 drop")).toBeVisible();
+  await viewportCheck(page);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await viewportCheck(page);
+  await button(page, "Navigation").click();
+  await expect(button(page, "Workspace")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page, "Review request").click();
+  await viewportCheck(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await button(page, "Cancel job").click();
+  await dialog(page).getByRole("button", { name: "Cancel job" }).click();
+  await expect(page.locator(".stage-head .state")).toHaveText("Cancelled");
+});
+
+test("the empty state and selected job have accessible names and contrast", async ({
+  page,
+}) => {
+  async function check() {
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(
+      results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    ).toEqual([]);
+  }
+  await check();
+  await start(page, "Below threshold");
+  await expect(page.locator(".stage-head .state")).toHaveText("Completed");
+  await check();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await check();
+});
+
+test("general chat uses a consented model, reads text, keeps history and stops late replies", async ({
+  page,
+}) => {
+  const external: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname === "offline.invalid")
+      external.push(request.url());
+  });
+  await button(page, "New chat").click();
+  await page.getByLabel("Chat model").selectOption("openai-compatible");
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("Show this number in Python.");
+  await page.getByLabel("Choose text file").setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("forty-two"),
+  });
+  await expect(composer).toHaveValue(/notes\.txt\nforty-two/);
+  await button(page, "Send message").click();
+  await expect(dialog(page)).toContainText("provider charges");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".answer")).toHaveCount(0);
+  await button(page, "Send message").click();
+  await dialog(page).getByRole("button", { name: "Send message" }).click();
+  await expect(page.locator(".answer pre")).toContainText("print(42)");
+  await expect(page.locator(".answer img")).toHaveCount(0);
+  expect(external).toEqual([]);
+  await composer.fill("What did my example do?");
+  await composer.press("Enter");
+  // Opening a saved conversation may ask for consent again.
+  const consent = dialog(page).getByRole("button", { name: "Send message" });
+  await expect(consent.or(page.locator(".answer").nth(1))).toBeVisible();
+  if (await consent.isVisible()) await consent.click();
+  await expect(page.locator(".answer").nth(1)).toContainText("prints 42");
+  await composer.fill("Wait for cancellation");
+  await composer.press("Enter");
+  await button(page, "Stop reply").click();
+  await expect(page.getByText(/Reply stopped/)).toBeVisible();
+  // The loopback test provider takes 2s to reply. Reopen the conversation
+  // after that response would have arrived to check the stored final state.
+  await page.waitForTimeout(2100);
+  await page.reload();
+  await expect(page.getByText(/Reply stopped/)).toBeVisible();
+  await expect(page.locator(".answer")).toHaveCount(2);
+});

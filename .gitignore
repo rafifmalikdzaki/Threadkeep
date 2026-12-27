@@ -17,4 +17,7 @@ htmlcov/
 apps/desktop/node_modules/
 apps/desktop/dist/
 apps/desktop/src-tauri/target/
-
+.env.*
+!.env.example
+apps/desktop/test-results/
+apps/desktop/playwright-report/
