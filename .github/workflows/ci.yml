@@ -79,8 +79,10 @@ jobs:
           bun run build
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" bun run test:ui
 
-      - name: Verify Pages script
-        run: node --check site/app.js
+      - name: Verify Pages scripts
+        run: |
+          node --check site/app.js
+          node --check site/retrieval.js
 
       - name: Check alignment, recorded Mem0 rankings and fresh SQL retrieval
         run: |
