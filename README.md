@@ -294,9 +294,11 @@ Three subsequent [local runs with per-job routing](docs/architecture/benchmarks.
 
 ### Alignment and memory
 
-The [local evaluation](docs/architecture/alignment.md) tested 23 retrieval policies on 1,024 development questions and checked one finalist on 120 fresh synthetic questions. **Steady kept all 99 relevant matches and reduced irrelevant notes from 194 to 73** (62.37% fewer). Both methods retrieved 99 of 99 relevant notes. Precision improved from 33.79% to 57.56%. The new filter still returned a note for 22 of 36 questions with no answer. The 549 extra wording variations passed with no newly lost matches. All 31 behavior checks passed. In [three paired local runs](docs/architecture/benchmarks.md#local-ranker-cost), CPU time fell 64.92% while warm median ranker latency rose from 47.54 to 85.16 ms.
+[Inspect all 160 questions](https://rafifmalikdzaki.github.io/Threadkeep/retrieval.html) to see which notes each method returned. Filter by job or chat, English or Indonesian, and cases where no saved note answered the question.
 
-In a [separate paired Mem0 test](evals/reports/feedback_mem0.json), explicit feedback moved the preferred note to first place in **32 of 32** searches, up from **14 of 32**. Snippet content fell from 4,412 to 3,002 bytes. These are controlled synthetic retrieval results. Provider quality and actual billing remain unmeasured.
+The [local evaluation](docs/architecture/alignment.md) tested 31 retrieval policies on 2,184 development questions and checked one finalist on 160 fresh synthetic questions. **Combined kept all 122 relevant matches and reduced irrelevant notes from 303 to 185** (38.94% fewer). Both methods retrieved 122 of 128 relevant notes. Precision improved from 28.71% to 39.74%. The new filter still returned a note for 39 of 48 questions with no answer. The 752 extra wording variations passed with no newly lost matches. All 31 behavior checks passed. In [three paired local runs](docs/architecture/benchmarks.md#local-ranker-cost), CPU time fell 67.54% while warm median ranker latency rose from 61.41 to 108.62 ms.
+
+In a [separate paired Mem0 test](evals/reports/feedback_mem0.json), explicit feedback moved the preferred note to first place in **32 of 32** searches, up from **14 of 32**. Snippet content fell from 4,572 to 3,094 bytes. These are controlled synthetic retrieval results. Provider quality and actual billing remain unmeasured.
 
 ```bash
 ./scripts/align --replay          # Re-score committed rankings offline
