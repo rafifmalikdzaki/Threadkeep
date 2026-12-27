@@ -29,6 +29,15 @@ from threadkeep_runtime import assemble_context, filter_active_memories, recipro
 NOW = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
 
 
+CASES = [
+    ("drop_027_report", "0.792", "0.765", "ds-v4", "ds-v4", "propose_tool"),
+    ("drop_020_exact", "0.792", "0.772", "ds-v4", "ds-v4", "propose_tool"),
+    ("drop_019_below", "0.792", "0.773", "ds-v4", "ds-v4", "complete"),
+    ("dataset_mismatch", "0.792", "0.740", "ds-v4", "ds-v5", "fail"),
+    ("missing_metric", "0.792", None, "ds-v4", "ds-v4", "ask_user"),
+]
+
+
 def _percentile(values: list[float], pct: float) -> float:
     if not values:
         return 0.0
@@ -45,14 +54,6 @@ def _ci95(values: list[float]) -> float:
 
 async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, Any]:
     """Run versioned deterministic eval cases and assert release-blocking gates."""
-    cases = [
-        ("drop_027_report", "0.792", "0.765", "ds-v4", "ds-v4", "propose_tool"),
-        ("drop_020_exact", "0.792", "0.772", "ds-v4", "ds-v4", "propose_tool"),
-        ("drop_019_below", "0.792", "0.773", "ds-v4", "ds-v4", "complete"),
-        ("dataset_mismatch", "0.792", "0.740", "ds-v4", "ds-v5", "fail"),
-        ("missing_metric", "0.792", None, "ds-v4", "ds-v4", "ask_user"),
-    ]
-
     model = DeterministicFixtureModelAdapter()
     policy = PolicyConfig()
     principal = Principal(tenant_id="eval_tenant", principal_id="eval_user")
@@ -85,7 +86,7 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
             for i in range(6)
         ]
 
-        for case_id, b_f1, c_f1, b_rev, c_rev, expected_kind in cases:
+        for case_id, b_f1, c_f1, b_rev, c_rev, expected_kind in CASES:
             t0 = time.perf_counter()
             b = ExperimentRunRecord(
                 run_id=f"b_{case_id}",
@@ -196,8 +197,8 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
         )
 
         configs[cfg_name] = {
-            "sample_count": len(cases),
-            "verified_task_success_rate": round(successes / len(cases), 4),
+            "sample_count": len(CASES),
+            "verified_task_success_rate": round(successes / len(CASES), 4),
             "retrieval_recall_at_3": round(recall_at_3, 4),
             "unsupported_claims": unsupported_claims,
             "compaction_anchor_retention_rate": round(anchor_hits / max(1, anchor_total), 4),

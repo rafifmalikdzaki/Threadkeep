@@ -4,4 +4,6 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# Check the offline traffic baseline separately to keep stdout valid JSON.
+uv run --locked python -m evals.decision_costs --check >&2
 uv run --locked python evals/run_evals.py

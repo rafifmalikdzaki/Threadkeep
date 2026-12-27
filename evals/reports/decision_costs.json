@@ -1,0 +1,104 @@
+{
+  "sample_count_per_route": 5,
+  "routes": [
+    "mistral-nano",
+    "mistral-flash",
+    "gemini"
+  ],
+  "method": "First decisions only. Simulated replies and storage. Per-route totals are identical. UTF-8 system and user prompt bytes exclude SDK schemas. Output limits are caps. No measured model accuracy, billed tokens or dollar savings.",
+  "profiles": {
+    "full": {
+      "totals": {
+        "requests": 5,
+        "prompt_bytes": 8831,
+        "output_token_limit": 5120
+      },
+      "cases": [
+        {
+          "case": "drop_027_report",
+          "kind": "propose_tool",
+          "requests": 1,
+          "prompt_bytes": 1911,
+          "output_token_limit": 1024
+        },
+        {
+          "case": "drop_020_exact",
+          "kind": "propose_tool",
+          "requests": 1,
+          "prompt_bytes": 1911,
+          "output_token_limit": 1024
+        },
+        {
+          "case": "drop_019_below",
+          "kind": "complete",
+          "requests": 1,
+          "prompt_bytes": 1677,
+          "output_token_limit": 1024
+        },
+        {
+          "case": "dataset_mismatch",
+          "kind": "fail",
+          "requests": 1,
+          "prompt_bytes": 1652,
+          "output_token_limit": 1024
+        },
+        {
+          "case": "missing_metric",
+          "kind": "ask_user",
+          "requests": 1,
+          "prompt_bytes": 1680,
+          "output_token_limit": 1024
+        }
+      ]
+    },
+    "economy": {
+      "totals": {
+        "requests": 2,
+        "prompt_bytes": 1038,
+        "output_token_limit": 1024
+      },
+      "cases": [
+        {
+          "case": "drop_027_report",
+          "kind": "propose_tool",
+          "requests": 1,
+          "prompt_bytes": 519,
+          "output_token_limit": 512
+        },
+        {
+          "case": "drop_020_exact",
+          "kind": "propose_tool",
+          "requests": 1,
+          "prompt_bytes": 519,
+          "output_token_limit": 512
+        },
+        {
+          "case": "drop_019_below",
+          "kind": "complete",
+          "requests": 0,
+          "prompt_bytes": 0,
+          "output_token_limit": 0
+        },
+        {
+          "case": "dataset_mismatch",
+          "kind": "fail",
+          "requests": 0,
+          "prompt_bytes": 0,
+          "output_token_limit": 0
+        },
+        {
+          "case": "missing_metric",
+          "kind": "ask_user",
+          "requests": 0,
+          "prompt_bytes": 0,
+          "output_token_limit": 0
+        }
+      ]
+    }
+  },
+  "reduction_percent": {
+    "requests": "60.00",
+    "prompt_bytes": "88.25",
+    "output_token_limit": "80.00"
+  }
+}
