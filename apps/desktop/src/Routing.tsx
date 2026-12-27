@@ -48,7 +48,17 @@ export function useRouteChoice(
     choiceOf(job),
   );
   const [consent, setConsent] = useState("");
-  const value = custom ?? catalog.data?.default;
+  const selection = custom ?? catalog.data?.default;
+  const value =
+    selection && catalog.data
+      ? {
+          ...selection,
+          economy:
+            selection.primary === "fixture" ||
+            (selection.economy && catalog.data.economy_available),
+          use_memory: selection.use_memory && catalog.data.memory_available,
+        }
+      : selection;
   const models = catalog.data?.models ?? [];
   const primary = models.find((m) => m.id === value?.primary);
   const fallback = models.find((m) => m.id === value?.fallback);
@@ -148,7 +158,7 @@ export function RoutePicker({
           Fallback model
           <select
             value={value.fallback ?? ""}
-            disabled={!live || !backups.length}
+            disabled={!live || (!backups.length && !value.fallback)}
             onChange={(event) =>
               choose({ ...value, fallback: event.target.value || null })
             }

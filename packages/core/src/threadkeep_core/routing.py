@@ -22,6 +22,8 @@ class DecisionChoice(BaseModel):
 
     @model_validator(mode="after")
     def valid_pair(self) -> Self:
+        if self.primary == "fixture" and self.use_memory:
+            raise ValueError("Offline job decisions cannot use shared memory.")
         if self.fallback is not None and (
             self.primary == self.fallback or "fixture" in {self.primary, self.fallback}
         ):

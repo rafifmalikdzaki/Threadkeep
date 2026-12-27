@@ -58,6 +58,7 @@ def test_pins_and_policy_are_independent_of_chat() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
+        {"primary": "fixture", "use_memory": True},
         {"primary": "gemini", "fallback": "fixture"},
         {"primary": "fixture", "fallback": "gemini"},
         {"primary": "gemini", "fallback": "gemini"},
@@ -66,6 +67,18 @@ def test_pins_and_policy_are_independent_of_chat() -> None:
         {"primary": "gemini", "economy": "false"},
     ],
 )
-def test_invalid_routes(payload: dict[str, str]) -> None:
+def test_invalid_routes(payload: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         DecisionChoice.model_validate(payload)
+
+
+def test_disabling_economy_never_silently_upgrades_a_pinned_route() -> None:
+    full = replace(CONFIG, model_provider="gemini", enable_deterministic_fast_path=False)
+    assert not resolve_route(full).economy
+    assert not resolve_route(full, DecisionChoice(primary="mistral-flash")).economy
+    low_cost = resolve_route(CONFIG, DecisionChoice(primary="gemini"))
+    with pytest.raises(ValueError, match="Economy"):
+        validate_route(full, low_cost)
+    with pytest.raises(ValueError, match="Economy"):
+        resolve_route(full, DecisionChoice(primary="gemini", economy=True))
+    validate_route(CONFIG, resolve_route(full))

@@ -82,16 +82,21 @@ def decision_targets(cfg: ThreadkeepSettings) -> dict[ModelId, DecisionTarget]:
 
 def default_choice(cfg: ThreadkeepSettings) -> DecisionChoice:
     targets = decision_targets(cfg)
+    economy = cfg.enable_deterministic_fast_path
     if cfg.model_provider == "gemini":
         return DecisionChoice(
-            primary="gemini", fallback="gemini-medium" if "gemini-medium" in targets else None
+            primary="gemini",
+            fallback="gemini-medium" if "gemini-medium" in targets else None,
+            economy=economy,
         )
     if cfg.model_provider == "mistral":
         return DecisionChoice(
-            primary="mistral-nano", fallback="mistral-flash" if "mistral-flash" in targets else None
+            primary="mistral-nano",
+            fallback="mistral-flash" if "mistral-flash" in targets else None,
+            economy=economy,
         )
     if cfg.model_provider == "openai_compatible":
-        return DecisionChoice(primary="openai-compatible")
+        return DecisionChoice(primary="openai-compatible", economy=economy)
     if cfg.model_provider != "fixture":
         raise ValueError("Unknown default job provider.")
     return DecisionChoice(primary="fixture")
@@ -100,6 +105,10 @@ def default_choice(cfg: ThreadkeepSettings) -> DecisionChoice:
 def resolve_route(cfg: ThreadkeepSettings, choice: DecisionChoice | None = None) -> DecisionRoute:
     choice = choice or default_choice(cfg)
     targets = decision_targets(cfg)
+    if choice.primary != "fixture" and choice.economy and not cfg.enable_deterministic_fast_path:
+        if "economy" in choice.model_fields_set:
+            raise ValueError("Economy is unavailable. Select full review or an offline route.")
+        choice = choice.model_copy(update={"economy": False})
     try:
         return DecisionRoute(
             primary=targets[choice.primary],
