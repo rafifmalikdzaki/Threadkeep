@@ -25,12 +25,6 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
-      temporal:
-        image: temporalio/temporal:latest
-        ports:
-          - 7233:7233
-        options: >-
-          --entrypoint /bin/sh
     steps:
       - uses: actions/checkout@v4
 
@@ -54,8 +48,38 @@ jobs:
       - name: Run migrations
         run: uv run --locked alembic upgrade head
 
-      - name: Run unit, contract, integration, replay, and fault tests
-        run: uv run --locked pytest -q -m "not e2e"
+      - name: Start Temporal dev server
+        run: |
+          docker run -d --name threadkeep-temporal -p 7233:7233 temporalio/temporal:latest server start-dev --ip 0.0.0.0 --port 7233
+          for i in $(seq 1 30); do
+            if docker exec threadkeep-temporal temporal operator cluster health --address 127.0.0.1:7233 >/dev/null 2>&1; then
+              echo "Temporal ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Temporal failed to become healthy within 30s"
+          docker logs threadkeep-temporal
+          exit 1
+
+      - name: Run full test suite (unit, contract, integration, replay, fault, and E2E)
+        run: uv run --locked pytest -q
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Check desktop assets, accessibility, and review flows
+        working-directory: apps/desktop
+        run: |
+          bun install --frozen-lockfile
+          bun run check:format
+          bun run build
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" bun run test:ui
+
+      - name: Verify Pages script
+        run: node --check site/app.js
 
       - name: Run deterministic evaluation release gates
         run: ./scripts/eval

@@ -1,0 +1,18 @@
+# Send only the files the production image consumes.
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!.python-version
+!alembic.ini
+!migrations/**
+!prompts/**
+!packages/*/pyproject.toml
+!packages/*/src/**
+!apps/*/pyproject.toml
+!apps/*/src/**
+apps/desktop/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/.threadkeep-data/
