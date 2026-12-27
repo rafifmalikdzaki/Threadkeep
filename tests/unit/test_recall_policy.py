@@ -525,3 +525,44 @@ def test_an_independent_answer_can_beat_a_weak_topical_match():
     assert support.keeps(answer, [], INTENT)
     # Without a plausible answer, a relative lead is not enough.
     assert not replace(support, answers={"x": -7200, "d": -6600}).keeps(answer, [], INTENT)
+
+
+def test_replay_reuses_only_the_unpersonalized_shortlist(monkeypatch):
+    from threadkeep_runtime import memory
+
+    notes = {k: record(k) for k in ("a", "b", "c", "d")}
+    ranks = RankedNotes(
+        notes,
+        list(notes),
+        list(notes),
+        "mem0",
+        Support("reference", ({"a": 775, "b": 726, "c": 700},), {}),
+    )
+    called = []
+    original = memory.snippet
+
+    def track(note):
+        called.append(note.memory_id)
+        return original(note)
+
+    monkeypatch.setattr(memory, "snippet", track)
+    selector = memory.NoteSelector(ranks)
+    initial = selector.select(BASELINE)
+    assert [n.memory_id for n in initial] == ["a", "b", "c"]
+    initial.clear()
+    for policy in (INTENT, PAIRED, BASELINE):
+        assert [n.memory_id for n in selector.select(policy)] == ["a", "b", "c"]
+    assert called == ["a", "b", "c"]
+    assert [n.memory_id for n in selector.select(INTENT, {"a": "hide", "d": "prefer"})] == [
+        "d",
+        "b",
+        "c",
+    ]
+    assert called[-3:] == ["d", "b", "c"]
+    assert len(selector.select(POLICIES["hybrid-1"])) == 1
+    assert [n.memory_id for n in selector.select(INTENT)] == ["a", "b", "c"]
+    # A new live call must not share a previously prepared set of excerpts.
+    called.clear()
+    assert ranks.select(INTENT)
+    assert ranks.select(INTENT)
+    assert called == ["a", "b", "c"] * 2

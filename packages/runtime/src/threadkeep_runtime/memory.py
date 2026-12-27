@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from functools import cached_property
 from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
@@ -209,6 +210,28 @@ class Support:
     # None means the reader was unavailable, {} means no check was needed.
     answers: dict[str, int] | None = None
 
+    # Only query-derived values are reused. Scores, notes, preferences and
+    # authorization can all change independently of the question.
+    @cached_property
+    def _multiple(self) -> bool:
+        return bool(_COMPOUND.search(self.query)) or len(_SENTENCE.split(self.query)) > 3
+
+    @cached_property
+    def _terms(self) -> tuple[str, ...]:
+        return tuple(_TOKEN.findall(self.query.casefold()))
+
+    @cached_property
+    def _references(self) -> frozenset[str]:
+        return frozenset(word for word in self._terms if any(c.isdigit() for c in word))
+
+    @cached_property
+    def _identifiers(self) -> frozenset[str]:
+        return self._references.union(word for word in self._terms if "." in word or "_" in word)
+
+    @cached_property
+    def _question(self) -> str:
+        return reader_question(self.query)
+
     def _reader_verdict(
         self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy
     ) -> bool | None:
@@ -216,7 +239,7 @@ class Support:
         key = note.memory_id
         if not self.answers or key not in self.answers:
             return None
-        question = reader_question(self.query) if policy.recognizes_unmarked else self.query
+        question = self._question if policy.recognizes_unmarked else self.query
         if "?" not in question:
             return None
         margin = self.answers[key]
@@ -327,20 +350,14 @@ class Support:
         if policy in _INDEPENDENT_LEADERS and (not self.answers or key not in self.answers):
             return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
-        if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
+        if not self.views or self._multiple:
             return True
         if key in lexical:
-            terms = _TOKEN.findall(self.query.casefold())
-            if len(terms) <= 2 or self.query.casefold() in note.content.casefold():
+            if len(self._terms) <= 2 or self.query.casefold() in note.content.casefold():
                 return True
             # Preserve exact references such as ticket numbers and version tags.
-            references = {
-                word
-                for word in terms
-                if any(c.isdigit() for c in word)
-                or (policy in _SHORT_ANSWERS and ("." in word or "_" in word))
-            }
-            if references.intersection(_TOKEN.findall(note.content.casefold())):
+            references = self._identifiers if policy in _SHORT_ANSWERS else self._references
+            if references and references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
         if policy.uses_reader:
             verdict = self._reader_verdict(note, lexical, policy)
@@ -434,16 +451,32 @@ class RankedNotes:
         policy: RecallPolicy,
         preferences: dict[str, Preference] | None = None,
     ) -> list[MemoryRecord]:
-        policy = self.effective_policy(policy)
-        prefs = preferences or {}
+        # Live retrieval always starts a fresh selection, so feedback or a
+        # visibility recheck cannot reuse a previous lookup's candidates.
+        return NoteSelector(self).select(policy, preferences)
+
+
+@dataclass(frozen=True)
+class NoteSelector:
+    """Prepare one authorized snapshot for comparing multiple retrieval policies."""
+
+    ranks: RankedNotes
+
+    @cached_property
+    def _hybrid(self) -> tuple[MemoryRecord, ...]:
+        return self._shortlist(BASELINE, {})
+
+    def _shortlist(
+        self, policy: RecallPolicy, prefs: dict[str, Preference]
+    ) -> tuple[MemoryRecord, ...]:
         # A preference can reorder a relevant match, never inject an unmatched note.
-        ordered = sorted(self.order(policy), key=lambda key: prefs.get(key) != "prefer")
+        ordered = sorted(self.ranks.order(policy), key=lambda key: prefs.get(key) != "prefer")
         result = []
         seen = set()
         for key in ordered:
-            if key not in self.notes or prefs.get(key) == "hide":
+            if key not in self.ranks.notes or prefs.get(key) == "hide":
                 continue
-            note = snippet(self.notes[key])
+            note = snippet(self.ranks.notes[key])
             normalized = note.content.casefold()
             if not normalized or normalized in seen:
                 continue
@@ -451,13 +484,29 @@ class RankedNotes:
             result.append(note)
             if len(result) >= policy.limit:
                 break
+        return tuple(result)
+
+    def select(
+        self, policy: RecallPolicy, preferences: dict[str, Preference] | None = None
+    ) -> list[MemoryRecord]:
+        policy = self.ranks.effective_policy(policy)
+        # Only unpersonalized, full-depth hybrid candidates can be shared.
+        # Preferences must be applied before truncation and deduplication.
+        prefs = preferences or {}
+        reuse = (
+            not prefs
+            and policy.limit == BASELINE.limit
+            and (policy == BASELINE or policy.uses_scores)
+        )
+        shortlist = self._hybrid if reuse else self._shortlist(policy, prefs)
+        support = self.ranks.support
         # Filter the original shortlist. Backfilling a removed slot could bring in
         # a new distraction or undo a user's preference or deduplication.
-        if policy.uses_scores and self.support is not None:
+        if policy.uses_scores and support is not None:
             return [
                 note
-                for note in result
+                for note in shortlist
                 if prefs.get(note.memory_id) == "prefer"
-                or self.support.keeps(note, self.lexical, policy)
+                or support.keeps(note, self.ranks.lexical, policy)
             ]
-        return result
+        return list(shortlist)

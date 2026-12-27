@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import cached_property
 from typing import Any
 
-from threadkeep_runtime.memory import POLICIES, RankedNotes, RecallPolicy
+from threadkeep_runtime.memory import POLICIES, NoteSelector, RankedNotes, RecallPolicy
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,12 @@ class Example:
     task: str
     relevant: tuple[str, ...]
     ranks: RankedNotes
+
+    @cached_property
+    def selector(self) -> NoteSelector:
+        # Synthetic examples are immutable throughout fitting and replay.
+        # Never share a prepared shortlist across rows, users or runs.
+        return NoteSelector(self.ranks)
 
 
 @dataclass(frozen=True)
@@ -88,7 +95,7 @@ def evaluate(rows: list[Example], policy: RecallPolicy) -> Trial:
         raise ValueError("Examples need distinct IDs and a nonempty partition.")
     findings = []
     for r in rows:
-        picked = r.ranks.select(policy)
+        picked = r.selector.select(policy)
         if len(picked) > 3 or any(len(n.content) > 320 for n in picked):
             raise ValueError("Context exceeded its budget.")
         findings.append(
