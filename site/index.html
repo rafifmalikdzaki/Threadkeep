@@ -369,8 +369,8 @@
           </p>
           <h3 class="memory-heading">Fewer irrelevant notes in prompts</h3>
           <p class="route-summary">
-            Threadkeep tested 23 policies on 1,024 development questions. On 120 new synthetic questions,
-            the Steady filter kept all 99 relevant matches and removed 121 irrelevant ones.
+            Threadkeep tested 31 policies on 2,184 development questions. On 160 new synthetic questions,
+            the Combined filter kept all 122 relevant matches and removed 118 irrelevant ones.
           </p>
           <div class="table-scroll"><table class="data-table">
             <thead>
@@ -384,26 +384,26 @@
             <tbody>
               <tr>
                 <td>PostgreSQL keywords</td>
-                <td class="num">93 / 99</td><td class="num">107</td><td class="num">10,080</td>
+                <td class="num">114 / 128</td><td class="num">218</td><td class="num">18,875</td>
               </tr>
               <tr>
                 <td>Mem0 + PostgreSQL · Hybrid</td>
-                <td class="num">99 / 99</td><td class="num">194</td><td class="num">14,788</td>
+                <td class="num">122 / 128</td><td class="num">303</td><td class="num">24,067</td>
               </tr>
               <tr>
-                <td>Steady · Optional filter</td>
-                <td class="num">99 / 99</td><td class="num">73</td><td class="num">8,636</td>
+                <td>Combined · Optional filter</td>
+                <td class="num">122 / 128</td><td class="num">185</td><td class="num">17,281</td>
               </tr>
             </tbody>
           </table></div>
           <p class="metric-note">
-            Precision rose from 33.79% to 57.56%. Both Mem0 methods retrieved 100.00% of relevant notes.
-            The filter still returned a match on 22 of 36 questions with no answer.
-            All 549 extra wording variations kept the previous relevant matches.
+            Precision rose from 28.71% to 39.74%. Both Mem0 methods retrieved 95.31% of relevant notes.
+            The filter still returned a match on 39 of 48 questions with no answer.
+            All 752 extra wording variations kept the previous relevant matches.
           </p>
           <p class="metric-note">
             In 32 paired Mem0 searches, personal feedback moved the preferred note to first place
-            in 32 cases, up from 14. Snippet bytes fell by 31.96% in this separate test.
+            in 32 cases, up from 14. Snippet bytes fell by 32.33% in this separate test.
             These results measure retrieval. Live answer quality and provider costs remain unmeasured.
             <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md">Reproduce the evaluation</a>.
           </p>

@@ -261,7 +261,7 @@
       caption: "Inspect the exact excerpts and decide which notes to use next time.",
     },
     evaluation: {
-      alt: "Hybrid and Steady each retrieved 99 of 99 relevant notes. Steady reduced irrelevant matches from 194 to 73.",
+      alt: "Hybrid and Combined each retrieved 122 of 128 relevant notes. Combined reduced irrelevant matches from 303 to 185.",
       caption: "Compare matches, empty results and the effect of personal feedback.",
     },
   };
