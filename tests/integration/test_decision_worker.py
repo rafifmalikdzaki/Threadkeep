@@ -77,22 +77,38 @@ async def setup():
 @pytest.mark.integration
 @pytest.mark.parametrize("primary,backup", [("gemini", "mistral-nano"), ("mistral-nano", "gemini")])
 @pytest.mark.parametrize("first_outcome", ["rejected", "invalid", "unavailable"])
+@pytest.mark.parametrize("economy", [True, False], ids=["compact", "full"])
 async def test_cross_provider_once_with_real_output_schemas(
-    setup, monkeypatch, primary, backup, first_outcome
+    setup, monkeypatch, primary, backup, first_outcome, economy
 ):
     runner, submit = setup
     calls = []
 
+    def proposal_tool(names):
+        if economy:
+            assert len(names) == 1
+            return names[0]
+        assert len(names) == 6
+        return next(n for n in names if n.endswith("ProposeToolDecision"))
+
     def answer():
         if len(calls) == 1:
             return {"action": "unknown-action", "reason": "Do not retain this bad answer"}
-        return {"action": "request_review", "reason": "Threshold reached."}
+        if economy:
+            return {"action": "request_review", "reason": "Threshold reached."}
+        return {
+            "kind": "propose_tool",
+            "tool": "inbox.post",
+            "reason": "Threshold reached.",
+            "args": {"draft_ref": "draft_verified", "destination": "local-review"},
+            "evidence_refs": ["comparison", "draft_verified"],
+        }
 
     async def mistral(client, request, **kwargs):
         assert request.url.host == "localhost"
         data = json.loads(request.content)
-        assert len(data["tools"]) == 1
-        assert "draft_verified" not in request.content.decode()
+        assert ("draft_verified" in request.content.decode()) is not economy
+        fn = proposal_tool([t["function"]["name"] for t in data["tools"]])
         calls.append("mistral-nano")
         if len(calls) == 1 and first_outcome != "invalid":
             return httpx.Response(
@@ -100,7 +116,6 @@ async def test_cross_provider_once_with_real_output_schemas(
                 json={"error": {"message": "not ready"}},
                 request=request,
             )
-        fn = data["tools"][0]["function"]["name"]
         return httpx.Response(
             200,
             json={
@@ -133,11 +148,11 @@ async def test_cross_provider_once_with_real_output_schemas(
         conf = types.GenerateContentConfig.model_validate(config)
         assert conf.thinking_config.thinking_level.value == "LOW"
         tools = [fn.name for tool in conf.tools for fn in tool.function_declarations]
-        assert len(tools) == 1
+        proposal = proposal_tool(tools)
         calls.append("gemini")
         if len(calls) == 1 and first_outcome != "invalid":
             raise ModelHTTPError(429 if first_outcome == "rejected" else 503, model)
-        result = types.Part.from_function_call(name=tools[0], args=answer())
+        result = types.Part.from_function_call(name=proposal, args=answer())
         return types.GenerateContentResponse(
             candidates=[
                 types.Candidate(
@@ -151,7 +166,10 @@ async def test_cross_provider_once_with_real_output_schemas(
 
     monkeypatch.setattr(httpx.AsyncClient, "send", mistral)
     monkeypatch.setattr(models.AsyncModels, "generate_content", gemini)
-    args = await submit(primary, backup)
+    args = await submit(primary, backup, economy)
+    args["evidence_summary"].update(
+        draft="draft_ref=draft_verified", destination="destination=local-review"
+    )
     left, right = await asyncio.gather(runner.run(args), runner.run(args))
     assert calls == [primary, backup]
     assert left["decision"] == right["decision"]
@@ -163,7 +181,7 @@ async def test_cross_provider_once_with_real_output_schemas(
     assert (await runner.run(args))["cache_hit"]
     detail = await runner.repo.get_job_bundle(tenant_id=args["tenant_id"], job_id=args["job_id"])
     assert detail["decisions"][0]["source"] == "fallback"
-    assert detail["decisions"][0]["prompt_version"] == "review-v2"
+    assert detail["decisions"][0]["prompt_version"] == ("review-v2" if economy else "decision-v1")
     attempts = detail["decision_attempts"]
     assert [a["target"]["id"] for a in attempts] == calls
     assert [a["outcome"] for a in attempts] == [first_outcome, "accepted"]
