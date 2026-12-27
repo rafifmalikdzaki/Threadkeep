@@ -17,6 +17,7 @@ from threadkeep_core.models import (
 )
 from threadkeep_core.ports import PendingReport
 from threadkeep_runtime.context import AssembledContext, estimate_tokens
+from threadkeep_runtime.verification import verify_completion_decision, verify_write_postcondition
 
 REVIEW_INSTRUCTIONS = (
     "Review this verified macro-F1 regression. Request human review of the prepared report "
@@ -32,27 +33,29 @@ def local_decision(
     economy: bool,
 ) -> Decision | None:
     """Use typed rows, never text matches in prompts, objectives, datasets or memories."""
-    for op in reversed(operations):
-        if op.tool_name != "inbox.post":
-            continue
-        if op.status == OperationStatus.CONFIRMED and op.provider_receipt_id:
+    posts = [op for op in operations if op.tool_name == "inbox.post"]
+    if any(
+        op.status != OperationStatus.REJECTED and not verify_write_postcondition(op).passed
+        for op in posts
+    ):
+        return FailDecision(
+            error_code="UNRESOLVED_OPERATION",
+            summary="An earlier operation requires review before continuing.",
+            evidence_refs=[op.operation_id for op in posts],
+            reason="Delivery has no confirmed receipt.",
+        )
+    if posts:
+        op = posts[-1]
+        if op.status == OperationStatus.CONFIRMED:
             return CompleteDecision(
                 summary=f"Posted regression report to inbox (operation={op.operation_id}, receipt={op.provider_receipt_id}).",
                 evidence_refs=[op.operation_id, op.provider_receipt_id],
                 reason="Verified inbox receipt.",
             )
-        if op.status == OperationStatus.REJECTED:
-            return CompleteDecision(
-                summary="The reviewer declined the report. No message was sent.",
-                evidence_refs=[op.operation_id],
-                reason="Delivery was rejected.",
-            )
-        # An unsettled operation is never evidence of completion.
-        return FailDecision(
-            error_code="UNRESOLVED_OPERATION",
-            summary="An earlier operation requires review before continuing.",
+        return CompleteDecision(
+            summary="The reviewer declined the report. No message was sent.",
             evidence_refs=[op.operation_id],
-            reason="Delivery has no confirmed receipt.",
+            reason="Delivery was rejected.",
         )
     if not economy or not comparison:
         return None
@@ -136,20 +139,35 @@ def review_context(
 
 def check_decision(
     decision: Decision, comparison: ExperimentComparisonResult | None, report: PendingReport | None
-) -> None:
-    """Reject unsupported live outcomes before they reach a workflow transition."""
+) -> Decision:
+    """Bind success to measured evidence. Memory and model prose are never proof."""
     if decision.kind == "reconcile":
         raise ValueError("The job has no unresolved operation.")
-    if (
-        decision.kind == "complete"
-        and comparison
-        and (not comparison.comparable or comparison.should_report)
-    ):
-        raise ValueError("The comparison has an unmet requirement.")
-    if decision.kind == "propose_tool" and (
-        not report
-        or decision.tool != "inbox.post"
-        or decision.args.get("destination") != report.destination
-        or decision.args.get("draft_ref") != report.draft_ref
-    ):
-        raise ValueError("Only the prepared inbox draft can be proposed.")
+    refs = {"comparison"} if comparison is not None else set()
+    if report is not None:
+        refs.add(report.draft_ref)
+    if set(decision.evidence_refs) - refs:
+        raise ValueError("The decision cites unavailable evidence.")
+    if decision.kind == "complete":
+        proof = verify_completion_decision(
+            decision, available_evidence_refs=refs, comparison=comparison
+        )
+        canonical = local_decision([], comparison, economy=True)
+        if not proof.passed or not isinstance(canonical, CompleteDecision):
+            raise ValueError("The comparison has an unmet requirement.")
+        # The summary becomes shared episode memory. Do not launder an unverified
+        # provider statement or a quoted private instruction into that store.
+        return canonical
+    if decision.kind == "propose_tool":
+        if (
+            not report
+            or not comparison
+            or not comparison.comparable
+            or not comparison.should_report
+            or decision.tool != "inbox.post"
+            or decision.occurrence_key != "primary"
+            or decision.args != {"destination": report.destination, "draft_ref": report.draft_ref}
+        ):
+            raise ValueError("Only the prepared inbox draft can be proposed.")
+        return decision.model_copy(update={"evidence_refs": ["comparison", report.draft_ref]})
+    return decision

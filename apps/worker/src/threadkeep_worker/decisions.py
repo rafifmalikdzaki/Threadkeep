@@ -164,7 +164,7 @@ class DecisionRunner:
             context = review_context(cp, comparison, report, memories, clarification)
         else:
             context = assemble_context(
-                system_prompt=load_prompt("decision", "v1"),
+                system_prompt=load_prompt("decision", "v2"),
                 policy=self.cfg.to_policy_config(),
                 checkpoint=cp,
                 evidence={k: str(v) for k, v in args.get("evidence_summary", {}).items()},
@@ -181,7 +181,7 @@ class DecisionRunner:
             user_context=context.user_context,
             max_output_tokens=context.reserved_output_tokens,
             model_name=route.primary.name,
-            prompt_version="review-v2" if compact else "decision-v1",
+            prompt_version="review-v2" if compact else "decision-v2",
             pending_report=report if compact else None,
         )
         if not route.live:
@@ -268,14 +268,14 @@ class DecisionRunner:
                     inputs, outputs = response.input_tokens, response.output_tokens
                     billed = response.estimated_cost_usd if response.usage_known else None
                     try:
-                        check_decision(response.decision, comparison, report)
+                        decision = check_decision(response.decision, comparison, report)
                     except ValueError:
                         outcome = "invalid"
                     else:
                         row = await self.ledger.finish(
                             step,
                             reservation_id=claim.reservation_id,
-                            result=response,
+                            result=replace(response, decision=decision),
                             billed=billed,
                             source="primary" if number == 1 else "fallback",
                             prompt_version=request.prompt_version,

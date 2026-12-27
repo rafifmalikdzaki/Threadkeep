@@ -28,7 +28,7 @@ def verify_write_postcondition(operation: OperationRecord | None) -> Verificatio
             passed=False,
             reason=f"Operation {operation.operation_id} is in state '{operation.status.value}', not confirmed.",
         )
-    if not operation.provider_receipt_id:
+    if not (operation.provider_receipt_id or "").strip():
         return VerificationOutcome(
             passed=False,
             reason=f"Operation {operation.operation_id} lacks a provider receipt ID.",
@@ -55,15 +55,19 @@ def verify_completion_decision(
             missing_evidence=missing,
         )
 
-    ops = operations or []
-    unknown_ops = [op.operation_id for op in ops if op.status == OperationStatus.UNKNOWN]
-    if unknown_ops:
-        return VerificationOutcome(
-            passed=False,
-            reason=f"Cannot complete while external operation(s) have unknown outcome: {unknown_ops}.",
-        )
+    if decision.unresolved_items:
+        return VerificationOutcome(passed=False, reason="Completion has unresolved items.")
+    if comparison is not None and not comparison.comparable:
+        return VerificationOutcome(passed=False, reason="The comparison is incomplete.")
 
-    if comparison is not None and comparison.comparable and comparison.should_report:
+    ops = operations or []
+    for op in ops:
+        if op.status != OperationStatus.REJECTED:
+            outcome = verify_write_postcondition(op)
+            if not outcome.passed:
+                return outcome
+
+    if comparison is not None and comparison.should_report:
         confirmed_posts = [
             op
             for op in ops

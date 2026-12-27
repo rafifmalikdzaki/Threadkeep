@@ -10,7 +10,7 @@
     "full": {
       "totals": {
         "requests": 5,
-        "prompt_bytes": 8831,
+        "prompt_bytes": 7741,
         "output_token_limit": 5120
       },
       "cases": [
@@ -18,35 +18,35 @@
           "case": "drop_027_report",
           "kind": "propose_tool",
           "requests": 1,
-          "prompt_bytes": 1911,
+          "prompt_bytes": 1693,
           "output_token_limit": 1024
         },
         {
           "case": "drop_020_exact",
           "kind": "propose_tool",
           "requests": 1,
-          "prompt_bytes": 1911,
+          "prompt_bytes": 1693,
           "output_token_limit": 1024
         },
         {
           "case": "drop_019_below",
           "kind": "complete",
           "requests": 1,
-          "prompt_bytes": 1677,
+          "prompt_bytes": 1459,
           "output_token_limit": 1024
         },
         {
           "case": "dataset_mismatch",
           "kind": "fail",
           "requests": 1,
-          "prompt_bytes": 1652,
+          "prompt_bytes": 1434,
           "output_token_limit": 1024
         },
         {
           "case": "missing_metric",
           "kind": "ask_user",
           "requests": 1,
-          "prompt_bytes": 1680,
+          "prompt_bytes": 1462,
           "output_token_limit": 1024
         }
       ]
@@ -98,7 +98,7 @@
   },
   "reduction_percent": {
     "requests": "60.00",
-    "prompt_bytes": "88.25",
+    "prompt_bytes": "86.59",
     "output_token_limit": "80.00"
   }
 }

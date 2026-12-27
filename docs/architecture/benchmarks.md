@@ -47,10 +47,10 @@ The [decision evaluation](../../evals/decision_costs.py) exercises the worker's 
 | Per five first decisions | Full review | Economy | Reduction |
 |---|---:|---:|---:|
 | Model requests | 5 | 2 | 60.00% |
-| System and user prompt bytes (UTF-8) | 8,831 | 1,038 | 88.25% |
+| System and user prompt bytes (UTF-8) | 7,741 | 1,038 | 86.59% |
 | Sum of output token limits | 5,120 | 1,024 | 80.00% |
 
-The two reports at or above the threshold still needed a model review. Missing data, a dataset mismatch and a below-threshold comparison took local paths. The byte count excludes SDK framing and output schemas. Output limits are maximums. The evaluation does not measure provider accuracy, invoice amounts, token consumption or the effect of fallback on a real workload.
+The full path uses the evidence-bound `decision-v2` prompt. The earlier v1 prompt measured 8,831 bytes across the same five inputs. The two reports at or above the threshold still needed a model review. Missing data, a dataset mismatch and a below-threshold comparison took local paths. The byte count excludes SDK framing and output schemas. Output limits are maximums. The evaluation does not measure provider accuracy, invoice amounts, token consumption or the effect of fallback on a real workload.
 
 Run `uv run --locked python -m evals.decision_costs --check` to reproduce the [saved breakdown](../../evals/reports/decision_costs.json). The normal `./scripts/eval` also runs this check. Its separate fixed-ranking recall examples do not measure Mem0 retrieval quality.
 

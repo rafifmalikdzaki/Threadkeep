@@ -119,7 +119,7 @@ These are **reference USD per million tokens** in the [model adapter](packages/a
 
 The worker first checks for an existing decision. If a model is needed, the job's primary gets one attempt. A selected fallback can run once after a definite rejection, unusable response or provider server error. A timeout with an uncertain charge stops automatic retries. The table shows the default Mistral order. You can select either Mistral model first or pair it with Gemini in either direction.
 
-**Economy** handled three of five first decisions locally in [matched offline scenarios](evals/reports/decision_costs.json). Each route made **2 simulated requests instead of 5**, with 1,038 vs 8,831 prompt bytes and a total output limit of 1,024 vs 5,120 tokens. Actual savings depend on provider usage, fallback and workload. See [what was measured](docs/architecture/benchmarks.md#decision-traffic).
+**Economy** handled three of five first decisions locally in [matched offline scenarios](evals/reports/decision_costs.json). Each route made **2 simulated requests instead of 5**, with 1,038 vs 7,741 prompt bytes and a total output limit of 1,024 vs 5,120 tokens. Actual savings depend on provider usage, fallback and workload. See [what was measured](docs/architecture/benchmarks.md#decision-traffic).
 
 ## How it works
 
