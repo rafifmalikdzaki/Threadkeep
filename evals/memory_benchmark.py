@@ -334,34 +334,13 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
     if rows[0].ranks.backend != "mem0":
         return {}
     original = evaluate(rows, BASELINE)
-    prior = evaluate(rows, PRECISE)
-    grounded = evaluate(rows, GROUNDED)
-    selective = evaluate(rows, SELECTIVE)
-    careful = evaluate(rows, CAREFUL)
-    balanced = evaluate(rows, BALANCED)
-    steady = evaluate(rows, STEADY)
-    specific = evaluate(rows, SPECIFIC)
-    evidence = evaluate(rows, EVIDENCE)
-    return {
-        "hybrid": original.summary(),
-        "precise": prior.summary(),
-        "precise_regressions": regressions(original, prior),
-        "grounded": grounded.summary(),
-        "grounded_regressions": regressions(original, grounded),
-        "selective": selective.summary(),
-        "selective_regressions": regressions(original, selective),
-        "careful": careful.summary(),
-        "careful_regressions": regressions(original, careful),
-        "balanced": balanced.summary(),
-        "balanced_regressions": regressions(original, balanced),
-        "steady": steady.summary(),
-        "steady_regressions": regressions(original, steady),
-        "specific": specific.summary(),
-        "specific_regressions": regressions(original, specific),
-        "evidence": evidence.summary(),
-        "evidence_regressions": regressions(original, evidence),
-        "challenger_regressions": regressions(original, challenger),
-    }
+    references: dict[str, Any] = {"hybrid": original.summary()}
+    for policy in (PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE):
+        prior = evaluate(rows, policy)
+        references[policy.mode] = prior.summary()
+        references[policy.mode + "_regressions"] = regressions(original, prior)
+    references["challenger_regressions"] = regressions(original, challenger)
+    return references
 
 
 def _stress_results(

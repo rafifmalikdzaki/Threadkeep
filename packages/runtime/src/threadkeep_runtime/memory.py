@@ -99,21 +99,11 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in (
-            "precise",
-            "grounded",
-            "selective",
-            "careful",
-            "balanced",
-            "steady",
-            "specific",
-            "evidence",
-            "contextual",
-        )
+        return self.mode in _READER_MODES
 
     @property
     def recognizes_unmarked(self) -> bool:
-        return self.mode in ("balanced", "steady", "specific", "evidence", "contextual")
+        return self.mode in _UNMARKED_MODES
 
     @property
     def uses_scores(self) -> bool:
@@ -131,25 +121,27 @@ POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 
 POLICIES["guarded-3"] = RecallPolicy("guarded", 3)
 BASELINE = POLICIES["hybrid-3"]
 FOCUSED = RecallPolicy("focused", 3)
-POLICIES[FOCUSED.name] = FOCUSED
 PRECISE = RecallPolicy("precise", 3)
-POLICIES[PRECISE.name] = PRECISE
 GROUNDED = RecallPolicy("grounded", 3)
-POLICIES[GROUNDED.name] = GROUNDED
 SELECTIVE = RecallPolicy("selective", 3)
-POLICIES[SELECTIVE.name] = SELECTIVE
 CAREFUL = RecallPolicy("careful", 3)
-POLICIES[CAREFUL.name] = CAREFUL
 BALANCED = RecallPolicy("balanced", 3)
-POLICIES[BALANCED.name] = BALANCED
 STEADY = RecallPolicy("steady", 3)
-POLICIES[STEADY.name] = STEADY
 SPECIFIC = RecallPolicy("specific", 3)
-POLICIES[SPECIFIC.name] = SPECIFIC
 EVIDENCE = RecallPolicy("evidence", 3)
-POLICIES[EVIDENCE.name] = EVIDENCE
 CONTEXTUAL = RecallPolicy("contextual", 3)
-POLICIES[CONTEXTUAL.name] = CONTEXTUAL
+
+# Each later reader retains this subset of earlier safeguards. Keep the
+# registry order stable because it breaks exact ties during offline search.
+_IMPLICIT_FACTS = (EVIDENCE, CONTEXTUAL)
+_SPECIFIC_FACTS = (SPECIFIC, *_IMPLICIT_FACTS)
+_INDEPENDENT_LEADERS = (STEADY, *_SPECIFIC_FACTS)
+_UNMARKED = (BALANCED, *_INDEPENDENT_LEADERS)
+_SHORT_ANSWERS = (SELECTIVE, CAREFUL, *_UNMARKED)
+_READERS = (PRECISE, GROUNDED, *_SHORT_ANSWERS)
+_UNMARKED_MODES = frozenset(policy.mode for policy in _UNMARKED)
+_READER_MODES = frozenset(policy.mode for policy in _READERS)
+POLICIES.update({p.name: p for p in (FOCUSED, *_READERS)})
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -232,7 +224,7 @@ class Support:
         )
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
-        if policy in (EVIDENCE, CONTEXTUAL):
+        if policy in _IMPLICIT_FACTS:
             if implicit_quantity(question, note.content):
                 return True
             # A low span score alone cannot veto a corroborated location or identity.
@@ -240,7 +232,7 @@ class Support:
                 return not incompatible(question, note, margin, protect_implicit=True)
         if policy.recognizes_unmarked and missing_fact(question, note, margin):
             return False
-        if policy in (SPECIFIC, EVIDENCE, CONTEXTUAL) and unsupported_request(
+        if policy in _SPECIFIC_FACTS and unsupported_request(
             question,
             note.content,
             margin,
@@ -249,7 +241,7 @@ class Support:
         ):
             return False
         # SQL can supply the only answer even when dense search returns none.
-        if policy in (STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL) and (leads_keyword or leads_semantic):
+        if policy in _INDEPENDENT_LEADERS and (leads_keyword or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
         if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
@@ -275,10 +267,7 @@ class Support:
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (
-                policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL)
-                or len(self.views) > 1
-            )
+            and (policy in _SHORT_ANSWERS or len(self.views) > 1)
             and (margin == best or close)
         ):
             return True
@@ -297,9 +286,7 @@ class Support:
             return True
         # A request that the reader could not evaluate supplies no evidence
         # of irrelevance. Preserve its original shortlist, including SQL-only hits.
-        if policy in (STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL) and (
-            not self.answers or key not in self.answers
-        ):
+        if policy in _INDEPENDENT_LEADERS and (not self.answers or key not in self.answers):
             return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
@@ -313,10 +300,7 @@ class Support:
                 word
                 for word in terms
                 if any(c.isdigit() for c in word)
-                or (
-                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL)
-                    and ("." in word or "_" in word)
-                )
+                or (policy in _SHORT_ANSWERS and ("." in word or "_" in word))
             }
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
