@@ -9,13 +9,12 @@ import time
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
-from threadkeep_runtime.memory import reciprocal_rank_fusion
+from threadkeep_runtime.memory import BASELINE, Backend, RankedNotes
 
 _CANDIDATES = 24
 
@@ -109,28 +108,30 @@ class LocalRanker:
 @dataclass(frozen=True)
 class Matches:
     items: list[MemoryRecord]
-    backend: Literal["postgres", "postgres-fallback", "mem0"]
+    backend: Backend
+    policy: str = BASELINE.name
 
 
 class MemoryRecall:
     def __init__(self, repo: ThreadkeepRepository, cfg: ThreadkeepSettings):
         self.repo = repo
         self.vector = cfg.enable_pgvector
+        self.policy = cfg.memory_policy
         self.ranker = LocalRanker() if cfg.enable_mem0 else None
 
     async def close(self) -> None:
         if self.ranker:
             await self.ranker.close()
 
-    async def search(
+    async def rankings(
         self,
         *,
         tenant_id: str,
         principal_id: str,
         query: str,
         shared_only: bool = False,
-        limit: int = 10,
-    ) -> Matches:
+        limit: int = _CANDIDATES,
+    ) -> RankedNotes:
         query = query.strip()[:512]
         base = await self.repo.search_memories(
             tenant_id=tenant_id,
@@ -141,7 +142,9 @@ class MemoryRecall:
             use_vector_rrf=self.vector,
         )
         if not self.ranker or not query:
-            return Matches(base[:limit], "postgres")
+            return RankedNotes(
+                {r.memory_id: r for r in base}, [r.memory_id for r in base], [], "postgres"
+            )
 
         # Bounded candidate pool, including recent items with no lexical overlap.
         candidates = base[:_CANDIDATES]
@@ -157,16 +160,13 @@ class MemoryRecall:
             candidates.extend(r for r in recent if r.memory_id not in seen)
             del candidates[_CANDIDATES:]
         if not candidates:
-            return Matches([], "postgres")
+            return RankedNotes({}, [], [], "postgres")
         ranked = await self.ranker.rank(
             redact_secrets(query), [redact_secrets(m.content)[:512] for m in candidates]
         )
-        ids = [m.memory_id for m in base]
-        if ranked:
-            ids = [
-                mid
-                for mid, _ in reciprocal_rank_fusion(ids, [candidates[i].memory_id for i in ranked])
-            ]
+        lexical = [m.memory_id for m in base]
+        semantic = [candidates[i].memory_id for i in (ranked or [])]
+        ids = list(dict.fromkeys(lexical + semantic))
         # Never trust text from another store. Recheck access, expiry and erasure
         # after the external step, without holding a SQL connection while ranking.
         current = (
@@ -182,10 +182,47 @@ class MemoryRecall:
             else []
         )
         by_id = {m.memory_id: m for m in current}
-        return Matches(
-            [by_id[mid] for mid in ids if mid in by_id][:limit],
+        return RankedNotes(
+            by_id,
+            [key for key in lexical if key in by_id],
+            [key for key in semantic if key in by_id],
             "postgres-fallback" if ranked is None else "mem0",
         )
+
+    async def search(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        query: str,
+        shared_only: bool = False,
+        limit: int = 10,
+    ) -> Matches:
+        # Browsing should always expose the full result set, even for a narrow prompt policy.
+        pool = await self.rankings(
+            tenant_id=tenant_id,
+            principal_id=principal_id,
+            query=query,
+            shared_only=shared_only,
+            limit=limit,
+        )
+        return Matches([pool.notes[key] for key in pool.order()[:limit]], pool.backend)
+
+    async def prompt(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        query: str,
+        shared_only: bool,
+    ) -> Matches:
+        if not query.strip():
+            return Matches([], "postgres")
+        pool = await self.rankings(
+            tenant_id=tenant_id, principal_id=principal_id, query=query, shared_only=shared_only
+        )
+        policy = self.policy if pool.backend == "mem0" else BASELINE
+        return Matches(pool.select(policy), pool.backend, policy.name)
 
     async def for_prompt(
         self,
@@ -195,27 +232,7 @@ class MemoryRecall:
         query: str,
         shared_only: bool,
     ) -> list[MemoryRecord]:
-        result = await self.search(
-            tenant_id=tenant_id,
-            principal_id=principal_id,
-            query=query,
-            shared_only=shared_only,
-            limit=8,
+        result = await self.prompt(
+            tenant_id=tenant_id, principal_id=principal_id, query=query, shared_only=shared_only
         )
-        selected = []
-        seen = set()
-        for note in result.items:
-            snippet = " ".join(redact_secrets(note.content).split())[:320]
-            if snippet and snippet.casefold() not in seen:
-                selected.append(
-                    note.model_copy(
-                        update={
-                            "content": snippet,
-                            "source_event_id": redact_secrets(note.source_event_id)[:80],
-                        }
-                    )
-                )
-                seen.add(snippet.casefold())
-                if len(selected) == 3:
-                    break
-        return selected
+        return result.items

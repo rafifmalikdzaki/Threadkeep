@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
+from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
+from threadkeep_core.policy import redact_secrets
 
 
 def filter_active_memories(
@@ -41,10 +45,96 @@ def filter_active_memories(
 def reciprocal_rank_fusion(
     *ranked_lists: list[str],
     k: int = 60,
-) -> list[tuple[str, float]]:
+) -> list[tuple[str, Decimal]]:
     """Combine multiple ranked ID lists via Reciprocal Rank Fusion (RRF)."""
-    scores: dict[str, float] = {}
+    scores: dict[str, Decimal] = {}
     for ranking in ranked_lists:
         for rank, item_id in enumerate(ranking, start=1):
-            scores[item_id] = scores.get(item_id, 0.0) + 1.0 / (k + rank)
+            scores[item_id] = scores.get(item_id, Decimal(0)) + Decimal(1) / (k + rank)
     return sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))
+
+
+Backend = Literal["postgres", "postgres-fallback", "mem0"]
+Preference = Literal["normal", "prefer", "hide"]
+
+
+@dataclass(frozen=True)
+class RecallPolicy:
+    """A small closed set. A learned choice cannot replace a prompt or authorize an action."""
+
+    mode: Literal["hybrid", "semantic", "supported", "consensus"]
+    limit: int
+
+    @property
+    def name(self) -> str:
+        return f"{self.mode}-{self.limit}"
+
+
+MODES: tuple[Literal["hybrid", "semantic", "supported", "consensus"], ...] = (
+    "hybrid",
+    "semantic",
+    "supported",
+    "consensus",
+)
+POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 2, 3)}
+BASELINE = POLICIES["hybrid-3"]
+
+
+def snippet(note: MemoryRecord) -> MemoryRecord:
+    """The provider and the operator see the same bounded, redacted excerpt."""
+    return note.model_copy(
+        update={
+            "content": " ".join(redact_secrets(note.content).split())[:320],
+            "source_event_id": redact_secrets(note.source_event_id)[:80],
+        }
+    )
+
+
+@dataclass(frozen=True)
+class RankedNotes:
+    """Snapshot of authorized matches. The evaluator replays policies on identical rankings."""
+
+    notes: dict[str, MemoryRecord]
+    lexical: list[str]
+    semantic: list[str]
+    backend: Backend
+
+    def order(self, policy: RecallPolicy = BASELINE) -> list[str]:
+        if self.backend != "mem0":
+            return self.lexical
+        if policy.mode == "semantic":
+            return self.semantic
+        fused = [key for key, _ in reciprocal_rank_fusion(self.lexical, self.semantic)]
+        if policy.mode == "hybrid":
+            return fused
+        common = set(self.lexical).intersection(self.semantic)
+        if policy.mode == "consensus" or common:
+            return [key for key in fused if key in common]
+        # Keep paraphrases with no lexical overlap. Fall back to keyword matches
+        # for local identifiers and short queries that the encoder misses.
+        return self.semantic or self.lexical
+
+    def select(
+        self,
+        policy: RecallPolicy,
+        preferences: dict[str, Preference] | None = None,
+    ) -> list[MemoryRecord]:
+        if self.backend != "mem0":
+            policy = BASELINE
+        prefs = preferences or {}
+        # A preference can reorder a relevant match, never inject an unmatched note.
+        ordered = sorted(self.order(policy), key=lambda key: prefs.get(key) != "prefer")
+        result = []
+        seen = set()
+        for key in ordered:
+            if key not in self.notes or prefs.get(key) == "hide":
+                continue
+            note = snippet(self.notes[key])
+            normalized = note.content.casefold()
+            if not normalized or normalized in seen:
+                continue
+            seen.add(normalized)
+            result.append(note)
+            if len(result) >= policy.limit:
+                break
+        return result

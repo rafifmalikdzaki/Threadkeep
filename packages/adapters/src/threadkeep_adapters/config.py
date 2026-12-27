@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from threadkeep_core.policy import PolicyConfig
+from threadkeep_runtime.memory import BASELINE, RecallPolicy
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -69,6 +70,7 @@ class ThreadkeepSettings:
     )
     enable_pgvector: bool = False
     enable_mem0: bool = False
+    memory_policy: RecallPolicy = BASELINE
 
     otel_enabled: bool = False
     otel_endpoint: str = "http://localhost:4317"
