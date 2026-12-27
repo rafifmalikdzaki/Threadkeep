@@ -91,6 +91,21 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
             raise ValueError("Retrieval evaluation changed: " + field)
 
 
+def check_postgres(report: dict[str, Any]) -> None:
+    """CI compares a fresh SQL run with the keyword side of the frozen paired trial."""
+    recorded = json.loads(REPORT.read_text())
+    if report["backend"] != "postgres" or report["mem0_calls"] or report["eligible"]:
+        raise ValueError("Expected an isolated PostgreSQL comparison.")
+    if report["dataset_sha256"] != recorded["dataset_sha256"]:
+        raise ValueError("The release labels changed. Review the paired benchmark.")
+    for part in ("tuning", "holdout"):
+        if report[part]["postgres"] != recorded[part]["postgres"]:
+            raise ValueError("PostgreSQL metrics changed: " + part)
+        for fresh, prior in zip(report[part]["cases"], recorded[part]["cases"], strict=True):
+            if any(fresh[k] != prior[k] for k in ("case", "gold", "sql_ranking", "postgres")):
+                raise ValueError("PostgreSQL ranking changed: " + fresh["case"])
+
+
 def replay() -> dict[str, Any]:
     report = json.loads(REPORT.read_text())
     check_record(report, BASELINE)

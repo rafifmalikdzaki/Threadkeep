@@ -1,0 +1,179 @@
+"""Offline self-improvement with local compare-and-swap activation and rollback."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from evals.memory_benchmark import run, sandbox
+from evals.memory_replay import check_postgres, check_record, replay
+from threadkeep_adapters.alignment import DIRECTORY, LocalState, Selection, read_state
+from threadkeep_runtime.memory import BASELINE
+
+
+def _save(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temp = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+@contextmanager
+def _locked(directory: Path) -> Iterator[None]:
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (directory / "state.lock").open("a+b") as lock:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _transition(directory: Path, expected: LocalState, selection: Selection | None) -> LocalState:
+    with _locked(directory):
+        state = read_state(directory)
+        if expected != state:
+            raise RuntimeError(
+                "Local recall selection changed during evaluation. Re-run from the current state."
+            )
+        if selection is not None:
+            stack = (*state.selections, selection)
+        else:
+            if not state.selections:
+                raise ValueError("No local promotion to roll back.")
+            stack = state.selections[:-1]
+        new = LocalState(revision=state.revision + 1, selections=stack)
+        _save(directory / "state.json", new.model_dump_json(indent=2).encode() + b"\n")
+        return new
+
+
+def status(state: LocalState) -> dict[str, Any]:
+    return {
+        "desktop_policy": state.active.name,
+        "revision": state.revision,
+        "history": [item.model_dump() for item in state.selections],
+        "scope": "Local desktop at next startup with Mem0 enabled and no environment override.",
+    }
+
+
+def _persist(report: dict[str, Any], directory: Path) -> str:
+    payload = (json.dumps(report, indent=2, sort_keys=True) + "\n").encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    path = directory / (digest + ".json")
+    _save(path, payload)
+    return digest
+
+
+def cycle(directory: Path, *, apply: bool = False, semantic: bool = True) -> dict[str, Any]:
+    """Never read an input report for promotion. Re-evaluate the complete frozen suite."""
+    if apply and not semantic:
+        raise ValueError("Activation requires Mem0.")
+    before = read_state(directory)
+    with sandbox(semantic=semantic) as settings:
+        report = asyncio.run(run(settings, before.active if semantic else BASELINE))
+    if semantic and not report["alignment_failures"]:
+        check_record(report, before.active)
+    elif not semantic:
+        check_postgres(report)
+    digest = _persist(report, directory)
+    outcome = "evaluated"
+    if apply:
+        outcome = "rejected"
+        if (
+            report["eligible"]
+            and not report["promotion_blocks"]
+            and not report["alignment_failures"]
+        ):
+            selection = Selection(policy=report["challenger"], report_sha256=digest)
+            _transition(directory, before, selection)
+            outcome = "activated"
+        elif report["challenger"] == report["active"] and not report["alignment_failures"]:
+            outcome = "unchanged"
+    return {
+        "outcome": outcome,
+        "report": str(directory / (digest + ".json")),
+        "result": report,
+        "state": status(read_state(directory)),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument(
+        "--status",
+        action="store_true",
+        help="Inspect local selection without starting PostgreSQL or Mem0.",
+    )
+    actions.add_argument(
+        "--rollback", action="store_true", help="Restore the previous local selection."
+    )
+    actions.add_argument(
+        "--postgres-only",
+        action="store_true",
+        help="Exercise SQL retrieval and isolation without tuning.",
+    )
+    actions.add_argument(
+        "--replay",
+        action="store_true",
+        help="Verify recorded synthetic rankings without inference or activation.",
+    )
+    actions.add_argument(
+        "--apply",
+        action="store_true",
+        help="Re-evaluate and activate only after every gate passes.",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Include per-case IDs and the tuning trace on standard output.",
+    )
+    args = parser.parse_args()
+    if args.replay:
+        output = replay()
+    elif args.status or args.rollback:
+        state = read_state(DIRECTORY)
+        if args.rollback:
+            state = _transition(DIRECTORY, state, None)
+        output = status(state)
+    else:
+        output = cycle(DIRECTORY, apply=args.apply, semantic=not args.postgres_only)
+        if not args.full:
+            result = output["result"]
+            del result["tuning_trials"]
+            for part in ("tuning", "holdout"):
+                del result[part]["cases"]
+    print(json.dumps(output, indent=2))
+    if output.get("result", {}).get("alignment_failures"):
+        return 1
+    return 2 if output.get("outcome") == "rejected" else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, RuntimeError) as exc:
+        sys.exit(str(exc))

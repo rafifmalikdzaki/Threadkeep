@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PYTHON_DOTENV_DISABLED=1 THREADKEEP_MODEL_PROVIDER=fixture
+export THREADKEEP_ENABLE_LIVE_CHAT=false THREADKEEP_ENABLE_LIVE_DECISIONS=false
+exec uv run --locked python -m evals.align "$@"

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from threadkeep_adapters.alignment import configured_policy
 from threadkeep_core.policy import PolicyConfig
 from threadkeep_runtime.memory import BASELINE, RecallPolicy
 
@@ -169,6 +170,9 @@ class ThreadkeepSettings:
             enable_pgvector=_env_bool("THREADKEEP_ENABLE_PGVECTOR", False),
             enable_mem0=_env_bool(
                 "THREADKEEP_ENABLE_MEM0", desktop and Path(".threadkeep-data/mem0/ready").is_file()
+            ),
+            memory_policy=configured_policy(
+                os.environ.get("THREADKEEP_MEMORY_POLICY"), desktop=desktop
             ),
             otel_enabled=_env_bool("THREADKEEP_OTEL_ENABLED", False),
             otel_endpoint=os.environ.get(
