@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from threadkeep_adapters.db import Database
+from threadkeep_adapters.recall import Matches
 from threadkeep_adapters.repositories import ThreadkeepRepository, lock_request
 from threadkeep_core.chat import ChatMessage, ChatModelOption, ChatResult, Exchange, JobEvidence
 from threadkeep_core.ids import new_id, payload_digest, workflow_id_for_thread
@@ -272,6 +273,28 @@ class ConversationStore:
                 chat["has_older"] = len(rows) > limit
             return chat
 
+    async def memory_sources(self, user: Principal, thread_id: str, turn_id: str) -> dict[str, Any]:
+        """Resolve only a completed chat turn owned by this reader."""
+        async with self.db.tenant_tx(user.tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("""
+                SELECT t.memory_count,t.memory_ids,t.memory_backend,t.memory_policy
+                FROM conversations c JOIN chat_turns t USING(tenant_id,thread_id)
+                WHERE c.tenant_id=:tid AND c.owner_id=:owner AND c.thread_id=:thread
+                  AND t.turn_id=:turn AND t.status='completed' AND t.use_memory AND t.intent='chat'
+            """),
+                        {**_scope(user, thread_id), "turn": turn_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if not row:
+                raise ChatMissing
+            return dict(row)
+
     async def rename(self, user: Principal, thread_id: str, title: str) -> None:
         args = {**_scope(user, thread_id), "title": title}
         async with self.db.tenant_tx(user.tenant_id) as conn:
@@ -423,7 +446,7 @@ class ConversationStore:
         evidence: JobEvidence | None = None,
         error: str | None = None,
         unbilled: bool = False,
-        memory_count: int = 0,
+        memory: Matches | None = None,
     ) -> None:
         """Settle spend with the reply. A late answer never resurrects a stopped conversation."""
         if (result is None) == (error is None):
@@ -435,7 +458,10 @@ class ConversationStore:
             "turn": turn_id,
             "cost": cost,
             "settlement": "unknown" if cost is None else "reconciled",
-            "memory_count": memory_count,
+            "memory_count": len(memory.items) if memory else 0,
+            "memory_ids": [item.memory_id for item in memory.items] if memory else [],
+            "memory_backend": memory.backend if memory else None,
+            "memory_policy": memory.policy if memory else None,
         }
         async with self.db.tenant_tx(tenant_id) as conn:
             await conn.execute(
@@ -455,7 +481,9 @@ class ConversationStore:
                 text("""
                 UPDATE chat_turns SET status=:status, answer=:answer, draft=CAST(:draft AS jsonb),
                     evidence=CAST(:evidence AS jsonb), input_tokens=:input, output_tokens=:output,
-                    estimated_cost_usd=:cost, error=:error, memory_count=:memory_count, updated_at=NOW()
+                    estimated_cost_usd=:cost, error=:error, memory_count=:memory_count,
+                    memory_ids=CAST(:memory_ids AS TEXT[]),memory_backend=:memory_backend,
+                    memory_policy=:memory_policy, updated_at=NOW()
                 WHERE tenant_id=:tid AND thread_id=:thread AND turn_id=:turn AND status IN ('running','queued')
                 RETURNING 1
             """),

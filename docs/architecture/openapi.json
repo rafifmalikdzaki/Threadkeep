@@ -577,6 +577,71 @@
         }
       }
     },
+    "/v1/conversations/{thread_id}/turns/{turn_id}/memory": {
+      "get": {
+        "summary": "Sources",
+        "description": "Return still-authorized excerpts in prompt order, never a new semantic search.",
+        "operationId": "sources_v1_conversations__thread_id__turns__turn_id__memory_get",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Turn Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySources"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/conversations/{thread_id}/turns/{turn_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -3049,6 +3114,62 @@
         "type": "object",
         "title": "MemoryQuery"
       },
+      "MemorySources": {
+        "properties": {
+          "backend": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "postgres",
+                  "postgres-fallback",
+                  "mem0"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "can_write": {
+            "type": "boolean",
+            "title": "Can Write"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "backend",
+          "policy",
+          "count",
+          "items",
+          "can_write"
+        ],
+        "title": "MemorySources"
+      },
       "ModelOption": {
         "properties": {
           "id": {
@@ -3241,6 +3362,40 @@
           "preference"
         ],
         "title": "SetPreference"
+      },
+      "Source": {
+        "properties": {
+          "memory_id": {
+            "type": "string",
+            "title": "Memory Id"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "preference": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "prefer",
+              "hide"
+            ],
+            "title": "Preference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "memory_id",
+          "content",
+          "scope",
+          "preference"
+        ],
+        "title": "Source"
       },
       "StartChat": {
         "properties": {

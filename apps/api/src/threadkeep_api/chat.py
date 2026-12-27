@@ -19,6 +19,22 @@ from threadkeep_adapters.conversations import ChatConflict, ChatMissing, Convers
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_core.chat import ChatData, ChatMessage, ChatModelOption
 from threadkeep_core.models import Principal
+from threadkeep_runtime.memory import Backend, Preference, snippet
+
+
+class Source(ChatData):
+    memory_id: str
+    content: str
+    scope: str
+    preference: Preference
+
+
+class MemorySources(ChatData):
+    backend: Backend | None
+    policy: str | None
+    count: int
+    items: list[Source]
+    can_write: bool
 
 
 class StartChat(ChatMessage):
@@ -111,6 +127,48 @@ def install_chat(
         user: Principal = Depends(writer),
     ) -> dict[str, Any]:
         return await store.submit(user, body, model(user, body), key, thread_id=thread_id)
+
+    @app.get("/v1/conversations/{thread_id}/turns/{turn_id}/memory")
+    async def sources(
+        thread_id: str, turn_id: str, response: Response, user: Principal = Depends(read)
+    ) -> MemorySources:
+        """Return still-authorized excerpts in prompt order, never a new semantic search."""
+        if "memory:read" not in user.scopes:
+            raise HTTPException(403, "Saved notes require memory:read access.")
+        response.headers["Cache-Control"] = "private, no-store"
+        used = await store.memory_sources(user, thread_id, turn_id)
+        ids = used["memory_ids"]
+        notes = (
+            await repository.search_memories(
+                tenant_id=user.tenant_id,
+                principal_id=user.principal_id,
+                query="",
+                memory_ids=ids,
+                limit=3,
+            )
+            if ids
+            else []
+        )
+        by_id = {note.memory_id: snippet(note) for note in notes}
+        prefs = await repository.memory_preferences(
+            tenant_id=user.tenant_id, principal_id=user.principal_id, memory_ids=list(by_id)
+        )
+        return MemorySources(
+            backend=used["memory_backend"],
+            policy=used["memory_policy"],
+            count=used["memory_count"],
+            items=[
+                Source(
+                    memory_id=key,
+                    scope=by_id[key].scope,
+                    content=by_id[key].content,
+                    preference=prefs[key],
+                )
+                for key in ids
+                if key in by_id and key in prefs
+            ],
+            can_write="memory:write" in user.scopes,
+        )
 
     @app.post("/v1/conversations/{thread_id}/turns/{turn_id}/cancel", status_code=204)
     async def cancel(thread_id: str, turn_id: str, user: Principal = Depends(writer)) -> Response:

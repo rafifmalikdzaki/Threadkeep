@@ -95,14 +95,17 @@ class ChatActivities:
             return
         evidence = await self.evidence(tenant, row["job_id"]) if row["job_id"] else None
         snippets = None
+        matches = None
         if row["use_memory"] and row["intent"] == "chat":
-            notes = await self.recall.for_prompt(
+            matches = await self.recall.prompt(
                 tenant_id=tenant,
                 principal_id=row["owner_id"],
                 query=row["message"],
                 shared_only=False,
             )
-            snippets = [MemorySnippet(id=note.memory_id, text=note.content) for note in notes]
+            snippets = [
+                MemorySnippet(id=note.memory_id, text=note.content) for note in matches.items
+            ]
         context = ChatContext(
             untrusted_memory=snippets,
             message=row["message"],
@@ -121,14 +124,14 @@ class ChatActivities:
                 thread,
                 turn,
                 evidence=evidence,
-                memory_count=len(snippets or []),
+                memory=matches,
                 unbilled=not option.live,
                 error="No usable reply was received. Check the provider before trying again."
                 + (" The charge is unknown." if option.live else ""),
             )
             return
         await self.store.finish(
-            tenant, thread, turn, result=result, evidence=evidence, memory_count=len(snippets or [])
+            tenant, thread, turn, result=result, evidence=evidence, memory=matches
         )
 
     @activity.defn(name="interrupt_chat")

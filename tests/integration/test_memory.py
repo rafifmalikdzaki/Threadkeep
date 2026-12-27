@@ -275,6 +275,36 @@ async def test_chat_recall_is_explicit_private_and_excluded_from_later_history()
         assert "marine blue" in saved["answer"] and "bright red" not in saved["answer"]
         assert saved["input_tokens"] == 0 and saved["output_tokens"] == 0
         assert (await client.get(start + "/" + thread, headers=headers(other))).status_code == 404
+        sources = f"{start}/{thread}/turns/{accepted['turn_id']}/memory"
+        response = await client.get(sources)
+        assert "no-store" in response.headers["cache-control"]
+        key = private.json()["memory_id"]
+        assert response.json() == {
+            "backend": "postgres",
+            "policy": "hybrid-3",
+            "count": 1,
+            "can_write": True,
+            "items": [
+                {
+                    "memory_id": key,
+                    "scope": "private",
+                    "content": "My palette is marine blue.",
+                    "preference": "normal",
+                }
+            ],
+        }
+        assert (await client.get(sources, headers=headers(other))).status_code == 404
+        assert (await client.get(sources, headers=headers(limited))).status_code == 403
+        readonly = user.model_copy(update={"scopes": ("jobs:read", "memory:read")})
+        assert not (await client.get(sources, headers=headers(readonly))).json()["can_write"]
+        assert (await client.get(sources.replace(thread, "other"))).status_code == 404
+        assert (
+            await client.put(f"/v1/memory/{key}/preference", json={"preference": "hide"})
+        ).is_success
+        assert (await client.get(sources)).json()["items"][0]["preference"] == "hide"
+        assert (await client.delete(f"/v1/memory/{key}")).is_success
+        after = (await client.get(sources)).json()
+        assert after["count"] == 1 and not after["items"] and key not in str(after)
         next_turn = (
             await client.post(
                 start + "/" + thread + "/turns",
