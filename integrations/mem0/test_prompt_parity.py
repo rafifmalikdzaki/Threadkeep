@@ -1,4 +1,4 @@
-"""Optional end-to-end check with opaque IDs on five retired question sets.
+"""Optional end-to-end check with opaque IDs on six retired question sets.
 
 Run from the repository root with local Compose PostgreSQL and Mem0 installed.
 These are development questions and never count towards fresh validation.
@@ -18,11 +18,12 @@ from evals import memory_cases_v12 as v12
 from evals import memory_cases_v13 as v13
 from evals import memory_cases_v14 as v14
 from evals import memory_cases_v15 as v15
+from evals import memory_cases_v16 as v16
 from evals.memory_benchmark import _seed, sandbox
 from evals.memory_cases import Workspace
 from threadkeep_adapters import Database, ThreadkeepRepository
 from threadkeep_adapters.recall import MemoryRecall
-from threadkeep_runtime.memory import BASELINE, POSITIVE
+from threadkeep_runtime.memory import BASELINE, CONSERVATIVE
 
 
 def _rekey(space: Workspace, rng: Random) -> tuple[Workspace, dict[str, str]]:
@@ -66,7 +67,7 @@ async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
         repo = ThreadkeepRepository(db)
         engines = [
             MemoryRecall(repo, replace(settings, memory_policy=policy))
-            for policy in (BASELINE, POSITIVE)
+            for policy in (BASELINE, CONSERVATIVE)
         ]
         try:
             for version, group in [
@@ -75,6 +76,7 @@ async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
                 (13, v13.HOLDOUT),
                 (14, v14.HOLDOUT),
                 (15, v15.HOLDOUT),
+                (16, v16.HOLDOUT),
             ]:
                 recorded = json.loads((reports / f"memory_alignment_v{version}.json").read_bytes())
                 assert recorded["active"] == BASELINE.name
@@ -102,6 +104,6 @@ async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
             for engine in engines:
                 await engine.close()
             await db.close()
-    assert totals["queries"] == 720 and totals["reordered"] > 0
+    assert totals["queries"] == 880 and totals["reordered"] > 0
     assert totals["retained"] > 0 and totals["irrelevant_after"] < totals["irrelevant_before"]
     print(json.dumps(totals, sort_keys=True))
