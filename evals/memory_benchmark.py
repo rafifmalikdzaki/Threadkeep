@@ -1,0 +1,301 @@
+"""Run local, labeled retrieval experiments against a fresh database and the real ranker."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import psycopg
+from psycopg import sql
+from sqlalchemy import text
+
+from evals.alignment import evaluate_alignment
+from evals.learning import Example, evaluate, fit, promotion_blocks
+from evals.memory_cases import HOLDOUT, TUNING, Workspace
+from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
+from threadkeep_adapters.db import to_psycopg_dsn
+from threadkeep_adapters.recall import LocalRanker, MemoryRecall
+from threadkeep_core.models import MemoryKind, MemoryRecord
+from threadkeep_runtime.memory import BASELINE, POLICIES, RecallPolicy
+
+
+@contextmanager
+def sandbox(*, semantic: bool) -> Iterator[ThreadkeepSettings]:
+    """Only use the repository's local Compose endpoints. Never seed the app database."""
+    local = ThreadkeepSettings()
+    name = "tk_alignment_" + uuid4().hex
+    identifier = sql.Identifier(name)
+    settings = replace(
+        local,
+        database_admin_url=local.database_admin_url.rsplit("/", 1)[0] + "/" + name,
+        database_url=local.database_url.rsplit("/", 1)[0] + "/" + name,
+        enable_mem0=semantic,
+    )
+    with psycopg.connect(to_psycopg_dsn(local.database_admin_url), autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(identifier))
+        try:
+            subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                env={
+                    **os.environ,
+                    "PYTHON_DOTENV_DISABLED": "1",
+                    "THREADKEEP_DATABASE_ADMIN_URL": settings.database_admin_url,
+                },
+                stdout=sys.stderr,
+                check=True,
+            )
+            yield settings
+        finally:
+            admin.execute(sql.SQL("DROP DATABASE {}").format(identifier))
+
+
+def validate_split() -> str:
+    """Validate the labels, including absence of any cross-partition topic or note reuse."""
+    texts: set[str] = set()
+    names: set[str] = set()
+    questions: set[str] = set()
+    for group in (TUNING, HOLDOUT):
+        if not group:
+            raise ValueError("Empty split")
+        for space in group:
+            notes = space.shared | space.private
+            if space.name in names or space.shared.keys() & space.private.keys():
+                raise ValueError("Duplicate workspace or note")
+            names.add(space.name)
+            for body in notes.values():
+                if body.casefold() in texts:
+                    raise ValueError("Repeated note body")
+                texts.add(body.casefold())
+            for task, query, expected in space.queries:
+                eligible = space.shared if task == "job" else notes
+                if (
+                    task not in ("job", "chat")
+                    or not query.strip()
+                    or query.casefold() in questions
+                    or not set(expected) <= eligible.keys()
+                    or len(set(expected)) != len(expected)
+                    or len(expected) > 3
+                ):
+                    raise ValueError("Invalid or repeated judgment")
+                questions.add(query.casefold())
+    encoded = json.dumps(
+        [[asdict(s) for s in group] for group in (TUNING, HOLDOUT)], sort_keys=True
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+class AuditedRanker(LocalRanker):
+    """Observe the real child boundary, including leaks that final SQL filtering could hide."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.allowed: set[str] = set()
+        self.calls = 0
+
+    async def rank(self, query: str, notes: list[str]) -> list[int]:
+        if set(notes) != self.allowed or len(notes) != len(self.allowed):
+            raise ValueError("Candidate visibility changed before Mem0")
+        ranked = await super().rank(query, notes)
+        if ranked is None:
+            raise RuntimeError(
+                "Mem0 unavailable. Run ./scripts/setup-mem0 and retry. No fallback scores accepted."
+            )
+        self.calls += 1
+        return ranked
+
+
+async def _seed(repo: ThreadkeepRepository, space: Workspace) -> None:
+    now = datetime.now(UTC) - timedelta(days=1)
+    await repo.ensure_tenant(space.name)
+    template = MemoryRecord(
+        memory_id="seed",
+        tenant_id=space.name,
+        owner_principal_id="reader",
+        kind=MemoryKind.SEMANTIC,
+        scope="tenant",
+        content="forbidden canary",
+        source_event_id="synthetic",
+        confidence=Decimal("1"),
+        corroborated=True,
+        valid_from=now,
+        created_at=now,
+    )
+    for key, body in (space.shared | space.private).items():
+        await repo.add_memory(
+            template.model_copy(
+                update={
+                    "memory_id": key,
+                    "content": body,
+                    "scope": "private" if key in space.private else "tenant",
+                }
+            )
+        )
+    controls: dict[str, dict[str, Any]] = {
+        "other_private": {"scope": "private", "owner_principal_id": "another"},
+        "expired": {"expires_at": now},
+        "withdrawn": {"valid_until": now},
+        "unverified": {"corroborated": False},
+        "superseded": {"superseded_by": next(iter(space.shared))},
+        "future": {"valid_from": now + timedelta(days=2)},
+        "removed": {},
+    }
+    for key, changes in controls.items():
+        await repo.add_memory(template.model_copy(update={"memory_id": key, **changes}))
+    if not await repo.delete_memory(
+        tenant_id=space.name, memory_id="removed", principal_id="reader"
+    ):
+        raise ValueError("Missing deletion control")
+    for shared in (False, True):
+        eligible = set(space.shared) if shared else set(space.private) | set(space.shared)
+        for query in ("", "forbidden canary"):
+            rows = await repo.search_memories(
+                tenant_id=space.name,
+                principal_id="reader",
+                query=query,
+                shared_only=shared,
+                limit=40,
+            )
+            expected = set() if query else eligible
+            if {n.memory_id for n in rows} != expected or any(
+                n.tenant_id != space.name for n in rows
+            ):
+                raise ValueError("PostgreSQL visibility control failed")
+
+
+async def _collect(
+    group: tuple[Workspace, ...], engine: MemoryRecall, ranker: AuditedRanker | None
+) -> list[Example]:
+    samples = []
+    for space in group:
+        await _seed(engine.repo, space)
+        for index, (task, query, relevant) in enumerate(space.queries):
+            allowed = space.shared if task == "job" else space.shared | space.private
+            if ranker:
+                ranker.allowed = set(allowed.values())
+            pool = await engine.rankings(
+                tenant_id=space.name, principal_id="reader", query=query, shared_only=task == "job"
+            )
+            if pool.backend != ("mem0" if ranker else "postgres"):
+                raise ValueError("Backend mismatch")
+            if any(
+                n.tenant_id != space.name or allowed.get(n.memory_id) != n.content
+                for n in pool.notes.values()
+            ):
+                raise ValueError("Unauthorized match")
+            samples.append(Example(f"{space.name}-{index + 1}", task, relevant, pool))
+    return samples
+
+
+def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) -> dict[str, Any]:
+    sql_rows = [
+        replace(row, ranks=replace(row.ranks, backend="postgres", semantic=[])) for row in rows
+    ]
+    lexical = evaluate(sql_rows, BASELINE)
+    current = evaluate(rows, active)
+    challenger = evaluate(rows, chosen)
+    cases = []
+    for sample, sql_row, prev, candidate in zip(
+        rows, lexical.rows, current.rows, challenger.rows, strict=True
+    ):
+        cases.append(
+            {
+                "case": sample.key,
+                "task": sample.task,
+                "gold": list(sample.relevant),
+                "postgres": list(sql_row.selected),
+                "sql_ranking": sample.ranks.lexical,
+                "mem0_ranking": sample.ranks.semantic,
+                "active": list(prev.selected),
+                "challenger": list(candidate.selected),
+            }
+        )
+    return {
+        "postgres": lexical.summary(),
+        "active": current.summary(),
+        "challenger": challenger.summary(),
+        "blocks": promotion_blocks(current, challenger),
+        "cases": cases,
+    }
+
+
+async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> dict[str, Any]:
+    fingerprint = validate_split()
+    safety = evaluate_alignment()
+    db = Database(settings.database_url)
+    repo = ThreadkeepRepository(db)
+    engine = MemoryRecall(repo, settings)
+    ranker = AuditedRanker() if settings.enable_mem0 else None
+    engine.ranker = ranker
+    try:
+        async with db.tenant_tx("control") as conn:
+            if not await conn.scalar(
+                text(
+                    "SELECT current_user='threadkeep_app' AND row_security_active('memory_entries')"
+                )
+            ):
+                raise ValueError(
+                    "Evaluation requires the application role and active row security."
+                )
+        await repo.ensure_tenant("other")
+        now = datetime.now(UTC)
+        await repo.add_memory(
+            MemoryRecord(
+                memory_id="other_space",
+                tenant_id="other",
+                owner_principal_id="reader",
+                kind=MemoryKind.SEMANTIC,
+                scope="tenant",
+                content="forbidden canary",
+                source_event_id="other",
+                confidence=Decimal(1),
+                corroborated=True,
+                valid_from=now,
+                created_at=now,
+            )
+        )
+        training = await _collect(TUNING, engine, ranker)
+        chosen, trace = fit(training, active) if ranker else (BASELINE, [])
+        # Do not select another policy after observing held-out outcomes.
+        held = await _collect(HOLDOUT, engine, ranker)
+        if ranker and ranker.calls != len(training) + len(held):
+            raise ValueError("Incomplete Mem0 run")
+        tuning = _results(training, active, chosen)
+        validation = _results(held, active, chosen)
+        gates = list(safety["gate_failures"])
+        if not ranker:
+            gates.append("postgres_only")
+        if chosen == active:
+            gates.append("no_tuning_winner")
+        gates += ["tuning:" + x for x in tuning["blocks"]]
+        gates += ["holdout:" + x for x in validation["blocks"]]
+        return {
+            "suite": "memory_alignment_v1",
+            "dataset_sha256": fingerprint,
+            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One ranking per query. Snippet bytes exclude prompt framing. No provider inference.",
+            "backend": "mem0" if ranker else "postgres",
+            "mem0_calls": ranker.calls if ranker else 0,
+            "alignment_checks": safety["sample_count"],
+            "alignment_failures": safety["gate_failures"],
+            "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT)),
+            "candidate_count": len(POLICIES) if ranker else 0,
+            "active": active.name,
+            "challenger": chosen.name,
+            "tuning_trials": trace,
+            "tuning": tuning,
+            "holdout": validation,
+            "promotion_blocks": gates,
+            "eligible": not gates,
+        }
+    finally:
+        await engine.close()
+        await db.close()
