@@ -108,15 +108,16 @@ jobs:
           docker run --rm --read-only --tmpfs /tmp --user 10001:0 threadkeep:ci python -c "import threadkeep_api, threadkeep_worker, threadkeep_relay, threadkeep_cli; print('OK')"
 
       - name: Generate SPDX SBOM with Syft
-        uses: anchore/sbom-action@v0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: threadkeep:ci
           format: spdx-json
           output-file: threadkeep-sbom.spdx.json
 
       - name: Scan container image with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
+          version: v0.77.0
           image-ref: threadkeep:ci
           format: table
           exit-code: "1"
