@@ -307,7 +307,16 @@ class Support:
             # measures even when neither clears an absolute threshold.
             gaps = [max(view.values()) - view[key] for view in self.views if key in view]
             if gaps and min(gaps) <= 40:
-                if margin >= -2_500 and best - margin <= 2_500:
+                # A conversational frame can create a weak tie that neither
+                # sentence supports. Require another signal for that rescue.
+                supported_tie = (
+                    len(self.views) == 1
+                    or key in lexical
+                    or margin >= 0
+                    or margin == best
+                    or any(key in view for view in self.views[1:])
+                )
+                if supported_tie and margin >= -2_500 and best - margin <= 2_500:
                     return True
             elif (
                 key not in lexical

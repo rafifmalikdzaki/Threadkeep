@@ -459,6 +459,22 @@ def test_supported_profiles_still_use_only_the_original_rankings():
         assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]
 
 
+@pytest.mark.parametrize("policy", [PAIRED, INTENT])
+def test_weak_tie_from_conversational_framing_needs_independent_support(policy):
+    answer = record("entry").model_copy(update={"content": "Enter during the trailers."})
+    extra = record("stubs").model_copy(update={"content": "Keep ticket stubs until the end."})
+    frame = Support(
+        "I missed the start. Can I still get in?",
+        ({"entry": 585, "stubs": 575}, {}, {}),
+        {"entry": -683, "stubs": -1778},
+    )
+    assert frame.keeps(answer, [], policy)
+    assert not frame.keeps(extra, [], policy)
+    assert frame.keeps(extra, ["other", "stubs"], policy)
+    echoed = replace(frame, views=(frame.views[0], {}, {"stubs": 590}))
+    assert echoed.keeps(extra, [], policy)
+
+
 def test_paired_protects_close_paraphrases_and_discards_a_distant_semantic_follower():
     answer = record("answer").model_copy(update={"content": "The queue ends near the statue."})
     question = "Where can I join the line?"
