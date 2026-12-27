@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Mem0 retrieval review · Threadkeep</title>
+    <meta
+      name="description"
+      content="Inspect 160 synthetic chat and job prompts, compare retained matches and find unresolved errors in English and Indonesian."
+    />
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="assets/instrument-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="retrieval.css" />
+    <script defer src="retrieval.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="./#benchmarks" class="brand" aria-label="Threadkeep benchmarks"
+          ><img src="assets/mark.svg" alt="" />Threadkeep</a
+        >
+        <a
+          class="method"
+          href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md"
+          >Evaluation method</a
+        >
+      </div>
+    </header>
+    <main>
+      <h1>Mem0 retrieval review</h1>
+      <noscript
+        >Enable JavaScript to compare the notes or read the
+        <a
+          href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md"
+          >evaluation results</a
+        >.</noscript
+      >
+      <p hidden id="warning" role="alert"></p>
+      <p id="lead" aria-live="polite"></p>
+      <div id="loaded" hidden>
+        <section class="outcome" aria-label="Full held-out results">
+          <div class="plot">
+            <div class="key">
+              <span><i class="good"></i>Relevant notes</span
+              ><span><i class="bad"></i>Irrelevant notes</span>
+            </div>
+            <div id="chart" role="img"></div>
+          </div>
+          <div class="figures">
+            <table aria-label="Full held-out metrics">
+              <thead>
+                <tr>
+                  <th scope="col">All questions</th>
+                  <th scope="col">Hybrid</th>
+                  <th scope="col" id="policy"></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+        <div class="row heading">
+          <h2>Question review</h2>
+          <div id="count" role="status"></div>
+        </div>
+        <div class="controls">
+          <input
+            type="search"
+            id="query"
+            placeholder="Find a question or note"
+            aria-label="Find a question or note"
+          />
+          <select id="issue" aria-label="Outcome">
+            <option value="">All outcomes</option>
+            <option value="extra">Has irrelevant notes</option>
+            <option value="false">No answer, but got notes</option>
+            <option value="miss">Relevant note missing</option>
+            <option value="less">Fewer irrelevant notes</option>
+            <option value="exact">Exact match</option>
+          </select>
+          <select id="task" aria-label="Task">
+            <option value="">Chats and jobs</option>
+            <option value="chat">Chat</option>
+            <option value="job">Job</option>
+          </select>
+          <select id="space" aria-label="Workspace or language">
+            <option value="">Language or workspace</option>
+          </select>
+          <button id="reset" type="button">Clear filters</button>
+        </div>
+        <p role="status" class="meta" id="filtered" hidden></p>
+        <div id="records"></div>
+        <footer class="end">
+          <p id="foot"></p>
+          <code id="stamp"></code>
+        </footer>
+      </div>
+    </main>
+  </body>
+</html>

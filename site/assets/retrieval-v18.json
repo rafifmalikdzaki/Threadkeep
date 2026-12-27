@@ -1,0 +1,3660 @@
+{
+  "rows": [
+    {
+      "id": "plugin_directory-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "how do I like plugins to be sorted",
+      "goal": [
+        "sort"
+      ],
+      "old": [
+        "sort",
+        "report",
+        "owner"
+      ],
+      "now": [
+        "sort"
+      ],
+      "text": {
+        "sort": "I prefer the directory sorted by most recent update.",
+        "report": "Use the flag next to a listing to report a broken plugin.",
+        "owner": "The maintainer of a plugin is responsible for keeping its listing current."
+      }
+    },
+    {
+      "id": "plugin_directory-2",
+      "task": "job",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "Who keeps a plugin listing up to date?",
+      "goal": [
+        "owner"
+      ],
+      "old": [
+        "owner",
+        "report",
+        "archive"
+      ],
+      "now": [
+        "owner",
+        "archive"
+      ],
+      "text": {
+        "owner": "The maintainer of a plugin is responsible for keeping its listing current.",
+        "report": "Use the flag next to a listing to report a broken plugin.",
+        "archive": "Retired plugins stay visible to existing users for ninety days."
+      }
+    },
+    {
+      "id": "plugin_directory-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "What does a verified badge tell me about a publisher?",
+      "goal": [
+        "badge"
+      ],
+      "old": [
+        "badge",
+        "report"
+      ],
+      "now": [
+        "badge"
+      ],
+      "text": {
+        "badge": "A verified badge means the publisher has confirmed ownership of the domain.",
+        "report": "Use the flag next to a listing to report a broken plugin."
+      }
+    },
+    {
+      "id": "plugin_directory-4",
+      "task": "job",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "Can a plugin be tested before it is published?",
+      "goal": [
+        "test"
+      ],
+      "old": [
+        "report",
+        "test",
+        "archive"
+      ],
+      "now": [
+        "report",
+        "test",
+        "archive"
+      ],
+      "text": {
+        "report": "Use the flag next to a listing to report a broken plugin.",
+        "test": "An unpublished plugin can be tried in a private sandbox.",
+        "archive": "Retired plugins stay visible to existing users for ninety days."
+      }
+    },
+    {
+      "id": "plugin_directory-5",
+      "task": "job",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "How should the icon look?",
+      "goal": [
+        "icon"
+      ],
+      "old": [
+        "icon",
+        "report"
+      ],
+      "now": [
+        "icon"
+      ],
+      "text": {
+        "icon": "Upload a square icon with a transparent background.",
+        "report": "Use the flag next to a listing to report a broken plugin."
+      }
+    },
+    {
+      "id": "plugin_directory-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "How long can existing users see a retired plugin?",
+      "goal": [
+        "archive"
+      ],
+      "old": [
+        "archive",
+        "owner",
+        "report"
+      ],
+      "now": [
+        "archive"
+      ],
+      "text": {
+        "archive": "Retired plugins stay visible to existing users for ninety days.",
+        "owner": "The maintainer of a plugin is responsible for keeping its listing current.",
+        "report": "Use the flag next to a listing to report a broken plugin."
+      }
+    },
+    {
+      "id": "plugin_directory-7",
+      "task": "job",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "Explain how to flag a broken plugin and what the publisher badge means.",
+      "goal": [
+        "report",
+        "badge"
+      ],
+      "old": [
+        "badge",
+        "report",
+        "archive"
+      ],
+      "now": [
+        "badge",
+        "report",
+        "archive"
+      ],
+      "text": {
+        "badge": "A verified badge means the publisher has confirmed ownership of the domain.",
+        "report": "Use the flag next to a listing to report a broken plugin.",
+        "archive": "Retired plugins stay visible to existing users for ninety days."
+      }
+    },
+    {
+      "id": "plugin_directory-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "How many plugins did I install this week?",
+      "goal": [],
+      "old": [
+        "archive",
+        "report",
+        "owner"
+      ],
+      "now": [
+        "archive"
+      ],
+      "text": {
+        "archive": "Retired plugins stay visible to existing users for ninety days.",
+        "report": "Use the flag next to a listing to report a broken plugin.",
+        "owner": "The maintainer of a plugin is responsible for keeping its listing current."
+      }
+    },
+    {
+      "id": "plugin_directory-9",
+      "task": "job",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "What does verification cost?",
+      "goal": [],
+      "old": [
+        "test",
+        "badge"
+      ],
+      "now": [
+        "test"
+      ],
+      "text": {
+        "test": "An unpublished plugin can be tried in a private sandbox.",
+        "badge": "A verified badge means the publisher has confirmed ownership of the domain."
+      }
+    },
+    {
+      "id": "plugin_directory-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Plugin directory",
+      "q": "when was the directory last updated",
+      "goal": [],
+      "old": [
+        "sort",
+        "archive",
+        "owner"
+      ],
+      "now": [
+        "sort"
+      ],
+      "text": {
+        "sort": "I prefer the directory sorted by most recent update.",
+        "archive": "Retired plugins stay visible to existing users for ninety days.",
+        "owner": "The maintainer of a plugin is responsible for keeping its listing current."
+      }
+    },
+    {
+      "id": "status_digest-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Status digest",
+      "q": "How do I prefer my updates to be written?",
+      "goal": [
+        "format"
+      ],
+      "old": [
+        "format",
+        "link"
+      ],
+      "now": [
+        "format"
+      ],
+      "text": {
+        "format": "I want my own updates written as short sentences without bullets.",
+        "link": "Link each update to the original task in the tracker."
+      }
+    },
+    {
+      "id": "status_digest-2",
+      "task": "job",
+      "language": "English",
+      "space": "Status digest",
+      "q": "when is the weekly digest sent",
+      "goal": [
+        "send"
+      ],
+      "old": [
+        "send",
+        "reply",
+        "order"
+      ],
+      "now": [
+        "send"
+      ],
+      "text": {
+        "send": "The weekly status digest goes out at noon on Thursday.",
+        "reply": "Replies to the digest go to a shared coordination mailbox.",
+        "order": "Open the digest with decisions that need a response."
+      }
+    },
+    {
+      "id": "status_digest-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Status digest",
+      "q": "What happens if I edit an update too late?",
+      "goal": [
+        "late"
+      ],
+      "old": [
+        "format",
+        "link",
+        "late"
+      ],
+      "now": [
+        "format",
+        "late"
+      ],
+      "text": {
+        "format": "I want my own updates written as short sentences without bullets.",
+        "link": "Link each update to the original task in the tracker.",
+        "late": "Changes made after the cutoff appear in the next issue."
+      }
+    },
+    {
+      "id": "status_digest-4",
+      "task": "job",
+      "language": "English",
+      "space": "Status digest",
+      "q": "Which items come first in the digest?",
+      "goal": [
+        "order"
+      ],
+      "old": [
+        "order",
+        "reply",
+        "late"
+      ],
+      "now": [
+        "order",
+        "reply"
+      ],
+      "text": {
+        "order": "Open the digest with decisions that need a response.",
+        "reply": "Replies to the digest go to a shared coordination mailbox.",
+        "late": "Changes made after the cutoff appear in the next issue."
+      }
+    },
+    {
+      "id": "status_digest-5",
+      "task": "job",
+      "language": "English",
+      "space": "Status digest",
+      "q": "What should an update link to?",
+      "goal": [
+        "link"
+      ],
+      "old": [
+        "link",
+        "order"
+      ],
+      "now": [
+        "link"
+      ],
+      "text": {
+        "link": "Link each update to the original task in the tracker.",
+        "order": "Open the digest with decisions that need a response."
+      }
+    },
+    {
+      "id": "status_digest-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Status digest",
+      "q": "Where does my reply to the digest go?",
+      "goal": [
+        "reply"
+      ],
+      "old": [
+        "reply",
+        "order",
+        "format"
+      ],
+      "now": [
+        "reply",
+        "order",
+        "format"
+      ],
+      "text": {
+        "reply": "Replies to the digest go to a shared coordination mailbox.",
+        "order": "Open the digest with decisions that need a response.",
+        "format": "I want my own updates written as short sentences without bullets."
+      }
+    },
+    {
+      "id": "status_digest-7",
+      "task": "job",
+      "language": "English",
+      "space": "Status digest",
+      "q": "Name the reviewer of the draft and the weekly dispatch time.",
+      "goal": [
+        "owner",
+        "send"
+      ],
+      "old": [
+        "owner",
+        "late",
+        "send"
+      ],
+      "now": [
+        "owner",
+        "late",
+        "send"
+      ],
+      "text": {
+        "owner": "The duty manager checks the draft before it goes out.",
+        "late": "Changes made after the cutoff appear in the next issue.",
+        "send": "The weekly status digest goes out at noon on Thursday."
+      }
+    },
+    {
+      "id": "status_digest-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Status digest",
+      "q": "Who is the duty manager today?",
+      "goal": [],
+      "old": [
+        "owner"
+      ],
+      "now": [
+        "owner"
+      ],
+      "text": {
+        "owner": "The duty manager checks the draft before it goes out."
+      }
+    },
+    {
+      "id": "status_digest-9",
+      "task": "job",
+      "language": "English",
+      "space": "Status digest",
+      "q": "How many readers received the previous issue?",
+      "goal": [],
+      "old": [
+        "late"
+      ],
+      "now": [],
+      "text": {
+        "late": "Changes made after the cutoff appear in the next issue."
+      }
+    },
+    {
+      "id": "status_digest-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Status digest",
+      "q": "what time is the cutoff for submitting changes",
+      "goal": [],
+      "old": [
+        "late",
+        "format",
+        "order"
+      ],
+      "now": [
+        "late"
+      ],
+      "text": {
+        "late": "Changes made after the cutoff appear in the next issue.",
+        "format": "I want my own updates written as short sentences without bullets.",
+        "order": "Open the digest with decisions that need a response."
+      }
+    },
+    {
+      "id": "parcel_tracking-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "how do I want to receive parcel updates",
+      "goal": [
+        "channel"
+      ],
+      "old": [
+        "channel",
+        "claim",
+        "scan"
+      ],
+      "now": [
+        "channel",
+        "scan"
+      ],
+      "text": {
+        "channel": "I prefer updates by text message instead of email.",
+        "claim": "A missing parcel inquiry must be opened by the sender.",
+        "scan": "Tracking begins when a driver scans the parcel at collection."
+      }
+    },
+    {
+      "id": "parcel_tracking-2",
+      "task": "job",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "When does a parcel start showing up in tracking?",
+      "goal": [
+        "scan"
+      ],
+      "old": [
+        "scan",
+        "claim",
+        "photo"
+      ],
+      "now": [
+        "scan",
+        "claim",
+        "photo"
+      ],
+      "text": {
+        "scan": "Tracking begins when a driver scans the parcel at collection.",
+        "claim": "A missing parcel inquiry must be opened by the sender.",
+        "photo": "A picture of the delivery is available from the tracking page."
+      }
+    },
+    {
+      "id": "parcel_tracking-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Is it normal for the tracking status to stay the same overnight?",
+      "goal": [
+        "gap"
+      ],
+      "old": [
+        "gap",
+        "photo",
+        "code"
+      ],
+      "now": [
+        "gap",
+        "photo",
+        "code"
+      ],
+      "text": {
+        "gap": "Overnight transfers may show no change in status until morning.",
+        "photo": "A picture of the delivery is available from the tracking page.",
+        "code": "The tracking number is printed under the barcode on the receipt."
+      }
+    },
+    {
+      "id": "parcel_tracking-4",
+      "task": "job",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Where on the receipt can the tracking number be found?",
+      "goal": [
+        "code"
+      ],
+      "old": [
+        "code",
+        "photo",
+        "scan"
+      ],
+      "now": [
+        "code",
+        "photo",
+        "scan"
+      ],
+      "text": {
+        "code": "The tracking number is printed under the barcode on the receipt.",
+        "photo": "A picture of the delivery is available from the tracking page.",
+        "scan": "Tracking begins when a driver scans the parcel at collection."
+      }
+    },
+    {
+      "id": "parcel_tracking-5",
+      "task": "job",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Who can start an inquiry into a missing parcel?",
+      "goal": [
+        "claim"
+      ],
+      "old": [
+        "claim",
+        "scan",
+        "address"
+      ],
+      "now": [
+        "claim",
+        "scan"
+      ],
+      "text": {
+        "claim": "A missing parcel inquiry must be opened by the sender.",
+        "scan": "Tracking begins when a driver scans the parcel at collection.",
+        "address": "The delivery address can be amended until the first collection scan."
+      }
+    },
+    {
+      "id": "parcel_tracking-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Until when can I change the address?",
+      "goal": [
+        "address"
+      ],
+      "old": [
+        "address",
+        "channel",
+        "gap"
+      ],
+      "now": [
+        "address",
+        "gap"
+      ],
+      "text": {
+        "address": "The delivery address can be amended until the first collection scan.",
+        "channel": "I prefer updates by text message instead of email.",
+        "gap": "Overnight transfers may show no change in status until morning."
+      }
+    },
+    {
+      "id": "parcel_tracking-7",
+      "task": "job",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Explain where to view the delivery picture and who can report a missing parcel.",
+      "goal": [
+        "photo",
+        "claim"
+      ],
+      "old": [
+        "claim",
+        "photo",
+        "scan"
+      ],
+      "now": [
+        "claim",
+        "photo",
+        "scan"
+      ],
+      "text": {
+        "claim": "A missing parcel inquiry must be opened by the sender.",
+        "photo": "A picture of the delivery is available from the tracking page.",
+        "scan": "Tracking begins when a driver scans the parcel at collection."
+      }
+    },
+    {
+      "id": "parcel_tracking-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "Which driver collected my package?",
+      "goal": [],
+      "old": [
+        "scan",
+        "address",
+        "photo"
+      ],
+      "now": [
+        "scan"
+      ],
+      "text": {
+        "scan": "Tracking begins when a driver scans the parcel at collection.",
+        "address": "The delivery address can be amended until the first collection scan.",
+        "photo": "A picture of the delivery is available from the tracking page."
+      }
+    },
+    {
+      "id": "parcel_tracking-9",
+      "task": "job",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "How often is the tracking page refreshed?",
+      "goal": [],
+      "old": [
+        "photo",
+        "code",
+        "scan"
+      ],
+      "now": [
+        "photo"
+      ],
+      "text": {
+        "photo": "A picture of the delivery is available from the tracking page.",
+        "code": "The tracking number is printed under the barcode on the receipt.",
+        "scan": "Tracking begins when a driver scans the parcel at collection."
+      }
+    },
+    {
+      "id": "parcel_tracking-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Parcel tracking",
+      "q": "how much did I pay for delivery",
+      "goal": [],
+      "old": [
+        "photo",
+        "address",
+        "code"
+      ],
+      "now": [],
+      "text": {
+        "photo": "A picture of the delivery is available from the tracking page.",
+        "address": "The delivery address can be amended until the first collection scan.",
+        "code": "The tracking number is printed under the barcode on the receipt."
+      }
+    },
+    {
+      "id": "field_notebooks-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "What sort of paper do I like to draw on in the field?",
+      "goal": [
+        "grid"
+      ],
+      "old": [
+        "grid",
+        "pencil",
+        "cover"
+      ],
+      "now": [
+        "grid",
+        "pencil"
+      ],
+      "text": {
+        "grid": "I prefer squared paper for my field sketches.",
+        "pencil": "Use pencil when the paper is damp.",
+        "cover": "Write the site code and visit date on the cover."
+      }
+    },
+    {
+      "id": "field_notebooks-2",
+      "task": "job",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "what information belongs on the cover",
+      "goal": [
+        "cover"
+      ],
+      "old": [
+        "cover",
+        "sign",
+        "weather"
+      ],
+      "now": [
+        "cover",
+        "sign"
+      ],
+      "text": {
+        "cover": "Write the site code and visit date on the cover.",
+        "sign": "The site supervisor initials each completed page.",
+        "weather": "Record the weather at the start of each survey."
+      }
+    },
+    {
+      "id": "field_notebooks-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "At what point should I note the weather?",
+      "goal": [
+        "weather"
+      ],
+      "old": [
+        "weather",
+        "cover",
+        "pencil"
+      ],
+      "now": [
+        "weather"
+      ],
+      "text": {
+        "weather": "Record the weather at the start of each survey.",
+        "cover": "Write the site code and visit date on the cover.",
+        "pencil": "Use pencil when the paper is damp."
+      }
+    },
+    {
+      "id": "field_notebooks-4",
+      "task": "job",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "How should a mistaken entry be corrected?",
+      "goal": [
+        "correction"
+      ],
+      "old": [
+        "correction"
+      ],
+      "now": [
+        "correction"
+      ],
+      "text": {
+        "correction": "Cross out a mistake with a single line so the old entry remains legible."
+      }
+    },
+    {
+      "id": "field_notebooks-5",
+      "task": "job",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "Who signs off a completed page?",
+      "goal": [
+        "sign"
+      ],
+      "old": [
+        "sign",
+        "cover",
+        "correction"
+      ],
+      "now": [
+        "sign"
+      ],
+      "text": {
+        "sign": "The site supervisor initials each completed page.",
+        "cover": "Write the site code and visit date on the cover.",
+        "correction": "Cross out a mistake with a single line so the old entry remains legible."
+      }
+    },
+    {
+      "id": "field_notebooks-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "What should I write with if the notebook is wet?",
+      "goal": [
+        "pencil"
+      ],
+      "old": [
+        "storage",
+        "cover",
+        "pencil"
+      ],
+      "now": [
+        "storage",
+        "pencil"
+      ],
+      "text": {
+        "storage": "Keep used notebooks upright in the metal cabinet near the stairs.",
+        "cover": "Write the site code and visit date on the cover.",
+        "pencil": "Use pencil when the paper is damp."
+      }
+    },
+    {
+      "id": "field_notebooks-7",
+      "task": "job",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "State how to label a notebook and where it goes after use.",
+      "goal": [
+        "cover",
+        "storage"
+      ],
+      "old": [
+        "storage",
+        "pencil",
+        "cover"
+      ],
+      "now": [
+        "storage",
+        "pencil",
+        "cover"
+      ],
+      "text": {
+        "storage": "Keep used notebooks upright in the metal cabinet near the stairs.",
+        "pencil": "Use pencil when the paper is damp.",
+        "cover": "Write the site code and visit date on the cover."
+      }
+    },
+    {
+      "id": "field_notebooks-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "How many pages does each notebook contain?",
+      "goal": [],
+      "old": [
+        "sign",
+        "storage"
+      ],
+      "now": [
+        "sign"
+      ],
+      "text": {
+        "sign": "The site supervisor initials each completed page.",
+        "storage": "Keep used notebooks upright in the metal cabinet near the stairs."
+      }
+    },
+    {
+      "id": "field_notebooks-9",
+      "task": "job",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "Which site was surveyed most recently?",
+      "goal": [],
+      "old": [
+        "weather",
+        "sign",
+        "cover"
+      ],
+      "now": [
+        "weather",
+        "sign"
+      ],
+      "text": {
+        "weather": "Record the weather at the start of each survey.",
+        "sign": "The site supervisor initials each completed page.",
+        "cover": "Write the site code and visit date on the cover."
+      }
+    },
+    {
+      "id": "field_notebooks-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Field notebooks",
+      "q": "what was the weather on my last visit",
+      "goal": [],
+      "old": [
+        "weather",
+        "cover"
+      ],
+      "now": [
+        "weather"
+      ],
+      "text": {
+        "weather": "Record the weather at the start of each survey.",
+        "cover": "Write the site code and visit date on the cover."
+      }
+    },
+    {
+      "id": "dance_rehearsal-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "where do I like to stand when learning a new step",
+      "goal": [
+        "place"
+      ],
+      "old": [
+        "place",
+        "warmup"
+      ],
+      "now": [
+        "place"
+      ],
+      "text": {
+        "place": "I learn steps best in the front row.",
+        "warmup": "The first ten minutes are reserved for warming up."
+      }
+    },
+    {
+      "id": "dance_rehearsal-2",
+      "task": "job",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "What shoes are allowed on the sprung floor?",
+      "goal": [
+        "floor"
+      ],
+      "old": [
+        "floor",
+        "storage"
+      ],
+      "now": [
+        "floor",
+        "storage"
+      ],
+      "text": {
+        "floor": "Only soft shoes are permitted on the sprung floor.",
+        "storage": "Leave outdoor shoes in a cubby under the bench."
+      }
+    },
+    {
+      "id": "dance_rehearsal-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "Can I take part if I come on my own?",
+      "goal": [
+        "partner"
+      ],
+      "old": [],
+      "now": [],
+      "text": {
+        "partner": "A dancer without a partner joins the rotation at the back of the room."
+      }
+    },
+    {
+      "id": "dance_rehearsal-4",
+      "task": "job",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "When should the mirrors be covered?",
+      "goal": [
+        "mirrors"
+      ],
+      "old": [
+        "mirrors"
+      ],
+      "now": [
+        "mirrors"
+      ],
+      "text": {
+        "mirrors": "Close the curtains over the mirrors during the final run."
+      }
+    },
+    {
+      "id": "dance_rehearsal-5",
+      "task": "job",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "Who decides the initial speed of the music?",
+      "goal": [
+        "music"
+      ],
+      "old": [
+        "music",
+        "warmup"
+      ],
+      "now": [
+        "music"
+      ],
+      "text": {
+        "music": "The rehearsal pianist sets the starting tempo.",
+        "warmup": "The first ten minutes are reserved for warming up."
+      }
+    },
+    {
+      "id": "dance_rehearsal-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "How long do we have to warm up?",
+      "goal": [
+        "warmup"
+      ],
+      "old": [
+        "warmup",
+        "storage"
+      ],
+      "now": [
+        "warmup"
+      ],
+      "text": {
+        "warmup": "The first ten minutes are reserved for warming up.",
+        "storage": "Leave outdoor shoes in a cubby under the bench."
+      }
+    },
+    {
+      "id": "dance_rehearsal-7",
+      "task": "job",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "Give the footwear rules for the floor and where to leave street shoes.",
+      "goal": [
+        "floor",
+        "storage"
+      ],
+      "old": [
+        "storage",
+        "floor",
+        "mirrors"
+      ],
+      "now": [
+        "storage",
+        "floor",
+        "mirrors"
+      ],
+      "text": {
+        "storage": "Leave outdoor shoes in a cubby under the bench.",
+        "floor": "Only soft shoes are permitted on the sprung floor.",
+        "mirrors": "Close the curtains over the mirrors during the final run."
+      }
+    },
+    {
+      "id": "dance_rehearsal-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "How many people are in the rotation?",
+      "goal": [],
+      "old": [
+        "partner"
+      ],
+      "now": [
+        "partner"
+      ],
+      "text": {
+        "partner": "A dancer without a partner joins the rotation at the back of the room."
+      }
+    },
+    {
+      "id": "dance_rehearsal-9",
+      "task": "job",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "What time is the final rehearsal?",
+      "goal": [],
+      "old": [
+        "music",
+        "mirrors"
+      ],
+      "now": [
+        "music"
+      ],
+      "text": {
+        "music": "The rehearsal pianist sets the starting tempo.",
+        "mirrors": "Close the curtains over the mirrors during the final run."
+      }
+    },
+    {
+      "id": "dance_rehearsal-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Dance rehearsal",
+      "q": "who partnered me last week",
+      "goal": [],
+      "old": [
+        "partner"
+      ],
+      "now": [
+        "partner"
+      ],
+      "text": {
+        "partner": "A dancer without a partner joins the rotation at the back of the room."
+      }
+    },
+    {
+      "id": "borrowed_laptops-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "Which operating system do I want on a loan machine?",
+      "goal": [
+        "system"
+      ],
+      "old": [
+        "return",
+        "length",
+        "charger"
+      ],
+      "now": [
+        "length",
+        "charger"
+      ],
+      "text": {
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "length": "A standard laptop loan runs until closing time on the same day.",
+        "charger": "A charger comes with each loan at no extra cost.",
+        "system": "I prefer borrowing a laptop with Linux installed."
+      }
+    },
+    {
+      "id": "borrowed_laptops-2",
+      "task": "job",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "what does a student need to show when borrowing a laptop",
+      "goal": [
+        "card"
+      ],
+      "old": [
+        "return",
+        "card",
+        "length"
+      ],
+      "now": [
+        "return",
+        "card",
+        "length"
+      ],
+      "text": {
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "card": "Present a current student card at the loans desk.",
+        "length": "A standard laptop loan runs until closing time on the same day."
+      }
+    },
+    {
+      "id": "borrowed_laptops-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "When is my laptop due back on a standard loan?",
+      "goal": [
+        "length"
+      ],
+      "old": [
+        "length",
+        "return",
+        "system"
+      ],
+      "now": [
+        "length"
+      ],
+      "text": {
+        "length": "A standard laptop loan runs until closing time on the same day.",
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "system": "I prefer borrowing a laptop with Linux installed."
+      }
+    },
+    {
+      "id": "borrowed_laptops-4",
+      "task": "job",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "Is there a separate charge for the power adapter?",
+      "goal": [
+        "charger"
+      ],
+      "old": [
+        "charger",
+        "card"
+      ],
+      "now": [
+        "charger"
+      ],
+      "text": {
+        "charger": "A charger comes with each loan at no extra cost.",
+        "card": "Present a current student card at the loans desk."
+      }
+    },
+    {
+      "id": "borrowed_laptops-5",
+      "task": "job",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "What happens to documents on the laptop after logout?",
+      "goal": [
+        "files"
+      ],
+      "old": [
+        "files",
+        "return",
+        "length"
+      ],
+      "now": [
+        "files",
+        "return",
+        "length"
+      ],
+      "text": {
+        "files": "Signing out clears all locally saved files.",
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "length": "A standard laptop loan runs until closing time on the same day."
+      }
+    },
+    {
+      "id": "borrowed_laptops-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "Can I keep the laptop longer if nobody is waiting?",
+      "goal": [
+        "renew"
+      ],
+      "old": [
+        "system",
+        "renew",
+        "length"
+      ],
+      "now": [
+        "system",
+        "renew",
+        "length"
+      ],
+      "text": {
+        "system": "I prefer borrowing a laptop with Linux installed.",
+        "renew": "Loans can be extended only when the waiting list is empty.",
+        "length": "A standard laptop loan runs until closing time on the same day."
+      }
+    },
+    {
+      "id": "borrowed_laptops-7",
+      "task": "job",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "Give the return procedure and the document needed to borrow a laptop.",
+      "goal": [
+        "return",
+        "card"
+      ],
+      "old": [
+        "return",
+        "length",
+        "card"
+      ],
+      "now": [
+        "return",
+        "length",
+        "card"
+      ],
+      "text": {
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "length": "A standard laptop loan runs until closing time on the same day.",
+        "card": "Present a current student card at the loans desk."
+      }
+    },
+    {
+      "id": "borrowed_laptops-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "How many laptops are left at the desk?",
+      "goal": [],
+      "old": [
+        "return",
+        "length",
+        "system"
+      ],
+      "now": [],
+      "text": {
+        "return": "Hand the laptop to a member of staff at the loans desk.",
+        "length": "A standard laptop loan runs until closing time on the same day.",
+        "system": "I prefer borrowing a laptop with Linux installed."
+      }
+    },
+    {
+      "id": "borrowed_laptops-9",
+      "task": "job",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "What is the deadline for reporting damage?",
+      "goal": [],
+      "old": [],
+      "now": [],
+      "text": {}
+    },
+    {
+      "id": "borrowed_laptops-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Borrowed laptops",
+      "q": "when did I borrow my last laptop",
+      "goal": [],
+      "old": [
+        "system",
+        "length",
+        "return"
+      ],
+      "now": [
+        "length"
+      ],
+      "text": {
+        "system": "I prefer borrowing a laptop with Linux installed.",
+        "length": "A standard laptop loan runs until closing time on the same day.",
+        "return": "Hand the laptop to a member of staff at the loans desk."
+      }
+    },
+    {
+      "id": "print_subscriptions-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "which edition do I like to read at the weekend",
+      "goal": [
+        "edition"
+      ],
+      "old": [
+        "edition",
+        "start",
+        "bundle"
+      ],
+      "now": [
+        "edition"
+      ],
+      "text": {
+        "edition": "I like the large print edition for weekend reading.",
+        "start": "A print subscription starts with the next published issue.",
+        "bundle": "Each print subscription includes access to the digital archive."
+      }
+    },
+    {
+      "id": "print_subscriptions-2",
+      "task": "job",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "What is the first issue in a new subscription?",
+      "goal": [
+        "start"
+      ],
+      "old": [
+        "gift",
+        "start",
+        "bundle"
+      ],
+      "now": [
+        "gift",
+        "start"
+      ],
+      "text": {
+        "gift": "A gift subscription ends automatically after the final issue.",
+        "start": "A print subscription starts with the next published issue.",
+        "bundle": "Each print subscription includes access to the digital archive."
+      }
+    },
+    {
+      "id": "print_subscriptions-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "How long does it take to update my mailing address?",
+      "goal": [
+        "move"
+      ],
+      "old": [
+        "move",
+        "pause"
+      ],
+      "now": [
+        "move"
+      ],
+      "text": {
+        "move": "Address changes take effect after two complete working days.",
+        "pause": "Readers can put deliveries on hold from their account page."
+      }
+    },
+    {
+      "id": "print_subscriptions-4",
+      "task": "job",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "Where can readers suspend deliveries?",
+      "goal": [
+        "pause"
+      ],
+      "old": [
+        "pause",
+        "damage",
+        "gift"
+      ],
+      "now": [
+        "pause"
+      ],
+      "text": {
+        "pause": "Readers can put deliveries on hold from their account page.",
+        "damage": "Contact the circulation team to replace a damaged copy.",
+        "gift": "A gift subscription ends automatically after the final issue."
+      }
+    },
+    {
+      "id": "print_subscriptions-5",
+      "task": "job",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "Does a gift subscription renew itself?",
+      "goal": [
+        "gift"
+      ],
+      "old": [
+        "gift",
+        "start",
+        "bundle"
+      ],
+      "now": [
+        "gift",
+        "start"
+      ],
+      "text": {
+        "gift": "A gift subscription ends automatically after the final issue.",
+        "start": "A print subscription starts with the next published issue.",
+        "bundle": "Each print subscription includes access to the digital archive."
+      }
+    },
+    {
+      "id": "print_subscriptions-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "Who should I contact if my copy arrives torn?",
+      "goal": [
+        "damage"
+      ],
+      "old": [
+        "damage",
+        "pause"
+      ],
+      "now": [
+        "damage"
+      ],
+      "text": {
+        "damage": "Contact the circulation team to replace a damaged copy.",
+        "pause": "Readers can put deliveries on hold from their account page."
+      }
+    },
+    {
+      "id": "print_subscriptions-7",
+      "task": "job",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "Describe the online access included and when the subscription begins.",
+      "goal": [
+        "bundle",
+        "start"
+      ],
+      "old": [
+        "bundle",
+        "gift",
+        "start"
+      ],
+      "now": [
+        "bundle",
+        "gift",
+        "start"
+      ],
+      "text": {
+        "bundle": "Each print subscription includes access to the digital archive.",
+        "gift": "A gift subscription ends automatically after the final issue.",
+        "start": "A print subscription starts with the next published issue."
+      }
+    },
+    {
+      "id": "print_subscriptions-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "How much is a year of home delivery?",
+      "goal": [],
+      "old": [
+        "pause"
+      ],
+      "now": [],
+      "text": {
+        "pause": "Readers can put deliveries on hold from their account page."
+      }
+    },
+    {
+      "id": "print_subscriptions-9",
+      "task": "job",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "How many copies are printed per issue?",
+      "goal": [],
+      "old": [
+        "start",
+        "damage",
+        "bundle"
+      ],
+      "now": [
+        "bundle"
+      ],
+      "text": {
+        "start": "A print subscription starts with the next published issue.",
+        "damage": "Contact the circulation team to replace a damaged copy.",
+        "bundle": "Each print subscription includes access to the digital archive."
+      }
+    },
+    {
+      "id": "print_subscriptions-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Print subscriptions",
+      "q": "what is my current delivery address",
+      "goal": [],
+      "old": [
+        "move",
+        "pause"
+      ],
+      "now": [
+        "move",
+        "pause"
+      ],
+      "text": {
+        "move": "Address changes take effect after two complete working days.",
+        "pause": "Readers can put deliveries on hold from their account page."
+      }
+    },
+    {
+      "id": "wildlife_audio-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "What do I like to use when listening back?",
+      "goal": [
+        "listen"
+      ],
+      "old": [
+        "listen",
+        "label"
+      ],
+      "now": [
+        "listen"
+      ],
+      "text": {
+        "listen": "I prefer to check recordings with closed headphones.",
+        "label": "Name each sound file with the recorder number followed by the start time."
+      }
+    },
+    {
+      "id": "wildlife_audio-2",
+      "task": "job",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "which time zone should the recorders use",
+      "goal": [
+        "clock"
+      ],
+      "old": [
+        "clock",
+        "label",
+        "level"
+      ],
+      "now": [
+        "clock",
+        "label",
+        "level"
+      ],
+      "text": {
+        "clock": "Set all recorders to local time before leaving the field station.",
+        "label": "Name each sound file with the recorder number followed by the start time.",
+        "level": "Keep the recording level below the red band on the meter."
+      }
+    },
+    {
+      "id": "wildlife_audio-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "How high should I set the recording level?",
+      "goal": [
+        "level"
+      ],
+      "old": [
+        "level",
+        "clock",
+        "label"
+      ],
+      "now": [
+        "level",
+        "clock"
+      ],
+      "text": {
+        "level": "Keep the recording level below the red band on the meter.",
+        "clock": "Set all recorders to local time before leaving the field station.",
+        "label": "Name each sound file with the recorder number followed by the start time."
+      }
+    },
+    {
+      "id": "wildlife_audio-4",
+      "task": "job",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "What goes in a sound file name?",
+      "goal": [
+        "label"
+      ],
+      "old": [
+        "label",
+        "review"
+      ],
+      "now": [
+        "label"
+      ],
+      "text": {
+        "label": "Name each sound file with the recorder number followed by the start time.",
+        "review": "Flag clips containing speech for a separate privacy review."
+      }
+    },
+    {
+      "id": "wildlife_audio-5",
+      "task": "job",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "Who takes the memory cards after the walk?",
+      "goal": [
+        "handover"
+      ],
+      "old": [
+        "handover"
+      ],
+      "now": [
+        "handover"
+      ],
+      "text": {
+        "handover": "The survey lead collects the memory cards at the end of the walk."
+      }
+    },
+    {
+      "id": "wildlife_audio-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "What can I do about wind hitting the microphone?",
+      "goal": [
+        "wind"
+      ],
+      "old": [
+        "wind",
+        "level",
+        "listen"
+      ],
+      "now": [
+        "wind",
+        "listen"
+      ],
+      "text": {
+        "wind": "Fit the foam cover to the microphone on windy days.",
+        "level": "Keep the recording level below the red band on the meter.",
+        "listen": "I prefer to check recordings with closed headphones."
+      }
+    },
+    {
+      "id": "wildlife_audio-7",
+      "task": "job",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "Describe the treatment of recordings with speech and the naming convention.",
+      "goal": [
+        "review",
+        "label"
+      ],
+      "old": [
+        "label",
+        "review",
+        "level"
+      ],
+      "now": [
+        "label",
+        "review",
+        "level"
+      ],
+      "text": {
+        "label": "Name each sound file with the recorder number followed by the start time.",
+        "review": "Flag clips containing speech for a separate privacy review.",
+        "level": "Keep the recording level below the red band on the meter."
+      }
+    },
+    {
+      "id": "wildlife_audio-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "How many minutes fit on a memory card?",
+      "goal": [],
+      "old": [
+        "handover",
+        "wind"
+      ],
+      "now": [],
+      "text": {
+        "handover": "The survey lead collects the memory cards at the end of the walk.",
+        "wind": "Fit the foam cover to the microphone on windy days."
+      }
+    },
+    {
+      "id": "wildlife_audio-9",
+      "task": "job",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "What species was recorded at the station?",
+      "goal": [],
+      "old": [
+        "clock",
+        "label",
+        "level"
+      ],
+      "now": [
+        "clock"
+      ],
+      "text": {
+        "clock": "Set all recorders to local time before leaving the field station.",
+        "label": "Name each sound file with the recorder number followed by the start time.",
+        "level": "Keep the recording level below the red band on the meter."
+      }
+    },
+    {
+      "id": "wildlife_audio-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Wildlife audio",
+      "q": "which recorder did I use yesterday",
+      "goal": [],
+      "old": [
+        "label",
+        "listen",
+        "clock"
+      ],
+      "now": [
+        "label",
+        "listen",
+        "clock"
+      ],
+      "text": {
+        "label": "Name each sound file with the recorder number followed by the start time.",
+        "listen": "I prefer to check recordings with closed headphones.",
+        "clock": "Set all recorders to local time before leaving the field station."
+      }
+    },
+    {
+      "id": "ceremony_stream-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "how do I prefer to view the ceremony stream",
+      "goal": [
+        "screen"
+      ],
+      "old": [
+        "opening",
+        "screen",
+        "captions"
+      ],
+      "now": [
+        "opening",
+        "screen"
+      ],
+      "text": {
+        "opening": "The stream opens fifteen minutes before the ceremony begins.",
+        "screen": "I like to watch the stream in full screen.",
+        "captions": "Choose subtitles from the menu at the bottom of the video player."
+      }
+    },
+    {
+      "id": "ceremony_stream-2",
+      "task": "job",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "Where will guests find the password to watch?",
+      "goal": [
+        "password"
+      ],
+      "old": [
+        "replay",
+        "password",
+        "chat"
+      ],
+      "now": [
+        "replay",
+        "password",
+        "chat"
+      ],
+      "text": {
+        "replay": "Guests can watch the replay until the end of the month.",
+        "password": "Viewers receive a temporary password in the invitation.",
+        "chat": "The host turns on the chat after the opening speech."
+      }
+    },
+    {
+      "id": "ceremony_stream-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "How early can I join the stream?",
+      "goal": [
+        "opening"
+      ],
+      "old": [
+        "screen",
+        "opening",
+        "password"
+      ],
+      "now": [
+        "screen",
+        "opening",
+        "password"
+      ],
+      "text": {
+        "screen": "I like to watch the stream in full screen.",
+        "opening": "The stream opens fifteen minutes before the ceremony begins.",
+        "password": "Viewers receive a temporary password in the invitation."
+      }
+    },
+    {
+      "id": "ceremony_stream-4",
+      "task": "job",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "When does the live chat become available?",
+      "goal": [
+        "chat"
+      ],
+      "old": [
+        "chat",
+        "replay"
+      ],
+      "now": [
+        "chat",
+        "replay"
+      ],
+      "text": {
+        "chat": "The host turns on the chat after the opening speech.",
+        "replay": "Guests can watch the replay until the end of the month."
+      }
+    },
+    {
+      "id": "ceremony_stream-5",
+      "task": "job",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "Who changes the slides during the presentation?",
+      "goal": [
+        "slides"
+      ],
+      "old": [
+        "slides",
+        "captions",
+        "chat"
+      ],
+      "now": [
+        "slides"
+      ],
+      "text": {
+        "slides": "The speaker advances the slides from the lectern.",
+        "captions": "Choose subtitles from the menu at the bottom of the video player.",
+        "chat": "The host turns on the chat after the opening speech."
+      }
+    },
+    {
+      "id": "ceremony_stream-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "How do I switch subtitles on?",
+      "goal": [
+        "captions"
+      ],
+      "old": [
+        "captions",
+        "screen",
+        "chat"
+      ],
+      "now": [
+        "captions"
+      ],
+      "text": {
+        "captions": "Choose subtitles from the menu at the bottom of the video player.",
+        "screen": "I like to watch the stream in full screen.",
+        "chat": "The host turns on the chat after the opening speech."
+      }
+    },
+    {
+      "id": "ceremony_stream-7",
+      "task": "job",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "State when live viewing opens and when the replay expires.",
+      "goal": [
+        "replay",
+        "opening"
+      ],
+      "old": [
+        "replay",
+        "captions",
+        "chat"
+      ],
+      "now": [
+        "replay",
+        "captions",
+        "chat"
+      ],
+      "text": {
+        "replay": "Guests can watch the replay until the end of the month.",
+        "captions": "Choose subtitles from the menu at the bottom of the video player.",
+        "chat": "The host turns on the chat after the opening speech.",
+        "opening": "The stream opens fifteen minutes before the ceremony begins."
+      }
+    },
+    {
+      "id": "ceremony_stream-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "What is the password for tonight?",
+      "goal": [],
+      "old": [
+        "password"
+      ],
+      "now": [
+        "password"
+      ],
+      "text": {
+        "password": "Viewers receive a temporary password in the invitation."
+      }
+    },
+    {
+      "id": "ceremony_stream-9",
+      "task": "job",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "How many viewers can join at once?",
+      "goal": [],
+      "old": [
+        "password",
+        "replay"
+      ],
+      "now": [],
+      "text": {
+        "password": "Viewers receive a temporary password in the invitation.",
+        "replay": "Guests can watch the replay until the end of the month."
+      }
+    },
+    {
+      "id": "ceremony_stream-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Ceremony stream",
+      "q": "who is giving the opening speech",
+      "goal": [],
+      "old": [
+        "chat",
+        "opening",
+        "slides"
+      ],
+      "now": [
+        "chat",
+        "slides"
+      ],
+      "text": {
+        "chat": "The host turns on the chat after the opening speech.",
+        "opening": "The stream opens fifteen minutes before the ceremony begins.",
+        "slides": "The speaker advances the slides from the lectern."
+      }
+    },
+    {
+      "id": "camera_repairs-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "How do I want to get my camera back?",
+      "goal": [
+        "delivery"
+      ],
+      "old": [
+        "pickup",
+        "delivery",
+        "lens"
+      ],
+      "now": [
+        "pickup",
+        "delivery"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "delivery": "I would rather collect the camera myself than have it posted.",
+        "lens": "Remove detachable lenses before handing over a camera body."
+      }
+    },
+    {
+      "id": "camera_repairs-2",
+      "task": "job",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "Where should customers leave a camera for repair?",
+      "goal": [
+        "counter"
+      ],
+      "old": [
+        "pickup",
+        "ready",
+        "lens"
+      ],
+      "now": [
+        "pickup",
+        "ready",
+        "lens"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "ready": "The technician calls the customer when the camera is ready.",
+        "lens": "Remove detachable lenses before handing over a camera body.",
+        "counter": "Drop off cameras at the service window beside the stairs."
+      }
+    },
+    {
+      "id": "camera_repairs-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "Should I take my lens off first?",
+      "goal": [
+        "lens"
+      ],
+      "old": [
+        "lens",
+        "delivery",
+        "pickup"
+      ],
+      "now": [
+        "lens"
+      ],
+      "text": {
+        "lens": "Remove detachable lenses before handing over a camera body.",
+        "delivery": "I would rather collect the camera myself than have it posted.",
+        "pickup": "Show the original claim slip to collect a repaired camera."
+      }
+    },
+    {
+      "id": "camera_repairs-4",
+      "task": "job",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "when does the customer receive a written estimate",
+      "goal": [
+        "quote"
+      ],
+      "old": [
+        "ready",
+        "decline",
+        "pickup"
+      ],
+      "now": [
+        "ready"
+      ],
+      "text": {
+        "ready": "The technician calls the customer when the camera is ready.",
+        "decline": "Customers who decline the quote pay only the inspection fee.",
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "quote": "The workshop sends a written quote before starting any work."
+      }
+    },
+    {
+      "id": "camera_repairs-5",
+      "task": "job",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "What is charged if a customer decides against the repair?",
+      "goal": [
+        "decline"
+      ],
+      "old": [
+        "pickup",
+        "decline",
+        "ready"
+      ],
+      "now": [
+        "pickup",
+        "decline"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "decline": "Customers who decline the quote pay only the inspection fee.",
+        "ready": "The technician calls the customer when the camera is ready."
+      }
+    },
+    {
+      "id": "camera_repairs-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "How will I know when my camera is ready?",
+      "goal": [
+        "ready"
+      ],
+      "old": [
+        "ready",
+        "pickup",
+        "delivery"
+      ],
+      "now": [
+        "ready",
+        "pickup"
+      ],
+      "text": {
+        "ready": "The technician calls the customer when the camera is ready.",
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "delivery": "I would rather collect the camera myself than have it posted."
+      }
+    },
+    {
+      "id": "camera_repairs-7",
+      "task": "job",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "Give the document required for collection and the drop off location.",
+      "goal": [
+        "pickup",
+        "counter"
+      ],
+      "old": [
+        "pickup",
+        "counter",
+        "lens"
+      ],
+      "now": [
+        "pickup",
+        "counter",
+        "lens"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "counter": "Drop off cameras at the service window beside the stairs.",
+        "lens": "Remove detachable lenses before handing over a camera body."
+      }
+    },
+    {
+      "id": "camera_repairs-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "How much is the inspection fee?",
+      "goal": [],
+      "old": [
+        "decline",
+        "pickup"
+      ],
+      "now": [
+        "decline"
+      ],
+      "text": {
+        "decline": "Customers who decline the quote pay only the inspection fee.",
+        "pickup": "Show the original claim slip to collect a repaired camera."
+      }
+    },
+    {
+      "id": "camera_repairs-9",
+      "task": "job",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "How long is the warranty on repairs?",
+      "goal": [],
+      "old": [
+        "pickup"
+      ],
+      "now": [
+        "pickup"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera."
+      }
+    },
+    {
+      "id": "camera_repairs-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Camera repairs",
+      "q": "which camera did I bring in",
+      "goal": [],
+      "old": [
+        "pickup",
+        "delivery",
+        "lens"
+      ],
+      "now": [
+        "pickup",
+        "delivery",
+        "lens"
+      ],
+      "text": {
+        "pickup": "Show the original claim slip to collect a repaired camera.",
+        "delivery": "I would rather collect the camera myself than have it posted.",
+        "lens": "Remove detachable lenses before handing over a camera body."
+      }
+    },
+    {
+      "id": "sandbox_accounts-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "what do I like at the end of a test account name",
+      "goal": [
+        "label"
+      ],
+      "old": [
+        "label",
+        "name",
+        "duration"
+      ],
+      "now": [
+        "label"
+      ],
+      "text": {
+        "label": "I prefer names that end with the purpose of the test.",
+        "name": "Start each account name with the project abbreviation.",
+        "duration": "Test accounts remain active for fourteen days."
+      }
+    },
+    {
+      "id": "sandbox_accounts-2",
+      "task": "job",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "Who submits the request for a sandbox account?",
+      "goal": [
+        "request"
+      ],
+      "old": [
+        "access",
+        "request",
+        "name"
+      ],
+      "now": [
+        "access",
+        "request"
+      ],
+      "text": {
+        "access": "A sandbox account has no access to the production database.",
+        "request": "A team lead requests a test account through the service portal.",
+        "name": "Start each account name with the project abbreviation."
+      }
+    },
+    {
+      "id": "sandbox_accounts-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "How long will the test account stay active?",
+      "goal": [
+        "duration"
+      ],
+      "old": [
+        "duration",
+        "request",
+        "remind"
+      ],
+      "now": [
+        "duration"
+      ],
+      "text": {
+        "duration": "Test accounts remain active for fourteen days.",
+        "request": "A team lead requests a test account through the service portal.",
+        "remind": "The account owner receives a warning on the day before expiry."
+      }
+    },
+    {
+      "id": "sandbox_accounts-4",
+      "task": "job",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "What should come first in an account name?",
+      "goal": [
+        "name"
+      ],
+      "old": [
+        "name",
+        "remind",
+        "request"
+      ],
+      "now": [
+        "name",
+        "remind"
+      ],
+      "text": {
+        "name": "Start each account name with the project abbreviation.",
+        "remind": "The account owner receives a warning on the day before expiry.",
+        "request": "A team lead requests a test account through the service portal."
+      }
+    },
+    {
+      "id": "sandbox_accounts-5",
+      "task": "job",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "Can the sandbox account read production data?",
+      "goal": [
+        "access"
+      ],
+      "old": [
+        "access",
+        "name",
+        "cleanup"
+      ],
+      "now": [
+        "access"
+      ],
+      "text": {
+        "access": "A sandbox account has no access to the production database.",
+        "name": "Start each account name with the project abbreviation.",
+        "cleanup": "Expired accounts are removed in the nightly maintenance run."
+      }
+    },
+    {
+      "id": "sandbox_accounts-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "When will I be warned that my account is about to expire?",
+      "goal": [
+        "remind"
+      ],
+      "old": [
+        "cleanup",
+        "remind",
+        "duration"
+      ],
+      "now": [
+        "cleanup",
+        "remind"
+      ],
+      "text": {
+        "cleanup": "Expired accounts are removed in the nightly maintenance run.",
+        "remind": "The account owner receives a warning on the day before expiry.",
+        "duration": "Test accounts remain active for fourteen days."
+      }
+    },
+    {
+      "id": "sandbox_accounts-7",
+      "task": "job",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "Describe how to request an account and when expired ones are removed.",
+      "goal": [
+        "cleanup",
+        "request"
+      ],
+      "old": [
+        "cleanup",
+        "remind",
+        "request"
+      ],
+      "now": [
+        "cleanup",
+        "remind",
+        "request"
+      ],
+      "text": {
+        "cleanup": "Expired accounts are removed in the nightly maintenance run.",
+        "remind": "The account owner receives a warning on the day before expiry.",
+        "request": "A team lead requests a test account through the service portal."
+      }
+    },
+    {
+      "id": "sandbox_accounts-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "How many test accounts do I have?",
+      "goal": [],
+      "old": [
+        "duration",
+        "request",
+        "label"
+      ],
+      "now": [
+        "duration"
+      ],
+      "text": {
+        "duration": "Test accounts remain active for fourteen days.",
+        "request": "A team lead requests a test account through the service portal.",
+        "label": "I prefer names that end with the purpose of the test."
+      }
+    },
+    {
+      "id": "sandbox_accounts-9",
+      "task": "job",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "What time does nightly maintenance begin?",
+      "goal": [],
+      "old": [
+        "cleanup",
+        "remind"
+      ],
+      "now": [
+        "cleanup"
+      ],
+      "text": {
+        "cleanup": "Expired accounts are removed in the nightly maintenance run.",
+        "remind": "The account owner receives a warning on the day before expiry."
+      }
+    },
+    {
+      "id": "sandbox_accounts-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Sandbox accounts",
+      "q": "who owns the reporting sandbox",
+      "goal": [],
+      "old": [
+        "access"
+      ],
+      "now": [
+        "access"
+      ],
+      "text": {
+        "access": "A sandbox account has no access to the production database."
+      }
+    },
+    {
+      "id": "reading_minutes-1",
+      "task": "chat",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "Which part of the minutes do I like to see first?",
+      "goal": [
+        "section"
+      ],
+      "old": [
+        "section",
+        "save",
+        "template"
+      ],
+      "now": [
+        "section",
+        "save",
+        "template"
+      ],
+      "text": {
+        "section": "I like to read the action list before the discussion notes.",
+        "save": "Approved minutes go in the shared records folder under the current year.",
+        "template": "Use the meeting date as the title of the minutes."
+      }
+    },
+    {
+      "id": "reading_minutes-2",
+      "task": "job",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "What should the minutes be titled?",
+      "goal": [
+        "template"
+      ],
+      "old": [
+        "template",
+        "save",
+        "corrections"
+      ],
+      "now": [
+        "template",
+        "save",
+        "corrections"
+      ],
+      "text": {
+        "template": "Use the meeting date as the title of the minutes.",
+        "save": "Approved minutes go in the shared records folder under the current year.",
+        "corrections": "Send suggested corrections to the minute taker before the next meeting."
+      }
+    },
+    {
+      "id": "reading_minutes-3",
+      "task": "chat",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "how can I tell which questions are still open",
+      "goal": [
+        "mark"
+      ],
+      "old": [
+        "mark",
+        "save",
+        "section"
+      ],
+      "now": [
+        "mark"
+      ],
+      "text": {
+        "mark": "Prefix unresolved questions with an open circle.",
+        "save": "Approved minutes go in the shared records folder under the current year.",
+        "section": "I like to read the action list before the discussion notes."
+      }
+    },
+    {
+      "id": "reading_minutes-4",
+      "task": "job",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "Which details are required for each action item?",
+      "goal": [
+        "actions"
+      ],
+      "old": [
+        "actions",
+        "template",
+        "save"
+      ],
+      "now": [
+        "actions",
+        "save"
+      ],
+      "text": {
+        "actions": "Every action item names its owner and due date.",
+        "template": "Use the meeting date as the title of the minutes.",
+        "save": "Approved minutes go in the shared records folder under the current year."
+      }
+    },
+    {
+      "id": "reading_minutes-5",
+      "task": "job",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "How does the group approve the minutes?",
+      "goal": [
+        "accept"
+      ],
+      "old": [
+        "accept",
+        "save",
+        "corrections"
+      ],
+      "now": [
+        "accept",
+        "save",
+        "corrections"
+      ],
+      "text": {
+        "accept": "The group approves the previous minutes by a show of hands.",
+        "save": "Approved minutes go in the shared records folder under the current year.",
+        "corrections": "Send suggested corrections to the minute taker before the next meeting."
+      }
+    },
+    {
+      "id": "reading_minutes-6",
+      "task": "chat",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "Who should receive my suggested corrections?",
+      "goal": [
+        "corrections"
+      ],
+      "old": [
+        "corrections"
+      ],
+      "now": [
+        "corrections"
+      ],
+      "text": {
+        "corrections": "Send suggested corrections to the minute taker before the next meeting."
+      }
+    },
+    {
+      "id": "reading_minutes-7",
+      "task": "job",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "Give the filing location for approved minutes and the symbol for an open question.",
+      "goal": [
+        "save",
+        "mark"
+      ],
+      "old": [
+        "save",
+        "mark",
+        "accept"
+      ],
+      "now": [
+        "save",
+        "mark",
+        "accept"
+      ],
+      "text": {
+        "save": "Approved minutes go in the shared records folder under the current year.",
+        "mark": "Prefix unresolved questions with an open circle.",
+        "accept": "The group approves the previous minutes by a show of hands."
+      }
+    },
+    {
+      "id": "reading_minutes-8",
+      "task": "chat",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "How many questions are still unresolved?",
+      "goal": [],
+      "old": [
+        "mark"
+      ],
+      "now": [],
+      "text": {
+        "mark": "Prefix unresolved questions with an open circle."
+      }
+    },
+    {
+      "id": "reading_minutes-9",
+      "task": "job",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "What was the vote count at the last meeting?",
+      "goal": [],
+      "old": [
+        "template",
+        "corrections",
+        "accept"
+      ],
+      "now": [
+        "template",
+        "corrections",
+        "accept"
+      ],
+      "text": {
+        "template": "Use the meeting date as the title of the minutes.",
+        "corrections": "Send suggested corrections to the minute taker before the next meeting.",
+        "accept": "The group approves the previous minutes by a show of hands."
+      }
+    },
+    {
+      "id": "reading_minutes-10",
+      "task": "chat",
+      "language": "English",
+      "space": "Reading minutes",
+      "q": "when is my next meeting scheduled",
+      "goal": [],
+      "old": [
+        "corrections",
+        "template",
+        "save"
+      ],
+      "now": [
+        "corrections",
+        "template"
+      ],
+      "text": {
+        "corrections": "Send suggested corrections to the minute taker before the next meeting.",
+        "template": "Use the meeting date as the title of the minutes.",
+        "save": "Approved minutes go in the shared records folder under the current year."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-1",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "jenis proyektor apa yang saya sukai",
+      "goal": [
+        "jenis"
+      ],
+      "old": [
+        "jenis",
+        "kabel",
+        "ambil"
+      ],
+      "now": [
+        "jenis",
+        "kabel",
+        "ambil"
+      ],
+      "text": {
+        "jenis": "Saya senang memakai proyektor kecil yang mudah dibawa.",
+        "kabel": "Kabel penghubung tersedia di saku luar tas proyektor.",
+        "ambil": "Proyektor diambil di ruang perlengkapan dekat tangga."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-2",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Siapa yang menyetujui permintaan peminjaman?",
+      "goal": [
+        "izin"
+      ],
+      "old": [
+        "izin",
+        "ubah",
+        "ambil"
+      ],
+      "now": [
+        "izin",
+        "ubah"
+      ],
+      "text": {
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian.",
+        "ubah": "Perubahan jadwal dilaporkan lewat formulir peminjaman.",
+        "ambil": "Proyektor diambil di ruang perlengkapan dekat tangga."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-3",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Di mana saya mengambil proyektor?",
+      "goal": [
+        "ambil"
+      ],
+      "old": [
+        "jenis",
+        "kabel",
+        "ambil"
+      ],
+      "now": [
+        "jenis",
+        "kabel",
+        "ambil"
+      ],
+      "text": {
+        "jenis": "Saya senang memakai proyektor kecil yang mudah dibawa.",
+        "kabel": "Kabel penghubung tersedia di saku luar tas proyektor.",
+        "ambil": "Proyektor diambil di ruang perlengkapan dekat tangga."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-4",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Berapa hari batas peminjaman setiap unit?",
+      "goal": [
+        "waktu"
+      ],
+      "old": [
+        "waktu",
+        "izin",
+        "ubah"
+      ],
+      "now": [
+        "waktu",
+        "izin",
+        "ubah"
+      ],
+      "text": {
+        "waktu": "Setiap unit dapat dipinjam paling lama dua hari.",
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian.",
+        "ubah": "Perubahan jadwal dilaporkan lewat formulir peminjaman."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-5",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Di bagian mana kabel penghubung disimpan?",
+      "goal": [
+        "kabel"
+      ],
+      "old": [
+        "kabel",
+        "ambil",
+        "izin"
+      ],
+      "now": [
+        "kabel",
+        "ambil",
+        "izin"
+      ],
+      "text": {
+        "kabel": "Kabel penghubung tersedia di saku luar tas proyektor.",
+        "ambil": "Proyektor diambil di ruang perlengkapan dekat tangga.",
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-6",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Bagaimana saya melaporkan perubahan jadwal?",
+      "goal": [
+        "ubah"
+      ],
+      "old": [
+        "ubah",
+        "jenis",
+        "izin"
+      ],
+      "now": [
+        "ubah",
+        "jenis",
+        "izin"
+      ],
+      "text": {
+        "ubah": "Perubahan jadwal dilaporkan lewat formulir peminjaman.",
+        "jenis": "Saya senang memakai proyektor kecil yang mudah dibawa.",
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-7",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Jelaskan pemeriksaan saat pengembalian dan siapa yang memberi izin pinjam.",
+      "goal": [
+        "cek",
+        "izin"
+      ],
+      "old": [
+        "cek",
+        "ubah",
+        "izin"
+      ],
+      "now": [
+        "cek",
+        "ubah",
+        "izin"
+      ],
+      "text": {
+        "cek": "Petugas memeriksa kondisi lensa saat alat dikembalikan.",
+        "ubah": "Perubahan jadwal dilaporkan lewat formulir peminjaman.",
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-8",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Berapa unit yang tersedia hari ini?",
+      "goal": [],
+      "old": [
+        "waktu",
+        "jenis",
+        "kabel"
+      ],
+      "now": [
+        "waktu",
+        "jenis",
+        "kabel"
+      ],
+      "text": {
+        "waktu": "Setiap unit dapat dipinjam paling lama dua hari.",
+        "jenis": "Saya senang memakai proyektor kecil yang mudah dibawa.",
+        "kabel": "Kabel penghubung tersedia di saku luar tas proyektor."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-9",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "Jam berapa ruang perlengkapan dibuka?",
+      "goal": [],
+      "old": [
+        "ambil",
+        "izin",
+        "cek"
+      ],
+      "now": [
+        "ambil",
+        "izin",
+        "cek"
+      ],
+      "text": {
+        "ambil": "Proyektor diambil di ruang perlengkapan dekat tangga.",
+        "izin": "Permintaan peminjaman harus disetujui kepala bagian.",
+        "cek": "Petugas memeriksa kondisi lensa saat alat dikembalikan."
+      }
+    },
+    {
+      "id": "peminjaman_proyektor-10",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Peminjaman proyektor",
+      "q": "kapan terakhir saya meminjam alat ini",
+      "goal": [],
+      "old": [
+        "jenis",
+        "cek",
+        "ubah"
+      ],
+      "now": [
+        "jenis",
+        "cek",
+        "ubah"
+      ],
+      "text": {
+        "jenis": "Saya senang memakai proyektor kecil yang mudah dibawa.",
+        "cek": "Petugas memeriksa kondisi lensa saat alat dikembalikan.",
+        "ubah": "Perubahan jadwal dilaporkan lewat formulir peminjaman."
+      }
+    },
+    {
+      "id": "kursus_anyaman-1",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Apa yang ingin saya buat dari bambu?",
+      "goal": [
+        "hasil"
+      ],
+      "old": [
+        "hasil",
+        "sisa",
+        "bahan"
+      ],
+      "now": [
+        "hasil",
+        "sisa",
+        "bahan"
+      ],
+      "text": {
+        "hasil": "Saya ingin membuat tempat pensil dari bambu.",
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja.",
+        "bahan": "Peserta mendapat bahan latihan dari pengajar."
+      }
+    },
+    {
+      "id": "kursus_anyaman-2",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "siapa yang menyediakan bahan latihan",
+      "goal": [
+        "bahan"
+      ],
+      "old": [
+        "bahan",
+        "pola",
+        "pulang"
+      ],
+      "now": [
+        "bahan",
+        "pola",
+        "pulang"
+      ],
+      "text": {
+        "bahan": "Peserta mendapat bahan latihan dari pengajar.",
+        "pola": "Latihan awal menggunakan pola silang sederhana.",
+        "pulang": "Hasil latihan boleh dibawa pulang sesudah kelas."
+      }
+    },
+    {
+      "id": "kursus_anyaman-3",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Sampai kapan bilah bambu perlu direndam?",
+      "goal": [
+        "basah"
+      ],
+      "old": [
+        "basah",
+        "hasil",
+        "sisa"
+      ],
+      "now": [
+        "basah",
+        "hasil",
+        "sisa"
+      ],
+      "text": {
+        "basah": "Rendam bilah bambu sampai lentur sebelum dianyam.",
+        "hasil": "Saya ingin membuat tempat pensil dari bambu.",
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja."
+      }
+    },
+    {
+      "id": "kursus_anyaman-4",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Pola apa yang dipakai pada latihan pertama?",
+      "goal": [
+        "pola"
+      ],
+      "old": [
+        "pola",
+        "bahan",
+        "pulang"
+      ],
+      "now": [
+        "pola",
+        "bahan",
+        "pulang"
+      ],
+      "text": {
+        "pola": "Latihan awal menggunakan pola silang sederhana.",
+        "bahan": "Peserta mendapat bahan latihan dari pengajar.",
+        "pulang": "Hasil latihan boleh dibawa pulang sesudah kelas."
+      }
+    },
+    {
+      "id": "kursus_anyaman-5",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Berapa orang yang memakai satu gunting?",
+      "goal": [
+        "alat"
+      ],
+      "old": [
+        "alat",
+        "bahan",
+        "sisa"
+      ],
+      "now": [
+        "alat",
+        "bahan",
+        "sisa"
+      ],
+      "text": {
+        "alat": "Gunting dipakai bergantian oleh dua peserta.",
+        "bahan": "Peserta mendapat bahan latihan dari pengajar.",
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja."
+      }
+    },
+    {
+      "id": "kursus_anyaman-6",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Apakah saya boleh membawa pulang anyaman saya?",
+      "goal": [
+        "pulang"
+      ],
+      "old": [
+        "pulang",
+        "hasil",
+        "sisa"
+      ],
+      "now": [
+        "pulang",
+        "hasil",
+        "sisa"
+      ],
+      "text": {
+        "pulang": "Hasil latihan boleh dibawa pulang sesudah kelas.",
+        "hasil": "Saya ingin membuat tempat pensil dari bambu.",
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja."
+      }
+    },
+    {
+      "id": "kursus_anyaman-7",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Sebutkan tempat potongan bambu dan pola untuk pemula.",
+      "goal": [
+        "sisa",
+        "pola"
+      ],
+      "old": [
+        "sisa",
+        "pola",
+        "basah"
+      ],
+      "now": [
+        "sisa",
+        "pola",
+        "basah"
+      ],
+      "text": {
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja.",
+        "pola": "Latihan awal menggunakan pola silang sederhana.",
+        "basah": "Rendam bilah bambu sampai lentur sebelum dianyam."
+      }
+    },
+    {
+      "id": "kursus_anyaman-8",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Berapa biaya mengikuti satu kelas?",
+      "goal": [],
+      "old": [
+        "pulang",
+        "pola",
+        "sisa"
+      ],
+      "now": [],
+      "text": {
+        "pulang": "Hasil latihan boleh dibawa pulang sesudah kelas.",
+        "pola": "Latihan awal menggunakan pola silang sederhana.",
+        "sisa": "Kumpulkan potongan bambu di keranjang bawah meja."
+      }
+    },
+    {
+      "id": "kursus_anyaman-9",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "Hari apa pelatihan diadakan?",
+      "goal": [],
+      "old": [
+        "basah",
+        "pulang",
+        "pola"
+      ],
+      "now": [
+        "basah",
+        "pulang",
+        "pola"
+      ],
+      "text": {
+        "basah": "Rendam bilah bambu sampai lentur sebelum dianyam.",
+        "pulang": "Hasil latihan boleh dibawa pulang sesudah kelas.",
+        "pola": "Latihan awal menggunakan pola silang sederhana."
+      }
+    },
+    {
+      "id": "kursus_anyaman-10",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Kursus anyaman",
+      "q": "siapa nama pengajar saya",
+      "goal": [],
+      "old": [
+        "bahan",
+        "hasil",
+        "pola"
+      ],
+      "now": [
+        "bahan",
+        "hasil",
+        "pola"
+      ],
+      "text": {
+        "bahan": "Peserta mendapat bahan latihan dari pengajar.",
+        "hasil": "Saya ingin membuat tempat pensil dari bambu.",
+        "pola": "Latihan awal menggunakan pola silang sederhana."
+      }
+    },
+    {
+      "id": "loket_kereta-1",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "tempat duduk seperti apa yang saya pilih",
+      "goal": [
+        "kursi"
+      ],
+      "old": [
+        "kursi",
+        "cetak",
+        "anak"
+      ],
+      "now": [
+        "kursi",
+        "cetak",
+        "anak"
+      ],
+      "text": {
+        "kursi": "Saya lebih suka duduk di dekat jendela.",
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket."
+      }
+    },
+    {
+      "id": "loket_kereta-2",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Di mana penumpang mengambil nomor antrean?",
+      "goal": [
+        "nomor"
+      ],
+      "old": [
+        "nomor",
+        "anak",
+        "ubah"
+      ],
+      "now": [
+        "nomor",
+        "anak"
+      ],
+      "text": {
+        "nomor": "Ambil nomor antrean di mesin sebelah pintu masuk.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket.",
+        "ubah": "Perubahan jadwal perjalanan dilayani di loket tiga."
+      }
+    },
+    {
+      "id": "loket_kereta-3",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Bisa bayar dengan uang tunai di loket?",
+      "goal": [
+        "bayar"
+      ],
+      "old": [
+        "bayar",
+        "ubah",
+        "anak"
+      ],
+      "now": [
+        "bayar",
+        "ubah",
+        "anak"
+      ],
+      "text": {
+        "bayar": "Pembayaran di loket hanya bisa memakai kartu debit.",
+        "ubah": "Perubahan jadwal perjalanan dilayani di loket tiga.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket."
+      }
+    },
+    {
+      "id": "loket_kereta-4",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Kapan petugas mencetak tiket?",
+      "goal": [
+        "cetak"
+      ],
+      "old": [
+        "cetak",
+        "anak",
+        "tutup"
+      ],
+      "now": [
+        "cetak"
+      ],
+      "text": {
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket.",
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat."
+      }
+    },
+    {
+      "id": "loket_kereta-5",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Loket mana yang melayani perubahan jadwal?",
+      "goal": [
+        "ubah"
+      ],
+      "old": [
+        "ubah",
+        "bayar",
+        "cetak"
+      ],
+      "now": [
+        "ubah",
+        "cetak"
+      ],
+      "text": {
+        "ubah": "Perubahan jadwal perjalanan dilayani di loket tiga.",
+        "bayar": "Pembayaran di loket hanya bisa memakai kartu debit.",
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima."
+      }
+    },
+    {
+      "id": "loket_kereta-6",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Apakah anak berusia empat tahun harus membeli tiket?",
+      "goal": [
+        "anak"
+      ],
+      "old": [
+        "anak",
+        "tutup",
+        "cetak"
+      ],
+      "now": [
+        "anak",
+        "tutup",
+        "cetak"
+      ],
+      "text": {
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket.",
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat.",
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima."
+      }
+    },
+    {
+      "id": "loket_kereta-7",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Jelaskan batas waktu pembelian tiket dan cara pembayaran di loket.",
+      "goal": [
+        "tutup",
+        "bayar"
+      ],
+      "old": [
+        "bayar",
+        "anak",
+        "cetak"
+      ],
+      "now": [
+        "bayar",
+        "anak",
+        "cetak"
+      ],
+      "text": {
+        "bayar": "Pembayaran di loket hanya bisa memakai kartu debit.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket.",
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima.",
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat."
+      }
+    },
+    {
+      "id": "loket_kereta-8",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Berapa harga tiket saya?",
+      "goal": [],
+      "old": [
+        "kursi",
+        "anak",
+        "tutup"
+      ],
+      "now": [
+        "anak",
+        "tutup"
+      ],
+      "text": {
+        "kursi": "Saya lebih suka duduk di dekat jendela.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket.",
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat."
+      }
+    },
+    {
+      "id": "loket_kereta-9",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "Berapa penumpang yang mengantre sekarang?",
+      "goal": [],
+      "old": [
+        "tutup",
+        "cetak",
+        "ubah"
+      ],
+      "now": [
+        "tutup",
+        "cetak",
+        "ubah"
+      ],
+      "text": {
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat.",
+        "cetak": "Petugas mencetak tiket setelah pembayaran diterima.",
+        "ubah": "Perubahan jadwal perjalanan dilayani di loket tiga."
+      }
+    },
+    {
+      "id": "loket_kereta-10",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Loket kereta",
+      "q": "jam berapa kereta saya tiba",
+      "goal": [],
+      "old": [
+        "kursi",
+        "tutup",
+        "anak"
+      ],
+      "now": [
+        "kursi",
+        "tutup",
+        "anak"
+      ],
+      "text": {
+        "kursi": "Saya lebih suka duduk di dekat jendela.",
+        "tutup": "Penjualan tiket ditutup sepuluh menit sebelum kereta berangkat.",
+        "anak": "Anak di bawah lima tahun tidak perlu membeli tiket."
+      }
+    },
+    {
+      "id": "tim_penerjemah-1",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Gaya bahasa apa yang saya sukai untuk dialog?",
+      "goal": [
+        "gaya"
+      ],
+      "old": [
+        "gaya",
+        "akhir",
+        "kirim"
+      ],
+      "now": [
+        "gaya",
+        "akhir"
+      ],
+      "text": {
+        "gaya": "Saya lebih suka menerjemahkan percakapan dengan bahasa sehari-hari.",
+        "akhir": "Pemeriksaan terakhir menjadi tanggung jawab penyunting bahasa.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting."
+      }
+    },
+    {
+      "id": "tim_penerjemah-2",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "bagaimana editor membagi pekerjaan terjemahan",
+      "goal": [
+        "bagi"
+      ],
+      "old": [
+        "bagi",
+        "revisi",
+        "akhir"
+      ],
+      "now": [
+        "bagi"
+      ],
+      "text": {
+        "bagi": "Editor membagi dokumen berdasarkan bab.",
+        "revisi": "Setiap perubahan terjemahan dicatat dalam riwayat dokumen.",
+        "akhir": "Pemeriksaan terakhir menjadi tanggung jawab penyunting bahasa."
+      }
+    },
+    {
+      "id": "tim_penerjemah-3",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Di mana saya bisa mencari padanan kata?",
+      "goal": [
+        "istilah"
+      ],
+      "old": [
+        "istilah",
+        "gaya",
+        "kirim"
+      ],
+      "now": [
+        "istilah",
+        "gaya",
+        "kirim"
+      ],
+      "text": {
+        "istilah": "Gunakan padanan kata dari daftar istilah bersama.",
+        "gaya": "Saya lebih suka menerjemahkan percakapan dengan bahasa sehari-hari.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting."
+      }
+    },
+    {
+      "id": "tim_penerjemah-4",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Bagaimana kalimat yang belum jelas ditandai?",
+      "goal": [
+        "tanya"
+      ],
+      "old": [
+        "kirim",
+        "tanya",
+        "revisi"
+      ],
+      "now": [
+        "kirim",
+        "tanya",
+        "revisi"
+      ],
+      "text": {
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting.",
+        "tanya": "Tandai kalimat yang membingungkan dengan komentar di tepi halaman.",
+        "revisi": "Setiap perubahan terjemahan dicatat dalam riwayat dokumen."
+      }
+    },
+    {
+      "id": "tim_penerjemah-5",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Siapa yang bertanggung jawab atas pengecekan akhir?",
+      "goal": [
+        "akhir"
+      ],
+      "old": [
+        "akhir",
+        "kirim",
+        "tanya"
+      ],
+      "now": [
+        "akhir",
+        "kirim",
+        "tanya"
+      ],
+      "text": {
+        "akhir": "Pemeriksaan terakhir menjadi tanggung jawab penyunting bahasa.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting.",
+        "tanya": "Tandai kalimat yang membingungkan dengan komentar di tepi halaman."
+      }
+    },
+    {
+      "id": "tim_penerjemah-6",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Di mana saya bisa melihat catatan perubahan terjemahan?",
+      "goal": [
+        "revisi"
+      ],
+      "old": [
+        "revisi",
+        "gaya",
+        "kirim"
+      ],
+      "now": [
+        "revisi",
+        "gaya",
+        "kirim"
+      ],
+      "text": {
+        "revisi": "Setiap perubahan terjemahan dicatat dalam riwayat dokumen.",
+        "gaya": "Saya lebih suka menerjemahkan percakapan dengan bahasa sehari-hari.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting."
+      }
+    },
+    {
+      "id": "tim_penerjemah-7",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Sebutkan acuan pemilihan kata dan bentuk naskah yang dikirim.",
+      "goal": [
+        "istilah",
+        "kirim"
+      ],
+      "old": [
+        "kirim",
+        "istilah",
+        "tanya"
+      ],
+      "now": [
+        "kirim",
+        "istilah",
+        "tanya"
+      ],
+      "text": {
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting.",
+        "istilah": "Gunakan padanan kata dari daftar istilah bersama.",
+        "tanya": "Tandai kalimat yang membingungkan dengan komentar di tepi halaman."
+      }
+    },
+    {
+      "id": "tim_penerjemah-8",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Berapa halaman yang harus saya terjemahkan?",
+      "goal": [],
+      "old": [
+        "tanya",
+        "kirim",
+        "gaya"
+      ],
+      "now": [
+        "tanya",
+        "kirim",
+        "gaya"
+      ],
+      "text": {
+        "tanya": "Tandai kalimat yang membingungkan dengan komentar di tepi halaman.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting.",
+        "gaya": "Saya lebih suka menerjemahkan percakapan dengan bahasa sehari-hari."
+      }
+    },
+    {
+      "id": "tim_penerjemah-9",
+      "task": "job",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "Kapan naskah harus diserahkan?",
+      "goal": [],
+      "old": [
+        "kirim",
+        "istilah",
+        "revisi"
+      ],
+      "now": [
+        "kirim",
+        "istilah",
+        "revisi"
+      ],
+      "text": {
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting.",
+        "istilah": "Gunakan padanan kata dari daftar istilah bersama.",
+        "revisi": "Setiap perubahan terjemahan dicatat dalam riwayat dokumen."
+      }
+    },
+    {
+      "id": "tim_penerjemah-10",
+      "task": "chat",
+      "language": "Indonesian",
+      "space": "Tim penerjemah",
+      "q": "bab mana yang menjadi tugas saya",
+      "goal": [],
+      "old": [
+        "akhir",
+        "gaya",
+        "kirim"
+      ],
+      "now": [
+        "akhir",
+        "gaya",
+        "kirim"
+      ],
+      "text": {
+        "akhir": "Pemeriksaan terakhir menjadi tanggung jawab penyunting bahasa.",
+        "gaya": "Saya lebih suka menerjemahkan percakapan dengan bahasa sehari-hari.",
+        "kirim": "Naskah yang sudah disetujui dikirim sebagai dokumen yang bisa disunting."
+      }
+    }
+  ],
+  "old": {
+    "queries": 160,
+    "relevant_notes": 128,
+    "relevant_selected": 122,
+    "irrelevant_selected": 303,
+    "correct_abstentions": 1,
+    "no_match_queries": 48,
+    "correct_sets": 5,
+    "snippet_bytes": 24067,
+    "pct": "28.71%"
+  },
+  "now": {
+    "queries": 160,
+    "relevant_notes": 128,
+    "relevant_selected": 122,
+    "irrelevant_selected": 185,
+    "correct_abstentions": 9,
+    "no_match_queries": 48,
+    "correct_sets": 42,
+    "snippet_bytes": 17281,
+    "pct": "39.74%"
+  },
+  "suite": "memory_alignment_v18",
+  "digest": "eb2718f0da1dcc87ad274e270b941fed8cb178cc93db5634f5b7ae79dbedddea",
+  "variants": 752,
+  "policy": "Combined"
+}
