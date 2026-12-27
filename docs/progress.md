@@ -1,22 +1,26 @@
 # Threadkeep Implementation Progress & Resumption Record
 
-- **Current milestone** Per-job routing, local semantic search and cost measurement
+- **Current milestone** Behavioral alignment, local retrieval evaluation and private feedback
 - **Date:** 2026-12-27
 - **Python / uv:** CPython `3.13.5` / `uv 0.13.7`
 
-## Model routing and memory checks
+## Alignment, memory and model routing
+
+The [evaluation harness](architecture/alignment.md) checks evidence, authorization, budgets and untrusted memory. It evaluates retrieval candidates on labeled development questions, then checks a single finalist against reserved workspaces. Three successive trials caught lost matches. The local desktop stayed on `hybrid-3`. The final candidate found 84 of 89 relevant notes against the original 87. The original also returned results on 15 of 16 no-match questions.
+
+Explicit feedback is separate from global selection. On 32 paired questions using synthetic preferences, the preferred note ranked first 14 times before feedback and 32 times after reopening the database pool and encoder. Snippet content fell from 4,572 to 3,094 bytes. The [Mem0 report](../evals/reports/feedback_mem0.json) and [PostgreSQL report](../evals/reports/feedback_postgres.json) contain per-query IDs. Reader choices never authorize actions.
 
 The [desktop](architecture/decision-routing.md) supports primary and fallback selection on new jobs, retries, reviewed drafts and queued or safely paused jobs. The worker verifies each route and records attempts separately. [Saved notes](architecture/conversations.md#saved-memory) use PostgreSQL and optional local Mem0 retrieval.
 
 | Local check | Result |
 |---|---|
-| Workspace | Both locks checked, workspace synced, 95 files formatted, lint clean and 47 Python sources type checked. Alembic reached `0005_attempt_usage`. CLI help passed. |
-| Python | 82 passed in the standard suite. One additional test passed against the installed Mem0 ranker, checking a paraphrase, scope isolation and deletion. |
-| Desktop | 9 Chromium scenarios passed with PostgreSQL alone and with Mem0 enabled. 2 Rust tests passed. The Linux Tauri release build opened under WebKitGTK. A simulated Gemini rate limit fell back to Mistral Nano and reached approval. |
+| Workspace | Both locks checked, workspace synced, 115 files passed formatting, lint was clean, and 48 application and package sources plus 13 evaluation files passed strict type checking. Alembic upgraded, downgraded and returned to `0006_memory_feedback`. PostgreSQL reported 21 tables with forced row security. CLI help passed. |
+| Python | 119 passed in the standard suite. One additional test passed against the installed Mem0 ranker, checking a paraphrase, scope isolation and deletion. |
+| Desktop | 11 Chromium scenarios passed with PostgreSQL alone and again with Mem0 enabled. 2 Rust tests passed. The Linux Tauri release under WebKitGTK displayed the evaluation, saved and recalled a note, accepted Hide and omitted the note on the next query. |
 | Container | Read-only root filesystem, UID 10001, CLI, imports and migration to head passed. |
-| Recovery and evaluation | The mock inbox held one receipt after recovery with a Decimal drop of 0.027. Deterministic gates passed. [Request counts](../evals/reports/decision_costs.json) fell from five to two in each simulated route. |
+| Recovery and evaluation | The mock inbox held one receipt after recovery with a Decimal drop of 0.027. All 31 behavior controls passed. The semantic run reproduced 216 rankings and 160 additional reader lookups, including 32 controls each for jobs, other readers and reset. The live activation check rejected the candidate with exit 2. A simulated winner exercised activation and rollback in temporary storage. [Request counts](../evals/reports/decision_costs.json) fell from five to two in each simulated route. |
 | Load | [Three isolated fixture runs](architecture/benchmarks.md#local-routing-build) measured 7.18–7.80 jobs/s. Two missed the ingress p95 target. The initial series included an unrelated outbox backlog. |
-| Product site | The six desktop preview combinations worked at five widths from 320 to 1360 pixels. Both browser simulations finished with one delivery. |
+| Product site | All ten desktop preview combinations worked at five widths from 320 to 1360 pixels. Both browser simulations finished with one delivery. |
 
 The tests substitute local responses for live provider calls. No billing, provider quality, staging or production claims follow from them. The hosted [CI](../.github/workflows/ci.yml) and [Pages](../.github/workflows/pages.yml) workflows run independently.
 
