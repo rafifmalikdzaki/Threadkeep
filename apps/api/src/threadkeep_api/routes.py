@@ -38,6 +38,7 @@ class DecisionCatalog(BaseModel):
     default: DecisionChoice
     economy_available: bool
     memory_available: bool
+    memory_writable: bool
 
 
 def authorize_route(
@@ -90,6 +91,7 @@ def install_routes(
             default=default,
             economy_available=cfg.enable_deterministic_fast_path,
             memory_available="memory:read" in user.scopes,
+            memory_writable="memory:write" in user.scopes,
         )
 
     @app.put("/v1/jobs/{job_id}/decision-route")

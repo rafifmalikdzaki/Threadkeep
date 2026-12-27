@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 
 class ChatData(BaseModel):
@@ -23,6 +23,13 @@ class ChatMessage(ChatData):
     message: str = Field(min_length=1, max_length=12000, pattern=r"^[^\x00]+$")
     model_id: str = Field(default="fixture", min_length=1, max_length=80)
     intent: Literal["chat", "draft"] = "chat"
+    use_memory: StrictBool = False
+
+    @model_validator(mode="after")
+    def separate_drafts(self) -> ChatMessage:
+        if self.intent == "draft" and self.use_memory:
+            raise ValueError("Provide comparison inputs directly. Drafts cannot use saved notes.")
+        return self
 
 
 Score = Annotated[Decimal, Field(ge=0, le=1, allow_inf_nan=False)]
@@ -67,11 +74,17 @@ class Exchange(ChatData):
     answer: str
 
 
+class MemorySnippet(ChatData):
+    id: str
+    text: str = Field(max_length=320)
+
+
 class ChatContext(ChatData):
     message: str
     intent: Literal["chat", "draft"]
     history: list[Exchange]
     evidence: JobEvidence | None = None
+    untrusted_memory: list[MemorySnippet] | None = Field(default=None, max_length=3)
 
 
 class ChatResult(ChatData):

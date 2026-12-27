@@ -7,12 +7,15 @@ from uuid import uuid4
 import pytest
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
+from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.recall import LocalRanker
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
 from threadkeep_worker.activities import ThreadkeepActivities
+from threadkeep_worker.chat import ChatActivities
 
 pytestmark = pytest.mark.integration
 
@@ -189,3 +192,72 @@ async def test_semantic_ranker_rejects_untrusted_indices(response):
     ranker._process = child
     assert await ranker.rank("query", ["note"]) is None
     assert ranker._process is None
+
+
+async def test_chat_recall_is_explicit_private_and_excluded_from_later_history():
+    cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=False)
+    app = create_app(cfg)
+    tenant = "chat-recall-" + uuid4().hex
+    user = Principal(tenant_id=tenant, principal_id="reader")
+
+    def headers(who=user):
+        return {
+            "Authorization": "Bearer " + Authenticator(cfg).mint_local_dev_token(who),
+            "Idempotency-Key": "new",
+        }
+
+    async with (
+        LifespanManager(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", headers=headers()
+        ) as client,
+    ):
+        container = app.state.container
+        store = ConversationStore(container.db)
+        acts = ChatActivities(
+            cfg, container.repo, store, container.artifacts, recall=container.recall
+        )
+        private = await client.post("/v1/memory", json={"content": "My palette is marine blue."})
+        assert private.status_code == 201
+        other = user.model_copy(update={"principal_id": "other"})
+        await client.post(
+            "/v1/memory", headers=headers(other), json={"content": "My palette is bright red."}
+        )
+        start = "/v1/conversations"
+        request = {"message": "Which palette do I use?", "use_memory": True}
+        for invalid in [{**request, "intent": "draft"}, {**request, "use_memory": "true"}]:
+            assert (await client.post(start, json=invalid)).status_code == 422
+        limited = user.model_copy(update={"scopes": ("jobs:read", "jobs:write")})
+        assert (await client.post(start, json=request, headers=headers(limited))).status_code == 403
+        accepted = (await client.post(start, json=request)).json()
+        assert (await client.post(start, json=request)).json()["replayed"]
+        assert (await client.post(start, json={**request, "use_memory": False})).status_code == 409
+        thread = accepted["thread_id"]
+        args = {"tenant_id": tenant, "thread_id": thread, "turn_id": accepted["turn_id"]}
+        async with container.db.tenant_tx(tenant) as conn:
+            events = await conn.scalars(
+                text("SELECT payload FROM outbox_events WHERE tenant_id=:tid"), {"tid": tenant}
+            )
+            assert all(
+                "palette" not in str(event) and "marine" not in str(event) for event in events
+            )
+        await acts.reply_to_chat(args)
+        saved = (await client.get(start + "/" + thread)).json()["turns"][-1]
+        assert saved["use_memory"] and saved["memory_count"] == 1
+        assert "marine blue" in saved["answer"] and "bright red" not in saved["answer"]
+        assert saved["input_tokens"] == 0 and saved["output_tokens"] == 0
+        assert (await client.get(start + "/" + thread, headers=headers(other))).status_code == 404
+        next_turn = (
+            await client.post(
+                start + "/" + thread + "/turns",
+                json={"message": "Continue"},
+                headers={"Idempotency-Key": "two"},
+            )
+        ).json()
+        pending = await store.claim(tenant, thread, next_turn["turn_id"])
+        assert not pending["use_memory"] and not pending["history"]
+        await store.cancel(user, thread, next_turn["turn_id"])
+        async with container.db.tenant_tx(tenant) as conn:
+            await conn.execute(
+                text("DELETE FROM outbox_events WHERE tenant_id=:tid"), {"tid": tenant}
+            )

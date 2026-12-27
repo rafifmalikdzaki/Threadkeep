@@ -12,8 +12,9 @@ from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.chat_model import ChatAdapter, chat_models
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.conversations import ConversationStore
+from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import ThreadkeepRepository
-from threadkeep_core.chat import ChatContext, ChatModel, JobEvidence
+from threadkeep_core.chat import ChatContext, ChatModel, JobEvidence, MemorySnippet
 from threadkeep_core.ids import sha256_hex
 from threadkeep_core.models import ExperimentComparisonResult
 
@@ -25,7 +26,10 @@ class ChatActivities:
         repo: ThreadkeepRepository,
         store: ConversationStore,
         artifacts: LocalArtifactStore,
+        *,
+        recall: MemoryRecall | None = None,
     ) -> None:
+        self.recall = recall or MemoryRecall(repo, settings)
         self.settings = settings
         self.repo = repo
         self.store = store
@@ -90,7 +94,17 @@ class ChatActivities:
             )
             return
         evidence = await self.evidence(tenant, row["job_id"]) if row["job_id"] else None
+        snippets = None
+        if row["use_memory"] and row["intent"] == "chat":
+            notes = await self.recall.for_prompt(
+                tenant_id=tenant,
+                principal_id=row["owner_id"],
+                query=row["message"],
+                shared_only=False,
+            )
+            snippets = [MemorySnippet(id=note.memory_id, text=note.content) for note in notes]
         context = ChatContext(
+            untrusted_memory=snippets,
             message=row["message"],
             intent=row["intent"],
             history=row["history"],
@@ -107,12 +121,15 @@ class ChatActivities:
                 thread,
                 turn,
                 evidence=evidence,
+                memory_count=len(snippets or []),
                 unbilled=not option.live,
                 error="No usable reply was received. Check the provider before trying again."
                 + (" The charge is unknown." if option.live else ""),
             )
             return
-        await self.store.finish(tenant, thread, turn, result=result, evidence=evidence)
+        await self.store.finish(
+            tenant, thread, turn, result=result, evidence=evidence, memory_count=len(snippets or [])
+        )
 
     @activity.defn(name="interrupt_chat")
     async def interrupt_chat(self, args: dict[str, str]) -> None:

@@ -66,6 +66,8 @@ def fixture_reply(context: ChatContext) -> ChatResult:
         text += "Review the inputs and destination before starting the job."
     elif evidence:
         text = _about_job(context.message.casefold(), evidence)
+    elif context.untrusted_memory is not None:
+        text = ""
     else:
         text = (
             "Offline mode can prepare a comparison or summarize an open job. "
@@ -73,6 +75,13 @@ def fixture_reply(context: ChatContext) -> ChatResult:
             "To try a draft, choose **Draft job** and enter the dataset revision, baseline, "
             "candidate and threshold. You can fill in missing details before you start."
         )
+    if context.intent == "chat" and context.untrusted_memory is not None:
+        # Indent as literal Markdown so saved links cannot become active controls.
+        notes = "\n\n".join("    " + item.text for item in context.untrusted_memory)
+        summary = (
+            "Matching saved notes (unverified)\n\n" + notes if notes else "No matching saved notes."
+        )
+        text = (text + "\n\n" if text else "") + summary
     return ChatResult(
         reply=ChatReply(text=text, draft=draft),
         input_tokens=0,

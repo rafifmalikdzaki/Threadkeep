@@ -57,6 +57,8 @@ def install_chat(
         }
 
     def model(user: Principal, message: ChatMessage) -> ChatModelOption:
+        if message.use_memory and "memory:read" not in user.scopes:
+            raise HTTPException(403, "Saved notes require memory:read access.")
         selected = available(user).get(message.model_id)
         if not selected:
             raise HTTPException(422, "This model is unavailable. Select a configured model.")

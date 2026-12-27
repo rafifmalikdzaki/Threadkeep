@@ -52,7 +52,7 @@ async def serve_worker(
         non_idempotent_inbox=MockNonIdempotentInboxProvider(db, faults=effective_faults),
     )
     acts = ThreadkeepActivities(deps)
-    chats = ChatActivities(cfg, repo, ConversationStore(db), artifacts)
+    chats = ChatActivities(cfg, repo, ConversationStore(db), artifacts, recall=recall)
 
     client = await Client.connect(cfg.temporal_target, namespace=cfg.temporal_namespace)
 

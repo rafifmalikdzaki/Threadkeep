@@ -80,7 +80,9 @@ class ConversationStore:
         """Commit the turn, sequence, inbox and delivery intent together, even for turn one."""
         tenant = user.tenant_id
         ikey = "chat:" + payload_digest([user.principal_id, key])
-        digest = payload_digest([user.principal_id, thread_id, job_id, message.model_dump()])
+        # Keep pre-memory idempotency keys replayable when the new option is off.
+        payload = message.model_dump(exclude=None if message.use_memory else {"use_memory"})
+        digest = payload_digest([user.principal_id, thread_id, job_id, payload])
         args = {**_scope(user, thread_id), "ikey": ikey, "digest": digest, "job": job_id}
         async with self.db.tenant_tx(tenant) as conn:
             await lock_request(conn, tenant, ikey)
@@ -188,14 +190,15 @@ class ConversationStore:
                 workflow=workflow_id_for_thread(tenant, thread_id),
                 message=message.message,
                 intent=message.intent,
+                use_memory=message.use_memory,
                 model=model.id,
                 name=model.name,
             )
             await conn.execute(
                 text("""
                 INSERT INTO chat_turns (tenant_id, thread_id, turn_id, thread_seq, message,
-                    intent, model_id, model_name, status)
-                VALUES (:tid,:thread,:turn,:seq,:message,:intent,:model,:name,'queued')
+                    intent, model_id, model_name, status, use_memory)
+                VALUES (:tid,:thread,:turn,:seq,:message,:intent,:model,:name,'queued',:use_memory)
             """),
                 args,
             )
@@ -253,7 +256,7 @@ class ConversationStore:
                         await conn.execute(
                             text("""
                     SELECT turn_id, thread_seq, message, intent, model_id, model_name, status,
-                        answer, draft, evidence, error, input_tokens, output_tokens,
+                        answer, draft, evidence, error, input_tokens, output_tokens, use_memory, memory_count,
                         estimated_cost_usd::text, created_at, updated_at
                     FROM chat_turns WHERE tenant_id=:tid AND thread_id=:thread
                         AND (CAST(:before AS BIGINT) IS NULL OR thread_seq < :before)
@@ -342,7 +345,7 @@ class ConversationStore:
                 (
                     await conn.execute(
                         text("""
-                SELECT c.job_id, t.message, t.model_id, t.model_name, t.intent, t.status, t.thread_seq
+                SELECT c.job_id, c.owner_id, t.message, t.model_id, t.model_name, t.intent, t.status, t.thread_seq, t.use_memory
                 FROM conversations c JOIN chat_turns t USING (tenant_id, thread_id)
                 WHERE c.tenant_id=:tid AND c.thread_id=:thread AND t.turn_id=:turn
                 FOR UPDATE OF c, t
@@ -388,11 +391,13 @@ class ConversationStore:
             await _notify(conn, args)
             if error:
                 return None
+            # A reply may quote private notes. Keep it in the transcript, never
+            # silently include that exchange in a later prompt or another provider.
             history = (
                 await conn.execute(
                     text("""
                 SELECT message, answer FROM chat_turns
-                WHERE tenant_id=:tid AND thread_id=:thread AND status='completed' AND thread_seq < :seq
+                WHERE tenant_id=:tid AND thread_id=:thread AND status='completed' AND memory_count=0 AND thread_seq < :seq
                 ORDER BY thread_seq DESC LIMIT 10
             """),
                     {**args, "seq": row["thread_seq"]},
@@ -418,6 +423,7 @@ class ConversationStore:
         evidence: JobEvidence | None = None,
         error: str | None = None,
         unbilled: bool = False,
+        memory_count: int = 0,
     ) -> None:
         """Settle spend with the reply. A late answer never resurrects a stopped conversation."""
         if (result is None) == (error is None):
@@ -429,6 +435,7 @@ class ConversationStore:
             "turn": turn_id,
             "cost": cost,
             "settlement": "unknown" if cost is None else "reconciled",
+            "memory_count": memory_count,
         }
         async with self.db.tenant_tx(tenant_id) as conn:
             await conn.execute(
@@ -448,7 +455,7 @@ class ConversationStore:
                 text("""
                 UPDATE chat_turns SET status=:status, answer=:answer, draft=CAST(:draft AS jsonb),
                     evidence=CAST(:evidence AS jsonb), input_tokens=:input, output_tokens=:output,
-                    estimated_cost_usd=:cost, error=:error, updated_at=NOW()
+                    estimated_cost_usd=:cost, error=:error, memory_count=:memory_count, updated_at=NOW()
                 WHERE tenant_id=:tid AND thread_id=:thread AND turn_id=:turn AND status IN ('running','queued')
                 RETURNING 1
             """),

@@ -97,6 +97,11 @@ class CreateScheduleRequest(StrictRequest):
     objective: str = Field(min_length=1, max_length=2000)
 
 
+class MemoryQuery(StrictRequest):
+    q: str = Field(default="", max_length=512, pattern=r"^[^\x00]*$")
+    limit: int = Field(default=10, ge=1, le=50)
+
+
 class CreateMemoryRequest(StrictRequest):
     thread_id: str | None = None
     kind: MemoryKind = MemoryKind.SEMANTIC
@@ -837,6 +842,14 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
             ],
             "can_write": "memory:write" in principal.scopes,
         }
+
+    @app.post("/v1/memory/search")
+    async def query_memory(
+        body: MemoryQuery,
+        principal: Principal = Depends(require_scope("memory:read")),
+    ) -> dict[str, Any]:
+        # Desktop search terms stay out of HTTP access logs.
+        return await search_memory(body.q, body.limit, principal)
 
     @app.delete("/v1/memory/{memory_id}")
     async def delete_memory(

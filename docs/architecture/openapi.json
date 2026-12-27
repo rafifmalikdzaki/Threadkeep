@@ -2038,6 +2038,64 @@
         }
       }
     },
+    "/v1/memory/search": {
+      "post": {
+        "summary": "Query Memory",
+        "operationId": "query_memory_v1_memory_search_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Query Memory V1 Memory Search Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/memory/{memory_id}": {
       "delete": {
         "summary": "Delete Memory",
@@ -2370,6 +2428,11 @@
             ],
             "title": "Intent",
             "default": "chat"
+          },
+          "use_memory": {
+            "type": "boolean",
+            "title": "Use Memory",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -2588,6 +2651,10 @@
           "memory_available": {
             "type": "boolean",
             "title": "Memory Available"
+          },
+          "memory_writable": {
+            "type": "boolean",
+            "title": "Memory Writable"
           }
         },
         "type": "object",
@@ -2595,7 +2662,8 @@
           "models",
           "default",
           "economy_available",
-          "memory_available"
+          "memory_available",
+          "memory_writable"
         ],
         "title": "DecisionCatalog"
       },
@@ -2894,6 +2962,27 @@
         ],
         "title": "MemoryKind"
       },
+      "MemoryQuery": {
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[^\\x00]*$",
+            "title": "Q",
+            "default": ""
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MemoryQuery"
+      },
       "ModelOption": {
         "properties": {
           "id": {
@@ -3092,6 +3181,11 @@
             ],
             "title": "Intent",
             "default": "chat"
+          },
+          "use_memory": {
+            "type": "boolean",
+            "title": "Use Memory",
+            "default": false
           },
           "job_id": {
             "anyOf": [
