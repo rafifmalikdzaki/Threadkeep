@@ -1,0 +1,25 @@
+{
+  "threshold": "0.020",
+  "destination": "local-review",
+  "provider_mode": "idempotent",
+  "runs": [
+    {
+      "run_id": "example-baseline",
+      "model_name": "classifier-baseline",
+      "role": "baseline",
+      "dataset_revision": "ds-rev-2026-12",
+      "macro_f1": "0.792",
+      "recorded_at": "2026-12-27T00:00:00Z",
+      "artifact_digest": "sha256:a269e6f37debf2b998be901e664958d3479d49be94428d7d083af488ea348182"
+    },
+    {
+      "run_id": "example-candidate",
+      "model_name": "classifier-candidate",
+      "role": "candidate",
+      "dataset_revision": "ds-rev-2026-12",
+      "macro_f1": "0.765",
+      "recorded_at": "2026-12-27T00:00:00Z",
+      "artifact_digest": "sha256:d04d44c9fa8d79a43252967c83b68d47cd0cc43e46d9601abec10a82ae335f6e"
+    }
+  ]
+}

@@ -44,6 +44,7 @@ class ThreadkeepSettings:
     model_provider: str = "fixture"
     model_name: str = "fixture-deterministic-v1"
     enable_deterministic_fast_path: bool = True
+    enable_live_chat: bool = False
     openai_base_url: str = ""
     openai_api_key: str = field(default="", repr=False)
     gemini_api_key: str = field(default="", repr=False)
@@ -123,6 +124,7 @@ class ThreadkeepSettings:
             temporal_namespace=os.environ.get("THREADKEEP_TEMPORAL_NAMESPACE", "default"),
             model_provider=provider,
             model_name=os.environ.get("THREADKEEP_MODEL_NAME", default_model),
+            enable_live_chat=_env_bool("THREADKEEP_ENABLE_LIVE_CHAT"),
             enable_deterministic_fast_path=_env_bool(
                 "THREADKEEP_ENABLE_DETERMINISTIC_FAST_PATH", True
             ),

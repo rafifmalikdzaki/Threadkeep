@@ -8,6 +8,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
 
 
 @dataclass
@@ -159,6 +160,28 @@ class ThreadWorkflow:
                         model_queue=state.model_task_queue,
                         tools_queue=state.privileged_tools_task_queue,
                         retry_policy=bounded_retry,
+                    )
+
+            elif event.get("event_type") == "chat_turn":
+                ref = {
+                    "tenant_id": state.tenant_id,
+                    "thread_id": state.thread_id,
+                    "turn_id": str(event["job_id"]),
+                }
+                try:
+                    await workflow.execute_activity(
+                        "reply_to_chat",
+                        ref,
+                        task_queue=state.model_task_queue,
+                        start_to_close_timeout=timedelta(seconds=120),
+                        retry_policy=bounded_retry,
+                    )
+                except ActivityError:
+                    # A timeout must not leave the conversation blocked or kill its next turn.
+                    await workflow.execute_activity(
+                        "interrupt_chat",
+                        ref,
+                        start_to_close_timeout=timedelta(seconds=30),
                     )
 
             should_rotate = (
@@ -985,3 +1008,19 @@ class ThreadWorkflow:
             workflow.logger.warning(
                 "Post-completion memory consolidation failed; job remains completed."
             )
+
+
+@workflow.defn(name="ModelProbe")
+class ModelProbe:
+    """A user-initiated, bounded capability check on the dedicated model queue."""
+
+    @workflow.run
+    async def run(self, ref: dict[str, str]) -> dict[str, Any]:
+        result: dict[str, Any] = await workflow.execute_activity(
+            "probe_model",
+            ref,
+            task_queue=ref["model_queue"],
+            start_to_close_timeout=timedelta(seconds=40),
+            retry_policy=RetryPolicy(maximum_attempts=1),
+        )
+        return result

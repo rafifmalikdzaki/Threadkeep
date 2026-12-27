@@ -2531,6 +2531,21 @@ class ThreadkeepRepository:
                 .mappings()
                 .one()
             )
+            chat = (
+                (
+                    await conn.execute(
+                        text("""
+                SELECT COUNT(*) AS turns, COALESCE(SUM(input_tokens),0) AS inputs,
+                       COALESCE(SUM(output_tokens),0) AS outputs
+                FROM chat_turns WHERE tenant_id=:tid AND created_at >= date_trunc('day', NOW())
+                    AND status='completed'
+            """),
+                        {"tid": tenant_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
         actual = Decimal(str(b_row["actual_usd"]))
         reserved = Decimal(str(b_row["reserved_usd"]))
         unknown = Decimal(str(b_row["unknown_usd"]))
@@ -2543,8 +2558,10 @@ class ThreadkeepRepository:
             "remaining_usd": str(max(Decimal("0"), daily_limit - actual - reserved - unknown)),
             "max_concurrent_jobs": max_concurrent,
             "decision_count": int(d_row["decision_count"]),
-            "input_tokens": int(d_row["input_tokens"]),
-            "output_tokens": int(d_row["output_tokens"]),
+            "chat_turn_count": int(chat["turns"]),
+            "reservation_count": int(b_row["reservation_count"]),
+            "input_tokens": int(d_row["input_tokens"]) + int(chat["inputs"]),
+            "output_tokens": int(d_row["output_tokens"]) + int(chat["outputs"]),
         }
 
     async def list_quarantined_outbox(

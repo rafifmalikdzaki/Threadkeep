@@ -8,7 +8,7 @@ import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -30,12 +30,10 @@ from temporalio.client import (
 
 from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.auth import Authenticator, AuthError
+from threadkeep_adapters.chat_model import chat_models
 from threadkeep_adapters.config import ThreadkeepSettings
+from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.db import Database, to_psycopg_dsn
-from threadkeep_adapters.model import (
-    PydanticAIGeminiModelAdapter,
-    PydanticAIMistralModelAdapter,
-)
 from threadkeep_adapters.providers import MockIdempotentInboxProvider
 from threadkeep_adapters.repositories import (
     ApprovalConflictError,
@@ -49,6 +47,7 @@ from threadkeep_adapters.telemetry import (
     OUTBOX_LAG_SECONDS,
     configure_telemetry,
 )
+from threadkeep_api.chat import install_chat
 from threadkeep_core.ids import new_id, workflow_id_for_thread
 from threadkeep_core.models import (
     ApprovalStatus,
@@ -268,6 +267,15 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
         return _dep
 
+    install_chat(
+        app,
+        cfg,
+        ConversationStore(container.db),
+        container.repo,
+        container.broadcaster,
+        require_scope,
+    )
+
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok", "env": cfg.env}
@@ -306,54 +314,49 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
     @app.post("/v1/runtime/probe-model")
     async def probe_model(
-        provider: str | None = Query(default=None),
+        provider: Literal["mistral", "gemini", "openai_compatible"] | None = Query(default=None),
         model: str | None = Query(default=None),
-        _: Principal = Depends(require_scope("jobs:read")),
+        user: Principal = Depends(require_scope("chat:live")),
     ) -> dict[str, Any]:
-        target_provider = (
-            provider
-            or (cfg.model_provider if cfg.model_provider in {"mistral", "gemini"} else None)
-            or ("mistral" if cfg.mistral_api_key else "gemini")
+        option = next(
+            (
+                m
+                for m in chat_models(cfg).values()
+                if m.live
+                and (not provider or m.provider == provider)
+                and (not model or m.name == model)
+            ),
+            None,
         )
-
-        if target_provider == "mistral":
-            target_model = model or cfg.mistral_nano_model
-            if not cfg.mistral_api_key:
-                return {
-                    "ok": False,
-                    "provider": "mistral",
-                    "model": target_model,
-                    "detail": "MISTRAL_API_KEY / MISTRAL_API is not configured in .env",
-                }
-            m_adapter = PydanticAIMistralModelAdapter(
-                api_key=cfg.mistral_api_key,
-                model_name=target_model,
-                base_url=cfg.mistral_base_url,
+        if not option:
+            raise HTTPException(
+                422, "Enable live chat and configure the selected model on the API and worker."
             )
-            ok, detail = await m_adapter.probe_structured_output()
-            return {"ok": ok, "provider": "mistral", "model": target_model, "detail": detail}
-
-        target_model = model or cfg.gemini_model
-        if not cfg.gemini_api_key:
-            return {
-                "ok": False,
-                "provider": "gemini",
-                "model": target_model,
-                "detail": "GEMINI_API_KEY is not configured in .env",
-            }
-        g_adapter = PydanticAIGeminiModelAdapter(
-            api_key=cfg.gemini_api_key,
-            model_name=target_model,
-            thinking_level=cfg.gemini_thinking_level,
-        )
-        ok, detail = await g_adapter.probe_structured_output()
-        return {
-            "ok": ok,
-            "provider": "gemini",
-            "model": target_model,
-            "thinking_level": cfg.gemini_thinking_level,
-            "detail": detail,
-        }
+        await container.repo.ensure_tenant(user.tenant_id)
+        probe_id = new_id("probe")
+        try:
+            async with asyncio.timeout(50):
+                temporal = await TemporalClient.connect(
+                    cfg.temporal_target, namespace=cfg.temporal_namespace
+                )
+                result = await temporal.execute_workflow(
+                    "ModelProbe",
+                    {
+                        "tenant_id": user.tenant_id,
+                        "provider": option.provider,
+                        "name": option.name,
+                        "probe_id": probe_id,
+                        "model_queue": cfg.model_task_queue,
+                    },
+                    id=probe_id,
+                    task_queue=cfg.workflow_task_queue,
+                    execution_timeout=timedelta(seconds=45),
+                )
+        except Exception as exc:
+            raise HTTPException(
+                503, "Model check did not finish. Verify worker availability and usage."
+            ) from exc
+        return {"provider": option.provider, "model": option.name, **result}
 
     @app.post("/v1/dev/token")
     async def dev_token(
@@ -370,6 +373,10 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 tenant_id=tenant_id,
                 principal_id=principal_id,
                 roles=("admin", "operator"),
+                scopes=(
+                    *Principal(tenant_id=tenant_id, principal_id=principal_id).scopes,
+                    "chat:live",
+                ),
             )
         )
         return {"token": token, "tenant_id": tenant_id, "principal_id": principal_id}
@@ -413,6 +420,8 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1),
         principal: Principal = Depends(require_scope("jobs:write")),
     ) -> dict[str, Any]:
+        if body.thread_id.startswith("chat_"):
+            raise HTTPException(422, "The chat_ prefix is reserved for conversations.")
         try:
             res = await container.repo.submit_job_ingress(
                 tenant_id=principal.tenant_id,
@@ -695,6 +704,8 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         body: CreateScheduleRequest,
         principal: Principal = Depends(require_scope("schedules:write")),
     ) -> dict[str, Any]:
+        if body.thread_id.startswith("chat_"):
+            raise HTTPException(422, "The chat_ prefix is reserved for conversations.")
         await container.repo.ensure_tenant(principal.tenant_id)
         schedule_id = new_id("sched")
         row = await container.repo.create_schedule(
