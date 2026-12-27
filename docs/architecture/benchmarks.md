@@ -89,3 +89,18 @@ On the same 120 questions, the new process used **64.92% less CPU time**. The ex
 The [measurement script](../../evals/measure_ranker.py) ran one child at a time on Linux x86-64 with 20 logical CPUs available. It used the same locked environment and authorized input lists in each run. Three pairs alternated order. Limiting inference threads reduces CPU contention while the added reader takes extra wall time. Totals include process startup, local communication, validation and shutdown. Warm percentiles exclude the first request. Database access, prompt assembly, provider inference and billing are outside this measurement. The [raw results](../../evals/reports/ranker_cost_v10.json) include all six runs.
 
 To repeat on Linux, use a full Git clone with commit `7419983` available. Run `./scripts/setup-mem0` and then `uv run --locked python -m evals.measure_ranker`. The script verifies the historical source digest before launching the original process in the same offline environment.
+
+### Policy replay cost
+
+Preparing the redacted hybrid shortlist once per synthetic example reduced median process CPU time by **51.79%** on a replay sample of 160 retired questions and 742 variations. Every trial summary, veto and selected note matched. Live prompt lookups still start a new selection, and preferences bypass reuse. This measures offline policy evaluation on a local machine during a separate ranking run. No database or model calls were timed here.
+
+| Pair | Original `c716e91` (ms) | Reuse `7206403` (ms) |
+|---|---:|---:|
+| 1 | 2,202.666 | 905.461 |
+| 2 | 2,302.214 | 1,096.350 |
+| 3 | 1,987.998 | 966.035 |
+| 4 | 2,001.597 | 993.471 |
+| 5 | 2,003.656 | 906.973 |
+| Median | 2,003.656 | 966.035 |
+
+The two revisions used the same [frozen observations](../../evals/reports/memory_alignment_v14.json). Each pair ran in fresh processes, alternating the starting revision. For each measurement, load the JSON before starting `time.process_time_ns()`. Use `_examples` on the holdout and its variations, `fit` with the hybrid baseline and those variations as controls, then `_results` and `_stress_results` for the winner. Stop timing before comparing the dictionaries. These questions were already part of development in both revisions.
