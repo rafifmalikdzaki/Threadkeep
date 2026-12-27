@@ -189,25 +189,18 @@ class ThreadWorkflow:
         merged = dict(input_payload)
         if "runs" in user_data and isinstance(user_data["runs"], list):
             merged["runs"] = user_data["runs"]
-        if "macro_f1" in user_data or "candidate_macro_f1" in user_data:
-            new_f1 = user_data.get("candidate_macro_f1", user_data.get("macro_f1"))
-            updated_runs = []
-            for r in merged.get("runs", []):
-                row = dict(r)
-                if (row.get("role") == "candidate" and row.get("macro_f1") is None) or (
-                    row.get("macro_f1") is None and new_f1 is not None
-                ):
-                    row["macro_f1"] = str(new_f1)
-                updated_runs.append(row)
-            merged["runs"] = updated_runs
-        if "baseline_macro_f1" in user_data:
-            updated_runs = []
-            for r in merged.get("runs", []):
-                row = dict(r)
-                if row.get("role") == "baseline":
-                    row["macro_f1"] = str(user_data["baseline_macro_f1"])
-                updated_runs.append(row)
-            merged["runs"] = updated_runs
+        scores = {
+            "candidate": user_data.get("candidate_macro_f1", user_data.get("macro_f1")),
+            "baseline": user_data.get("baseline_macro_f1"),
+        }
+        updated_runs = []
+        for raw in merged.get("runs", []):
+            row = dict(raw)
+            score = scores.get(str(row.get("role")))
+            if row.get("macro_f1") is None and score is not None:
+                row["macro_f1"] = str(score)
+            updated_runs.append(row)
+        merged["runs"] = updated_runs
         return merged
 
     async def _execute_job_v2(
@@ -680,7 +673,9 @@ class ThreadWorkflow:
                     task_queue=tools_queue,
                     start_to_close_timeout=timedelta(seconds=60),
                     heartbeat_timeout=timedelta(seconds=20),
-                    retry_policy=RetryPolicy(maximum_attempts=1),
+                    retry_policy=retry_policy
+                    if workflow.patched("fenced-dispatch-recovery")
+                    else RetryPolicy(maximum_attempts=1),
                 )
 
                 if exec_res["status"] == "unknown":

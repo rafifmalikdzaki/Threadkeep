@@ -367,12 +367,14 @@ async def test_edge_cases_019_020_mismatch_missing_and_non_idempotent_reconcile(
             assert st_020_rec["operations"][0]["status"] == "unknown"
 
             # Restricted operator reconciliation marks operation confirmed without blind resend
+            log = await client.get("/v1/mock-inbox", headers={"Authorization": f"Bearer {token}"})
+            receipt = log.json()["items"][0]["receipt_id"]
             r_rec = await client.post(
                 f"/v1/operations/{op_id}/reconcile",
                 headers={"Authorization": f"Bearer {token}"},
                 json={
                     "status": "confirmed",
-                    "provider_receipt_id": "rcpt_verified_manual",
+                    "provider_receipt_id": receipt,
                     "note": "Verified in provider logs",
                 },
             )

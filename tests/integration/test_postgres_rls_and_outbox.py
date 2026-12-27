@@ -205,6 +205,9 @@ async def test_approval_db_clock_expiry_and_digest_rejection() -> None:
                 decision=ApprovalStatus.APPROVED,
             )
 
+        expired = await repo.get_approval(tenant_id=tid, approval_id=appr_exp.approval_id)
+        assert expired and expired.status == ApprovalStatus.EXPIRED
+
         # Fresh approval rejects changed payload digest
         appr_ok = await repo.create_approval(
             tenant_id=tid,

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
+import re
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlencode
@@ -41,14 +44,30 @@ class LocalArtifactStore:
         _ = content_type
         path = self._artifact_path(tenant_id, artifact_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(content)
+        # Readers should observe either a complete immutable file or no file at all.
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            staging = Path(temp.name)
+            try:
+                temp.write(content)
+                temp.flush()
+                os.fsync(temp.fileno())
+                os.link(staging, path)
+            except FileExistsError:
+                if path.read_bytes() != content:
+                    raise ValueError("Artifact IDs cannot be reused for changed content.") from None
+            finally:
+                staging.unlink(missing_ok=True)
         return f"sha256:{sha256_hex(content)}"
 
     async def get_bytes(self, *, tenant_id: str, artifact_id: str) -> bytes:
         path = self._artifact_path(tenant_id, artifact_id)
         if not path.is_file():
             raise FileNotFoundError(f"Artifact not found: {tenant_id}/{artifact_id}")
-        return path.read_bytes()
+        content = path.read_bytes()
+        digest = re.fullmatch(r"(?:comparison|draft)_job_[0-9a-f]{32}_([0-9a-f]{64})", artifact_id)
+        if digest and sha256_hex(content) != digest[1]:
+            raise ValueError("Stored evidence no longer matches its digest.")
+        return content
 
     def sign_access_url(
         self,

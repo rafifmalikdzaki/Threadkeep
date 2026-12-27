@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from threadkeep_adapters.db import Database
 from threadkeep_core.ids import (
@@ -37,6 +37,18 @@ from threadkeep_runtime.memory import reciprocal_rank_fusion
 
 class IdempotencyConflictError(Exception):
     """Raised when an idempotency key is reused with a different payload (HTTP 409)."""
+
+
+class ReconciliationConflictError(Exception):
+    """The requested resolution does not agree with the ledger or provider evidence."""
+
+
+async def lock_request(conn: AsyncConnection, tenant_id: str, key: str) -> None:
+    """Serialize simultaneous retries, including the first request before an inbox row exists."""
+    await conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+        {"scope": payload_digest([tenant_id, key])},
+    )
 
 
 class OptimisticConcurrencyError(Exception):
@@ -126,12 +138,16 @@ class ThreadkeepRepository:
             "input_payload": input_payload,
             "parent_job_id": parent_job_id,
         }
+        # Preserve the canonical digest of existing submissions and default retries.
+        if effect_reuse_policy != "reuse_confirmed":
+            canonical["effect_reuse_policy"] = effect_reuse_policy
         digest = payload_digest(canonical)
         wf_id = workflow_id_for_thread(tenant_id, thread_id)
 
         await self.ensure_tenant(tenant_id)
 
         async with self._db.tenant_tx(tenant_id) as conn:
+            await lock_request(conn, tenant_id, idempotency_key)
             existing = (
                 (
                     await conn.execute(
@@ -223,6 +239,10 @@ class ThreadkeepRepository:
                     "created_by": principal_id,
                 },
             )
+
+            if parent_job_id and effect_reuse_policy == "reuse_confirmed":
+                # The relay must never observe a retry without its confirmed receipts.
+                await self._inherit_receipts(conn, tenant_id, parent_job_id, job_id)
 
             initial_checkpoint = Checkpoint(
                 objective=objective,
@@ -363,6 +383,7 @@ class ThreadkeepRepository:
         digest = payload_digest({"job_id": job_id, "event_type": event_type, "payload": payload})
 
         async with self._db.tenant_tx(tenant_id) as conn:
+            await lock_request(conn, tenant_id, idempotency_key)
             existing = (
                 (
                     await conn.execute(
@@ -784,6 +805,24 @@ class ThreadkeepRepository:
                 },
             )
 
+            if rule.target in TERMINAL_JOB_STATUSES or event == TransitionEvent.APPROVAL_EXPIRED:
+                # Expiring the review and closing unclaimed writes belongs to the
+                # same transaction as the job state. Keep unknown receipts intact.
+                await conn.execute(
+                    text("""
+                    UPDATE approvals SET status = 'expired', decided_at = NOW()
+                    WHERE tenant_id = :tid AND job_id = :jid AND status = 'pending'
+                """),
+                    {"tid": tenant_id, "jid": job_id},
+                )
+                await conn.execute(
+                    text("""
+                    UPDATE operations SET status = 'rejected', updated_at = NOW()
+                    WHERE tenant_id = :tid AND job_id = :jid AND status IN ('proposed', 'authorized')
+                """),
+                    {"tid": tenant_id, "jid": job_id},
+                )
+
             updated_cp = checkpoint.model_copy(update={"wake_condition": wake_condition})
             await conn.execute(
                 text(
@@ -1012,9 +1051,9 @@ class ThreadkeepRepository:
             return self._row_to_operation(row)
 
     async def claim_operation_for_dispatch(
-        self, *, tenant_id: str, operation_id: str
-    ) -> tuple[OperationRecord, int]:
-        """Conditionally claim an authorized operation, incrementing its fencing token."""
+        self, *, tenant_id: str, operation_id: str, allow_reclaim: bool = False
+    ) -> tuple[OperationRecord, int | None]:
+        """Only a new dispatch claim earns a token. Reclaim requires provider idempotency."""
         async with self._db.tenant_tx(tenant_id) as conn:
             row = (
                 (
@@ -1027,11 +1066,11 @@ class ThreadkeepRepository:
                             updated_at = NOW()
                         WHERE tenant_id = :tid
                           AND operation_id = :oid
-                          AND status IN ('authorized', 'dispatching')
+                          AND (status = 'authorized' OR (:reclaim AND status = 'dispatching'))
                         RETURNING *
                         """
                         ),
-                        {"tid": tenant_id, "oid": operation_id},
+                        {"tid": tenant_id, "oid": operation_id, "reclaim": allow_reclaim},
                     )
                 )
                 .mappings()
@@ -1052,7 +1091,7 @@ class ThreadkeepRepository:
                 )
                 if cur is None:
                     raise ValueError(f"Operation not found: {operation_id}")
-                return self._row_to_operation(cur), int(cur["fencing_token"])
+                return self._row_to_operation(cur), None
 
             fencing = int(row["fencing_token"])
             attempt_count_row = (
@@ -1114,6 +1153,7 @@ class ThreadkeepRepository:
                         WHERE tenant_id = :tid
                           AND operation_id = :oid
                           AND fencing_token = :ftok
+                          AND status = 'dispatching'
                         RETURNING *
                         """
                         ),
@@ -1215,7 +1255,6 @@ class ThreadkeepRepository:
         ttl_seconds: int = 86400,
     ) -> ApprovalRecord:
         approval_id = new_id("appr")
-        expires_at = datetime.now(UTC) + timedelta(seconds=ttl_seconds)
         async with self._db.tenant_tx(tenant_id) as conn:
             existing = (
                 (
@@ -1248,7 +1287,7 @@ class ThreadkeepRepository:
                         VALUES (
                             :tid, :aid, :jid, :oid, :tname,
                             :dest, :digest, :preview, :rationale,
-                            :decline, :pver, 'pending', :exp
+                            :decline, :pver, 'pending', NOW() + :ttl * INTERVAL '1 second'
                         )
                         RETURNING *
                         """
@@ -1265,7 +1304,7 @@ class ThreadkeepRepository:
                             "rationale": rationale,
                             "decline": decline_consequences,
                             "pver": policy_version,
-                            "exp": expires_at,
+                            "ttl": ttl_seconds,
                         },
                     )
                 )
@@ -1289,181 +1328,222 @@ class ThreadkeepRepository:
             raise ValueError("Decision must be 'approved' or 'denied'")
 
         async with self._db.tenant_tx(tenant_id) as conn:
-            row = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        SELECT a.*, (a.expires_at <= NOW()) AS is_expired, j.thread_id
-                        FROM approvals a
-                        JOIN jobs j ON j.tenant_id = a.tenant_id AND j.job_id = a.job_id
-                        WHERE a.tenant_id = :tid AND a.approval_id = :aid
-                        FOR UPDATE OF a
-                        """
-                        ),
-                        {"tid": tenant_id, "aid": approval_id},
-                    )
-                )
-                .mappings()
-                .first()
+            result = await self._decide_approval(
+                conn,
+                tenant_id=tenant_id,
+                approval_id=approval_id,
+                reviewer_id=reviewer_id,
+                decision=decision,
+                expected_payload_digest=expected_payload_digest,
+                note=note,
             )
-            if row is None:
-                raise ApprovalConflictError(f"Approval not found: {approval_id}")
+        if result.status == ApprovalStatus.EXPIRED:
+            # Report the conflict after commit so the expired state survives.
+            raise ApprovalConflictError(f"Approval {approval_id} expired at database time.")
+        return result
 
-            if row["status"] != ApprovalStatus.PENDING.value:
-                raise ApprovalConflictError(
-                    f"Approval {approval_id} already finalized with status '{row['status']}'."
-                )
-
-            if expected_payload_digest and row["payload_digest"] != expected_payload_digest:
-                raise ApprovalConflictError(
-                    f"Payload digest mismatch for approval {approval_id}; fresh approval required."
-                )
-
-            if bool(row["is_expired"]):
+    async def _decide_approval(
+        self,
+        conn: AsyncConnection,
+        *,
+        tenant_id: str,
+        approval_id: str,
+        reviewer_id: str,
+        decision: ApprovalStatus,
+        expected_payload_digest: str | None,
+        note: str | None,
+    ) -> ApprovalRecord:
+        row = (
+            (
                 await conn.execute(
                     text(
                         """
-                        UPDATE approvals
-                        SET status = 'expired', decided_at = NOW()
-                        WHERE tenant_id = :tid AND approval_id = :aid
-                        """
+                    SELECT a.*, (a.expires_at <= NOW()) AS is_expired, j.thread_id
+                    FROM approvals a
+                    JOIN jobs j ON j.tenant_id = a.tenant_id AND j.job_id = a.job_id
+                    WHERE a.tenant_id = :tid AND a.approval_id = :aid
+                    FOR UPDATE OF a
+                    """
                     ),
                     {"tid": tenant_id, "aid": approval_id},
                 )
-                raise ApprovalConflictError(f"Approval {approval_id} expired at database time.")
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise ApprovalConflictError(f"Approval not found: {approval_id}")
 
-            updated = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        UPDATE approvals
-                        SET status = :status,
-                            reviewer_id = :reviewer,
-                            decision_note = :note,
-                            decided_at = NOW()
-                        WHERE tenant_id = :tid AND approval_id = :aid
-                        RETURNING *
+        if row["status"] != ApprovalStatus.PENDING.value:
+            raise ApprovalConflictError(
+                f"Approval {approval_id} already finalized with status '{row['status']}'."
+            )
+
+        if expected_payload_digest and row["payload_digest"] != expected_payload_digest:
+            raise ApprovalConflictError(
+                f"Payload digest mismatch for approval {approval_id}; fresh approval required."
+            )
+
+        if bool(row["is_expired"]):
+            expired = await conn.execute(
+                text("""
+                    UPDATE approvals SET status = 'expired', decided_at = NOW()
+                    WHERE tenant_id = :tid AND approval_id = :aid RETURNING *
+                """),
+                {"tid": tenant_id, "aid": approval_id},
+            )
+            return self._row_to_approval(expired.mappings().one())
+
+        updated = (
+            (
+                await conn.execute(
+                    text(
                         """
-                        ),
-                        {
-                            "tid": tenant_id,
-                            "aid": approval_id,
-                            "status": decision.value,
-                            "reviewer": reviewer_id,
-                            "note": note,
-                        },
-                    )
-                )
-                .mappings()
-                .one()
-            )
-
-            op_status = (
-                OperationStatus.AUTHORIZED.value
-                if decision == ApprovalStatus.APPROVED
-                else OperationStatus.REJECTED.value
-            )
-            await conn.execute(
-                text(
+                    UPDATE approvals
+                    SET status = :status,
+                        reviewer_id = :reviewer,
+                        decision_note = :note,
+                        decided_at = NOW()
+                    WHERE tenant_id = :tid AND approval_id = :aid
+                    RETURNING *
                     """
-                    UPDATE operations
-                    SET status = :op_status, updated_at = NOW()
-                    WHERE tenant_id = :tid AND operation_id = :oid AND status = 'proposed'
-                    """
-                ),
-                {"tid": tenant_id, "oid": str(row["operation_id"]), "op_status": op_status},
-            )
-
-            # Wake workflow atomically through the outbox in the same transaction
-            thread_id = str(row["thread_id"])
-            wf_id = workflow_id_for_thread(tenant_id, thread_id)
-            seq_row = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        UPDATE threads
-                        SET next_seq = next_seq + 1, updated_at = NOW()
-                        WHERE tenant_id = :tid AND thread_id = :thid
-                        RETURNING next_seq
-                        """
-                        ),
-                        {"tid": tenant_id, "thid": thread_id},
-                    )
+                    ),
+                    {
+                        "tid": tenant_id,
+                        "aid": approval_id,
+                        "status": decision.value,
+                        "reviewer": reviewer_id,
+                        "note": note,
+                    },
                 )
-                .mappings()
-                .one()
             )
-            thread_seq = int(seq_row["next_seq"])
-            event_id = new_id("evt")
-            event_type = (
+            .mappings()
+            .one()
+        )
+
+        op_status = (
+            OperationStatus.AUTHORIZED.value
+            if decision == ApprovalStatus.APPROVED
+            else OperationStatus.REJECTED.value
+        )
+        op = await conn.execute(
+            text("""
+                UPDATE operations SET status = :op_status, updated_at = NOW()
+                WHERE tenant_id = :tid AND operation_id = :oid AND job_id = :jid
+                  AND status = 'proposed' AND args_digest = :digest
+                  AND tool_name = :tool AND destination = :dest
+                RETURNING operation_id
+                """),
+            {
+                "tid": tenant_id,
+                "oid": row["operation_id"],
+                "jid": row["job_id"],
+                "op_status": op_status,
+                "digest": row["payload_digest"],
+                "tool": row["tool_name"],
+                "dest": row["destination"],
+            },
+        )
+        if op.scalar_one_or_none() is None:
+            raise ApprovalConflictError("Operation changed. A new approval is required.")
+
+        await self._queue_review_event(
+            conn,
+            tenant_id=tenant_id,
+            thread_id=row["thread_id"],
+            job_id=row["job_id"],
+            event_type=(
                 "approval_approved" if decision == ApprovalStatus.APPROVED else "approval_denied"
-            )
-            envelope = {
-                "event_id": event_id,
-                "tenant_id": tenant_id,
-                "thread_id": thread_id,
-                "job_id": str(row["job_id"]),
-                "thread_seq": thread_seq,
-                "event_type": event_type,
-                "payload": {
-                    "approval_id": approval_id,
-                    "operation_id": str(row["operation_id"]),
-                    "reviewer_id": reviewer_id,
-                    "decision": decision.value,
-                },
-            }
-            await conn.execute(
-                text(
-                    """
-                    INSERT INTO outbox_events (
-                        tenant_id, thread_id, job_id, workflow_id, event_id,
-                        thread_seq, signal_name, payload, status
-                    )
-                    VALUES (
-                        :tid, :thid, :jid, :wfid, :eid,
-                        :seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
-                    )
-                    """
-                ),
-                {
-                    "tid": tenant_id,
-                    "thid": thread_id,
-                    "jid": str(row["job_id"]),
-                    "wfid": wf_id,
-                    "eid": event_id,
-                    "seq": thread_seq,
-                    "payload": json.dumps(envelope),
-                },
-            )
+            ),
+            payload={
+                "approval_id": approval_id,
+                "operation_id": row["operation_id"],
+                "reviewer_id": reviewer_id,
+                "decision": decision.value,
+            },
+        )
+        await conn.execute(
+            text(
+                """
+                INSERT INTO audit_log (
+                    tenant_id, principal_id, action, resource_type, resource_id, outcome, metadata
+                )
+                VALUES (
+                    :tid, :pid, :action, 'approval', :rid, :outcome, CAST(:meta AS JSONB)
+                )
+                """
+            ),
+            {
+                "tid": tenant_id,
+                "pid": reviewer_id,
+                "action": f"approval.{decision.value}",
+                "rid": approval_id,
+                "outcome": decision.value,
+                "meta": json.dumps({"operation_id": str(row["operation_id"])}),
+            },
+        )
+        return self._row_to_approval(updated)
 
+    @staticmethod
+    async def _queue_review_event(
+        conn: AsyncConnection,
+        *,
+        tenant_id: str,
+        thread_id: str,
+        job_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Persist each wake with the decision, its sequence and a matching relay envelope."""
+        seq = (
             await conn.execute(
-                text(
-                    """
-                    INSERT INTO audit_log (
-                        tenant_id, principal_id, action, resource_type, resource_id, outcome, metadata
-                    )
-                    VALUES (
-                        :tid, :pid, :action, 'approval', :rid, :outcome, CAST(:meta AS JSONB)
-                    )
-                    """
-                ),
-                {
-                    "tid": tenant_id,
-                    "pid": reviewer_id,
-                    "action": f"approval.{decision.value}",
-                    "rid": approval_id,
-                    "outcome": decision.value,
-                    "meta": json.dumps({"operation_id": str(row["operation_id"])}),
-                },
+                text("""
+            UPDATE threads SET next_seq = next_seq + 1, updated_at = NOW()
+            WHERE tenant_id = :tid AND thread_id = :thid RETURNING next_seq
+        """),
+                {"tid": tenant_id, "thid": thread_id},
             )
-            await conn.execute(
-                text("SELECT pg_notify('threadkeep_outbox', :wfid)"),
-                {"wfid": wf_id},
+        ).scalar_one()
+        envelope = {
+            "event_id": new_id("evt"),
+            "tenant_id": tenant_id,
+            "thread_id": thread_id,
+            "job_id": job_id,
+            "thread_seq": seq,
+            "event_type": event_type,
+            "payload": payload,
+        }
+        values = {
+            **envelope,
+            "workflow_id": workflow_id_for_thread(tenant_id, thread_id),
+            "digest": payload_digest(envelope),
+            "payload": json.dumps(envelope),
+        }
+        await conn.execute(
+            text("""
+            INSERT INTO inbox_events (
+                tenant_id, event_id, thread_id, job_id, thread_seq,
+                idempotency_key, payload_digest, event_type, payload
+            ) VALUES (
+                :tenant_id, :event_id, :thread_id, :job_id, :thread_seq,
+                :event_id, :digest, :event_type, CAST(:payload AS JSONB)
             )
-            return self._row_to_approval(updated)
+        """),
+            values,
+        )
+        await conn.execute(
+            text("""
+            INSERT INTO outbox_events (
+                tenant_id, thread_id, job_id, workflow_id, event_id,
+                thread_seq, signal_name, payload, status
+            ) VALUES (
+                :tenant_id, :thread_id, :job_id, :workflow_id, :event_id,
+                :thread_seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
+            )
+        """),
+            values,
+        )
+        await conn.execute(text("SELECT pg_notify('threadkeep_outbox', :workflow_id)"), values)
 
     async def get_approval(self, *, tenant_id: str, approval_id: str) -> ApprovalRecord | None:
         async with self._db.tenant_tx(tenant_id) as conn:
@@ -1684,66 +1764,99 @@ class ThreadkeepRepository:
     ) -> str:
         """Atomically reserve spend before inference, enforcing daily tenant cap."""
         async with self._db.tenant_tx(tenant_id) as conn:
-            existing = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        SELECT reservation_id
-                        FROM budget_reservations
-                        WHERE tenant_id = :tid AND job_id = :jid AND decision_id = :did
-                        """
-                        ),
-                        {"tid": tenant_id, "jid": job_id, "did": decision_id},
-                    )
-                )
-                .mappings()
-                .first()
+            return await self.reserve_in_transaction(
+                conn,
+                tenant_id=tenant_id,
+                job_id=job_id,
+                decision_id=decision_id,
+                amount_usd=amount_usd,
+                daily_limit_usd=daily_limit_usd,
             )
-            if existing is not None:
-                return str(existing["reservation_id"])
 
-            spent_row = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                        SELECT COALESCE(SUM(COALESCE(actual_usd, reserved_usd)), 0) AS total_usd
-                        FROM budget_reservations
-                        WHERE tenant_id = :tid AND created_at >= date_trunc('day', NOW())
-                        """
-                        ),
-                        {"tid": tenant_id},
-                    )
-                )
-                .mappings()
-                .one()
-            )
-            total_today = Decimal(str(spent_row["total_usd"]))
-            if total_today + amount_usd > daily_limit_usd:
-                raise ValueError(
-                    f"Daily tenant spend limit exceeded ({total_today + amount_usd} > {daily_limit_usd})"
-                )
-
-            res_id = new_id("bud")
+    @staticmethod
+    async def reserve_in_transaction(
+        conn: AsyncConnection,
+        *,
+        tenant_id: str,
+        job_id: str,
+        decision_id: str,
+        amount_usd: Decimal,
+        daily_limit_usd: Decimal | None = None,
+    ) -> str:
+        # Serialize the cap check and insert across every worker sharing this tenant.
+        if amount_usd < 0:
+            raise ValueError("A reservation cannot be negative.")
+        configured = (
             await conn.execute(
                 text(
-                    """
-                    INSERT INTO budget_reservations (
-                        tenant_id, reservation_id, job_id, decision_id, reserved_usd, status
-                    )
-                    VALUES (:tid, :rid, :jid, :did, :amt, 'reserved')
-                    """
+                    "SELECT daily_spend_limit_usd FROM tenants WHERE tenant_id=:tid FOR NO KEY UPDATE"
                 ),
-                {
-                    "tid": tenant_id,
-                    "rid": res_id,
-                    "jid": job_id,
-                    "did": decision_id,
-                    "amt": amount_usd,
-                },
+                {"tid": tenant_id},
             )
-            return res_id
+        ).scalar_one()
+        daily_limit_usd = (
+            configured if daily_limit_usd is None else min(configured, daily_limit_usd)
+        )
+        existing = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT reservation_id
+                    FROM budget_reservations
+                    WHERE tenant_id = :tid AND job_id = :jid AND decision_id = :did
+                    """
+                    ),
+                    {"tid": tenant_id, "jid": job_id, "did": decision_id},
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if existing is not None:
+            return str(existing["reservation_id"])
+
+        spent_row = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                    SELECT COALESCE(SUM(COALESCE(actual_usd, reserved_usd)), 0) AS total_usd
+                    FROM budget_reservations
+                    WHERE tenant_id = :tid AND created_at >= date_trunc('day', NOW())
+                    """
+                    ),
+                    {"tid": tenant_id},
+                )
+            )
+            .mappings()
+            .one()
+        )
+        total_today = Decimal(str(spent_row["total_usd"]))
+        if total_today + amount_usd > daily_limit_usd:
+            raise ValueError(
+                f"Daily tenant spend limit exceeded ({total_today + amount_usd} > {daily_limit_usd})"
+            )
+
+        res_id = new_id("bud")
+        await conn.execute(
+            text(
+                """
+                INSERT INTO budget_reservations (
+                    tenant_id, reservation_id, job_id, decision_id, reserved_usd, status
+                )
+                VALUES (:tid, :rid, :jid, :did, :amt, 'reserved')
+                """
+            ),
+            {
+                "tid": tenant_id,
+                "rid": res_id,
+                "jid": job_id,
+                "did": decision_id,
+                "amt": amount_usd,
+            },
+        )
+        return res_id
 
     async def reconcile_budget(
         self, *, tenant_id: str, reservation_id: str, actual_usd: Decimal | None
@@ -2000,6 +2113,16 @@ class ThreadkeepRepository:
 
         return {
             "job": job.model_dump(mode="json"),
+            "comparison_ref": next(
+                (
+                    ref
+                    for ref in reversed(cp.evidence_refs)
+                    if ref == f"comparison_{job_id}" or ref.startswith(f"comparison_{job_id}_")
+                ),
+                None,
+            )
+            if cp
+            else None,
             "checkpoint": cp.model_dump(mode="json") if cp else None,
             "operations": [self._row_to_operation(r).model_dump(mode="json") for r in op_rows],
             "approvals": [self._row_to_approval(r).model_dump(mode="json") for r in appr_rows],
@@ -2034,6 +2157,66 @@ class ThreadkeepRepository:
                 for r in tl_rows
             ],
         }
+
+    @staticmethod
+    async def _inherit_receipts(
+        conn: AsyncConnection, tenant_id: str, parent_job_id: str, job_id: str
+    ) -> None:
+        confirmed_ops = (
+            (
+                await conn.execute(
+                    text(
+                        """
+                        SELECT * FROM operations
+                        WHERE tenant_id = :tid AND job_id = :pjid AND status = 'confirmed' AND provider_receipt_id IS NOT NULL
+                        """
+                    ),
+                    {"tid": tenant_id, "pjid": parent_job_id},
+                )
+            )
+            .mappings()
+            .all()
+        )
+        for op in confirmed_ops:
+            new_op_id = logical_operation_id(
+                tenant_id=tenant_id,
+                job_id=job_id,
+                intent=str(op["intent"]),
+                tool_name=str(op["tool_name"]),
+                tool_version=str(op["tool_version"]),
+                canonical_args=dict(op["args_payload"]),
+            )
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO operations (
+                        tenant_id, operation_id, job_id, intent, tool_name, tool_version,
+                        destination, args_digest, args_payload, draft_artifact_id,
+                        provider_idempotency_key, provider_receipt_id, fencing_token, status
+                    )
+                    VALUES (
+                        :tid, :oid, :jid, :intent, :tname, :tver,
+                        :dest, :digest, CAST(:args AS JSONB), :draft_id,
+                        :ikey, :rcpt, 1, 'confirmed'
+                    )
+                    ON CONFLICT (tenant_id, operation_id) DO NOTHING
+                    """
+                ),
+                {
+                    "tid": tenant_id,
+                    "oid": new_op_id,
+                    "jid": job_id,
+                    "intent": str(op["intent"]),
+                    "tname": str(op["tool_name"]),
+                    "tver": str(op["tool_version"]),
+                    "dest": str(op["destination"]),
+                    "digest": str(op["args_digest"]),
+                    "args": json.dumps(dict(op["args_payload"])),
+                    "draft_id": op["draft_artifact_id"],
+                    "ikey": op["provider_idempotency_key"],
+                    "rcpt": op["provider_receipt_id"],
+                },
+            )
 
     async def create_retry_job(
         self,
@@ -2084,7 +2267,7 @@ class ThreadkeepRepository:
             )
             orig_payload = dict(inbox_row["payload"]).get("input_payload", {}) if inbox_row else {}
 
-        res = await self.submit_job_ingress(
+        return await self.submit_job_ingress(
             tenant_id=tenant_id,
             principal_id=principal_id,
             thread_id=str(parent_row["thread_id"]),
@@ -2094,65 +2277,6 @@ class ThreadkeepRepository:
             parent_job_id=parent_job_id,
             effect_reuse_policy=effect_reuse_policy,
         )
-
-        if effect_reuse_policy == "reuse_confirmed" and not res.replayed:
-            async with self._db.tenant_tx(tenant_id) as conn:
-                confirmed_ops = (
-                    (
-                        await conn.execute(
-                            text(
-                                """
-                                SELECT * FROM operations
-                                WHERE tenant_id = :tid AND job_id = :pjid AND status = 'confirmed'
-                                """
-                            ),
-                            {"tid": tenant_id, "pjid": parent_job_id},
-                        )
-                    )
-                    .mappings()
-                    .all()
-                )
-                for op in confirmed_ops:
-                    new_op_id = logical_operation_id(
-                        tenant_id=tenant_id,
-                        job_id=res.job_id,
-                        intent=str(op["intent"]),
-                        tool_name=str(op["tool_name"]),
-                        tool_version=str(op["tool_version"]),
-                        canonical_args=dict(op["args_payload"]),
-                    )
-                    await conn.execute(
-                        text(
-                            """
-                            INSERT INTO operations (
-                                tenant_id, operation_id, job_id, intent, tool_name, tool_version,
-                                destination, args_digest, args_payload, draft_artifact_id,
-                                provider_idempotency_key, provider_receipt_id, fencing_token, status
-                            )
-                            VALUES (
-                                :tid, :oid, :jid, :intent, :tname, :tver,
-                                :dest, :digest, CAST(:args AS JSONB), :draft_id,
-                                :ikey, :rcpt, 1, 'confirmed'
-                            )
-                            ON CONFLICT (tenant_id, operation_id) DO NOTHING
-                            """
-                        ),
-                        {
-                            "tid": tenant_id,
-                            "oid": new_op_id,
-                            "jid": res.job_id,
-                            "intent": str(op["intent"]),
-                            "tname": str(op["tool_name"]),
-                            "tver": str(op["tool_version"]),
-                            "dest": str(op["destination"]),
-                            "digest": str(op["args_digest"]),
-                            "args": json.dumps(dict(op["args_payload"])),
-                            "draft_id": op["draft_artifact_id"],
-                            "ikey": op["provider_idempotency_key"],
-                            "rcpt": op["provider_receipt_id"],
-                        },
-                    )
-        return res
 
     async def reconcile_operation_and_wake(
         self,
@@ -2186,6 +2310,41 @@ class ThreadkeepRepository:
             )
             if op_row is None:
                 raise ValueError(f"Operation not found: {operation_id}")
+
+            if op_row["status"] != OperationStatus.UNKNOWN.value:
+                raise ReconciliationConflictError("Only an unknown delivery can be reconciled.")
+            if (
+                status not in {OperationStatus.CONFIRMED, OperationStatus.FAILED}
+                or not note.strip()
+            ):
+                raise ReconciliationConflictError(
+                    "Choose confirmed or failed and document the evidence."
+                )
+            # The mock inbox is the authoritative provider log. Match the exact approved report,
+            # including its job ID. A receipt from a different write cannot satisfy this operation.
+            receipts = (
+                (
+                    await conn.execute(
+                        text("""
+                    SELECT i.receipt_id FROM mock_inbox_items i JOIN operations o
+                    ON i.tenant_id = o.tenant_id AND i.destination = o.destination
+                        AND i.payload = o.args_payload->'report' AND i.payload->>'job_id' = o.job_id
+                    WHERE o.tenant_id=:tid AND o.operation_id=:oid
+                """),
+                        {"tid": tenant_id, "oid": operation_id},
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if status == OperationStatus.CONFIRMED and provider_receipt_id not in receipts:
+                raise ReconciliationConflictError(
+                    "A matching inbox receipt is required to confirm delivery."
+                )
+            if status == OperationStatus.FAILED and (receipts or provider_receipt_id is not None):
+                raise ReconciliationConflictError(
+                    "A delivery with a receipt cannot be marked failed."
+                )
 
             updated = (
                 (
@@ -2256,69 +2415,19 @@ class ThreadkeepRepository:
                 },
             )
 
-            thread_id = str(op_row["thread_id"])
-            wf_id = str(op_row["workflow_id"])
-            job_id = str(op_row["job_id"])
-            seq_row = (
-                (
-                    await conn.execute(
-                        text(
-                            """
-                            UPDATE threads
-                            SET next_seq = next_seq + 1, updated_at = NOW()
-                            WHERE tenant_id = :tid AND thread_id = :thid
-                            RETURNING next_seq
-                            """
-                        ),
-                        {"tid": tenant_id, "thid": thread_id},
-                    )
-                )
-                .mappings()
-                .one()
-            )
-            thread_seq = int(seq_row["next_seq"])
-            event_id = new_id("evt")
-            envelope = {
-                "event_id": event_id,
-                "tenant_id": tenant_id,
-                "thread_id": thread_id,
-                "job_id": job_id,
-                "thread_seq": thread_seq,
-                "event_type": "operation_reconciled",
-                "payload": {
+            await self._queue_review_event(
+                conn,
+                tenant_id=tenant_id,
+                thread_id=op_row["thread_id"],
+                job_id=op_row["job_id"],
+                event_type="operation_reconciled",
+                payload={
                     "operation_id": operation_id,
                     "status": status.value,
                     "provider_receipt_id": provider_receipt_id or updated["provider_receipt_id"],
                     "note": note,
                     "reconciled_by": principal_id,
                 },
-            }
-            await conn.execute(
-                text(
-                    """
-                    INSERT INTO outbox_events (
-                        tenant_id, thread_id, job_id, workflow_id, event_id,
-                        thread_seq, signal_name, payload, status
-                    )
-                    VALUES (
-                        :tid, :thid, :jid, :wfid, :eid,
-                        :seq, 'thread_event', CAST(:payload AS JSONB), 'pending'
-                    )
-                    """
-                ),
-                {
-                    "tid": tenant_id,
-                    "thid": thread_id,
-                    "jid": job_id,
-                    "wfid": wf_id,
-                    "eid": event_id,
-                    "seq": thread_seq,
-                    "payload": json.dumps(envelope),
-                },
-            )
-            await conn.execute(
-                text("SELECT pg_notify('threadkeep_outbox', :wfid)"),
-                {"wfid": wf_id},
             )
             return self._row_to_operation(updated)
 

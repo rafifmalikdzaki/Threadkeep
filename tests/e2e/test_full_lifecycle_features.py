@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from temporalio import activity
 from temporalio.client import Client
 from temporalio.testing import WorkflowEnvironment
@@ -159,6 +160,11 @@ async def test_full_lifecycle_user_input_resume_reconcile_retry_and_signed_artif
             waiting_user = await _wait_for_status(client, token, job_id, {"waiting_user"})
             assert "macro_f1" in (waiting_user["job"]["wake_condition"] or "")
 
+            first_link = waiting_user["artifact_links"][0]
+            original = await client.get(
+                first_link["signed_url"], headers={"Authorization": f"Bearer {token}"}
+            )
+            assert original.json()["error_code"] == "MISSING_METRIC"
             r_in = await client.post(
                 f"/v1/jobs/{job_id}/input",
                 headers={"Authorization": f"Bearer {token}", "Idempotency-Key": f"lc-in-{tag}"},
@@ -171,9 +177,19 @@ async def test_full_lifecycle_user_input_resume_reconcile_retry_and_signed_artif
             assert len(waiting_appr["artifact_links"]) >= 1
 
             # 3. Signed artifact endpoint returns 200 with digest, 403 when signature tampered
-            signed_url = waiting_appr["artifact_links"][0]["signed_url"]
+            assert first_link["artifact_id"] != waiting_appr["comparison_ref"]
+            earlier = await client.get(
+                first_link["signed_url"], headers={"Authorization": f"Bearer {token}"}
+            )
+            assert earlier.content == original.content
+            signed_url = next(
+                item["signed_url"]
+                for item in waiting_appr["artifact_links"]
+                if item["artifact_id"] == waiting_appr["comparison_ref"]
+            )
             r_art = await client.get(signed_url, headers={"Authorization": f"Bearer {token}"})
             assert r_art.status_code == 200
+            assert r_art.json()["macro_f1_drop"] == "0.027"
             assert r_art.headers.get("X-Content-SHA256", "").startswith("sha256:")
 
             bad_url = signed_url.rsplit("sig=", 1)[0] + "sig=tampered"
@@ -192,19 +208,57 @@ async def test_full_lifecycle_user_input_resume_reconcile_retry_and_signed_artif
             rec_wait = await _wait_for_status(client, token, job_id, {"reconciling"})
             op_id = rec_wait["operations"][0]["operation_id"]
 
+            log = await client.get("/v1/mock-inbox", headers={"Authorization": f"Bearer {token}"})
+            receipt = log.json()["items"][0]["receipt_id"]
+            for invalid in [
+                {"status": "confirmed", "provider_receipt_id": "unrelated"},
+                {"status": "confirmed"},
+                {"status": "failed"},
+                {"status": "authorized"},
+            ]:
+                refused = await client.post(
+                    f"/v1/operations/{op_id}/reconcile",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={**invalid, "note": "Incorrect or conflicting evidence"},
+                )
+                assert refused.status_code == 409
             r_rec = await client.post(
                 f"/v1/operations/{op_id}/reconcile",
                 headers={"Authorization": f"Bearer {token}"},
                 json={
                     "status": "confirmed",
-                    "provider_receipt_id": "rcpt_reconciled_wake",
+                    "provider_receipt_id": receipt,
                     "note": "Verified in provider log",
                 },
             )
             assert r_rec.status_code == 200
+            duplicate = await client.post(
+                f"/v1/operations/{op_id}/reconcile",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"status": "confirmed", "provider_receipt_id": receipt, "note": "Duplicate"},
+            )
+            assert duplicate.status_code == 409
 
             completed = await _wait_for_status(client, token, job_id, {"completed"})
             assert completed["usage_summary"]["decision_count"] >= 2
+            async with db_relay.tenant_tx(tid) as conn:
+                wakes = (
+                    (
+                        await conn.execute(
+                            text("""
+                    SELECT i.event_type FROM inbox_events i JOIN outbox_events o
+                    USING (tenant_id, event_id, job_id, thread_seq)
+                    WHERE i.tenant_id = :tid AND i.job_id = :jid
+                      AND i.event_type IN ('approval_approved', 'operation_reconciled')
+                      AND i.payload = o.payload ORDER BY i.thread_seq
+                """),
+                            {"tid": tid, "jid": job_id},
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                assert wakes == ["approval_approved", "operation_reconciled"]
 
             # 5. Retry terminal job with reuse_confirmed -> linked retry inherits confirmed receipt!
             r_retry = await client.post(
@@ -218,7 +272,7 @@ async def test_full_lifecycle_user_input_resume_reconcile_retry_and_signed_artif
 
             retry_done = await _wait_for_status(client, token, retry_job_id, {"completed"})
             assert any(
-                o["status"] == "confirmed" and o["provider_receipt_id"] == "rcpt_reconciled_wake"
+                o["status"] == "confirmed" and o["provider_receipt_id"] == receipt
                 for o in retry_done["operations"]
             )
 
@@ -239,6 +293,33 @@ async def test_full_lifecycle_user_input_resume_reconcile_retry_and_signed_artif
             assert r_metrics.status_code == 200
             assert "threadkeep_outbox_lag_seconds" in r_metrics.text
             assert "threadkeep_approvals_pending" in r_metrics.text
+
+            # A stale review tab must lose authorization as soon as cancellation commits.
+            headers = {"Authorization": f"Bearer {token}"}
+            review = await client.post(
+                "/v1/jobs",
+                headers={**headers, "Idempotency-Key": f"lc-cancel-{tag}"},
+                json={
+                    "thread_id": f"th-review-{tag}",
+                    "objective": "Review before posting",
+                    "input_payload": {"runs": _runs("0.792", "0.765")},
+                },
+            )
+            review_id = review.json()["job_id"]
+            pending = await _wait_for_status(client, token, review_id, {"waiting_approval"})
+            decide_url = f"/v1/approvals/{pending['approvals'][0]['approval_id']}/decide"
+            invalid = await client.post(decide_url, headers=headers, json={"decision": "pending"})
+            assert invalid.status_code == 422
+            cancel = await client.post(
+                f"/v1/jobs/{review_id}/cancel",
+                headers={**headers, "Idempotency-Key": f"cancel-{tag}"},
+            )
+            assert cancel.status_code == 202
+            cancelled = await _wait_for_status(client, token, review_id, {"cancelled"})
+            assert cancelled["approvals"][0]["status"] == "expired"
+            assert cancelled["operations"][0]["status"] == "rejected"
+            stale = await client.post(decide_url, headers=headers, json={"decision": "approved"})
+            assert stale.status_code == 409
     finally:
         relay_stop.set()
         worker_stop.set()

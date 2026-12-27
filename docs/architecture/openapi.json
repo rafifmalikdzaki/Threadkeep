@@ -1637,16 +1637,6 @@
   },
   "components": {
     "schemas": {
-      "ApprovalStatus": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "approved",
-          "denied",
-          "expired"
-        ],
-        "title": "ApprovalStatus"
-      },
       "CreateMemoryRequest": {
         "properties": {
           "thread_id": {
@@ -1713,6 +1703,7 @@
             "type": "string",
             "maxLength": 128,
             "minLength": 1,
+            "pattern": "^[^:]+$",
             "title": "Thread Id"
           },
           "cron_expression": {
@@ -1759,7 +1750,12 @@
       "DecideApprovalRequest": {
         "properties": {
           "decision": {
-            "$ref": "#/components/schemas/ApprovalStatus"
+            "type": "string",
+            "enum": [
+              "approved",
+              "denied"
+            ],
+            "title": "Decision"
           },
           "expected_payload_digest": {
             "anyOf": [
@@ -1881,6 +1877,7 @@
             "type": "string",
             "maxLength": 128,
             "minLength": 1,
+            "pattern": "^[^:]+$",
             "title": "Thread Id"
           },
           "objective": {

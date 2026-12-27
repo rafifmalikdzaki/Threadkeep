@@ -28,12 +28,12 @@ from threadkeep_adapters.providers import (
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.telemetry import OPERATIONS_EXECUTED, STEP_DURATION_SECONDS
 from threadkeep_core.experiment import DEFAULT_DROP_THRESHOLD, compare_experiment_runs
-from threadkeep_core.ids import new_id, payload_digest
+from threadkeep_core.ids import new_id, payload_digest, sha256_hex
 from threadkeep_core.models import (
     DECISION_ADAPTER,
+    TERMINAL_JOB_STATUSES,
     ExperimentComparisonResult,
     ExperimentRunRecord,
-    JobStatus,
     MemoryKind,
     MemoryRecord,
     OperationStatus,
@@ -45,6 +45,15 @@ from threadkeep_core.ports import InboxProviderPort, ModelPort, ModelTurnRequest
 from threadkeep_core.transitions import TransitionEvent
 from threadkeep_runtime.context import assemble_context
 from threadkeep_runtime.prompts import load_prompt
+
+
+def _report_args(destination: str, draft_ref: str, report: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "destination": destination,
+        "draft_ref": draft_ref,
+        "draft_digest": payload_digest(report),
+        "report": report,
+    }
 
 
 @dataclass
@@ -94,8 +103,9 @@ class ThreadkeepActivities:
         )
 
         # Store immutable comparison evidence artifact
-        comp_id = f"comparison_{job_id}"
         comp_bytes = comparison.model_dump_json(indent=2).encode("utf-8")
+        # A resumed job may have different evidence. Keep signed earlier snapshots valid.
+        comp_id = f"comparison_{job_id}_{sha256_hex(comp_bytes)}"
         comp_digest = await self._deps.artifacts.put_bytes(
             tenant_id=tenant_id,
             artifact_id=comp_id,
@@ -106,7 +116,6 @@ class ThreadkeepActivities:
         draft_ref: str | None = None
         draft_digest: str | None = None
         if comparison.comparable and comparison.should_report:
-            draft_ref = f"draft_{job_id}"
             report_payload = {
                 "title": f"Macro-F1 Regression Alert ({comparison.dataset_revision})",
                 "job_id": job_id,
@@ -123,6 +132,7 @@ class ThreadkeepActivities:
                 "summary": comparison.reason,
             }
             draft_bytes = json.dumps(report_payload, sort_keys=True, indent=2).encode("utf-8")
+            draft_ref = f"draft_{job_id}_{sha256_hex(draft_bytes)}"
             draft_digest = await self._deps.artifacts.put_bytes(
                 tenant_id=tenant_id,
                 artifact_id=draft_ref,
@@ -250,6 +260,25 @@ class ThreadkeepActivities:
             "cache_hit": False,
         }
 
+    async def _verified_draft(
+        self,
+        tenant_id: str,
+        job_id: str,
+        destination: str,
+        draft_ref: str,
+    ) -> dict[str, Any]:
+        raw = await self._deps.artifacts.get_bytes(tenant_id=tenant_id, artifact_id=draft_ref)
+        report = json.loads(raw)
+        if (
+            not isinstance(report, dict)
+            or report.get("job_id") != job_id
+            or report.get("destination") != destination
+            or destination not in self._deps.settings.allowed_destinations
+            or draft_ref not in {f"draft_{job_id}", f"draft_{job_id}_{sha256_hex(raw)}"}
+        ):
+            raise ValueError("The report does not match the job or the approved destination.")
+        return report
+
     @activity.defn(name="propose_write_and_approval")
     async def propose_write_and_approval(self, args: dict[str, Any]) -> dict[str, Any]:
         """Deterministically validate a tool proposal, create ledger row and approval request."""
@@ -272,16 +301,15 @@ class ThreadkeepActivities:
 
         draft_ref = str(decision.args.get("draft_ref", ""))
         destination = str(decision.args.get("destination", ""))
-        draft_bytes = await self._deps.artifacts.get_bytes(
-            tenant_id=tenant_id, artifact_id=draft_ref
-        )
-        draft_payload = json.loads(draft_bytes.decode("utf-8"))
-        canonical_args = {
-            "destination": destination,
-            "draft_ref": draft_ref,
-            "draft_digest": payload_digest(draft_payload),
-            "report": draft_payload,
-        }
+        try:
+            draft_payload = await self._verified_draft(tenant_id, job_id, destination, draft_ref)
+        except (ValueError, FileNotFoundError):
+            return {
+                "allowed": False,
+                "error_code": "DRAFT_MISMATCH",
+                "reason": "No intact report matches this job and destination.",
+            }
+        canonical_args = _report_args(destination, draft_ref, draft_payload)
 
         op = await self._deps.repo.propose_operation(
             tenant_id=tenant_id,
@@ -348,15 +376,15 @@ class ThreadkeepActivities:
             }
 
         job = await self._deps.repo.get_job(tenant_id=tenant_id, job_id=job_id)
-        if job is None or job.status == JobStatus.CANCELLED:
+        if job is None or job.status in TERMINAL_JOB_STATUSES:
             return {
                 "status": OperationStatus.REJECTED.value,
                 "reason": "Job cancelled before dispatch.",
             }
 
         op = await self._deps.repo.get_operation(tenant_id=tenant_id, operation_id=operation_id)
-        if op is None:
-            raise ValueError(f"Operation not found: {operation_id}")
+        if op is None or op.job_id != job_id or op.tool_name != "inbox.post":
+            return {"status": "rejected", "reason": "No matching operation for this job."}
 
         # Already confirmed -> never dispatch twice
         if op.status == OperationStatus.CONFIRMED and op.provider_receipt_id:
@@ -368,9 +396,9 @@ class ThreadkeepActivities:
 
         provider = self._deps.provider_for(provider_mode)
 
-        # If previously dispatching/unknown and provider supports receipt lookup, query before resending
+        # A provider receipt can complete an interrupted idempotent dispatch.
         if (
-            op.status in {OperationStatus.DISPATCHING, OperationStatus.UNKNOWN}
+            op.status == OperationStatus.DISPATCHING
             and provider.supports_idempotency_key
             and op.provider_idempotency_key
         ):
@@ -393,19 +421,49 @@ class ThreadkeepActivities:
                 }
 
         claimed, fencing_token = await self._deps.repo.claim_operation_for_dispatch(
-            tenant_id=tenant_id, operation_id=operation_id
+            tenant_id=tenant_id,
+            operation_id=operation_id,
+            allow_reclaim=provider.supports_idempotency_key and bool(op.provider_idempotency_key),
         )
-        if claimed.status == OperationStatus.CONFIRMED and claimed.provider_receipt_id:
+        if fencing_token is None:
+            # An interrupted non-idempotent dispatch may already have reached
+            # the recipient. Only a verified reconciliation can resolve it.
+            if claimed.status == OperationStatus.DISPATCHING:
+                claimed = await self._deps.repo.record_operation_outcome(
+                    tenant_id=tenant_id,
+                    operation_id=operation_id,
+                    fencing_token=claimed.fencing_token,
+                    status=OperationStatus.UNKNOWN,
+                    error_message="Interrupted dispatch. Verify the provider receipt before continuing.",
+                )
             return {
-                "status": OperationStatus.CONFIRMED.value,
+                "status": claimed.status.value,
                 "receipt_id": claimed.provider_receipt_id,
                 "operation_id": claimed.operation_id,
+                "reason": claimed.error_message or "There is no current authorization to dispatch.",
             }
 
-        draft_bytes = await self._deps.artifacts.get_bytes(
-            tenant_id=tenant_id, artifact_id=claimed.draft_artifact_id or ""
-        )
-        draft_payload = json.loads(draft_bytes.decode("utf-8"))
+        draft_ref = claimed.draft_artifact_id or ""
+        try:
+            draft_payload = await self._verified_draft(
+                tenant_id, job_id, claimed.destination, draft_ref
+            )
+            actual_args = _report_args(claimed.destination, draft_ref, draft_payload)
+            if payload_digest(actual_args) != claimed.args_digest:
+                raise ValueError("Approved payload changed.")
+        except (ValueError, FileNotFoundError):
+            await self._deps.repo.record_operation_outcome(
+                tenant_id=tenant_id,
+                operation_id=operation_id,
+                fencing_token=claimed.fencing_token,
+                status=OperationStatus.FAILED,
+                error_message="Approved payload digest changed.",
+            )
+            return {
+                "status": "failed",
+                "operation_id": operation_id,
+                "reason": "Approved payload changed.",
+            }
 
         activity.heartbeat(f"dispatching:{operation_id}")
         try:

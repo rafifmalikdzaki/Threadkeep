@@ -40,6 +40,7 @@ from threadkeep_adapters.providers import MockIdempotentInboxProvider
 from threadkeep_adapters.repositories import (
     ApprovalConflictError,
     IdempotencyConflictError,
+    ReconciliationConflictError,
     ThreadkeepRepository,
 )
 from threadkeep_adapters.telemetry import (
@@ -63,7 +64,7 @@ class StrictRequest(BaseModel):
 
 
 class SubmitJobRequest(StrictRequest):
-    thread_id: str = Field(min_length=1, max_length=128)
+    thread_id: str = Field(min_length=1, max_length=128, pattern=r"^[^:]+$")
     objective: str = Field(min_length=1, max_length=2000)
     input_payload: dict[str, Any] = Field(default_factory=dict)
 
@@ -78,13 +79,13 @@ class UserInputRequest(StrictRequest):
 
 
 class DecideApprovalRequest(StrictRequest):
-    decision: ApprovalStatus
+    decision: Literal[ApprovalStatus.APPROVED, ApprovalStatus.DENIED]
     expected_payload_digest: str | None = None
     note: str | None = Field(default=None, max_length=1000)
 
 
 class CreateScheduleRequest(StrictRequest):
-    thread_id: str = Field(min_length=1, max_length=128)
+    thread_id: str = Field(min_length=1, max_length=128, pattern=r"^[^:]+$")
     cron_expression: str = Field(min_length=5, max_length=128)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     overlap_policy: str = Field(default="skip")
@@ -202,7 +203,9 @@ def _routing_tiers(cfg: ThreadkeepSettings) -> dict[str, Any]:
         }
     return {
         "tier0_fast_path": cfg.enable_deterministic_fast_path,
-        "tier1_model": cfg.model_name,
+        "tier1_model": cfg.model_name
+        if cfg.model_provider == "openai_compatible"
+        else "fixture-deterministic-v1",
         "tier2_escalation_model": None,
     }
 
@@ -215,8 +218,10 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         container.broadcaster.start()
-        yield
-        await container.close()
+        try:
+            yield
+        finally:
+            await container.close()
 
     app = FastAPI(
         title="Threadkeep API",
@@ -237,6 +242,7 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Content-SHA256", "ETag"],
     )
 
     if cfg.otel_enabled:
@@ -276,11 +282,11 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
     @app.get("/v1/runtime/info")
     async def runtime_info() -> dict[str, Any]:
-        active_model = cfg.model_name
-        if cfg.model_provider == "mistral":
-            active_model = cfg.mistral_model
-        elif cfg.model_provider == "gemini":
-            active_model = cfg.gemini_model
+        active_model = {
+            "mistral": cfg.mistral_nano_model,
+            "gemini": cfg.gemini_model,
+            "openai_compatible": cfg.model_name,
+        }.get(cfg.model_provider, "fixture-deterministic-v1")
         return {
             "env": cfg.env,
             "auth_mode": cfg.auth_mode,
@@ -532,6 +538,8 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"error_code": "ARTIFACT_NOT_FOUND", "message": str(exc)},
             ) from exc
+        except ValueError as exc:
+            raise HTTPException(409, "Stored artifact failed its integrity check.") from exc
         digest = f"sha256:{hashlib.sha256(data).hexdigest()}"
         return Response(
             content=data,
@@ -824,6 +832,11 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 note=body.note,
                 principal_id=principal.principal_id,
             )
+        except ReconciliationConflictError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={"error_code": "RECONCILIATION_CONFLICT", "message": str(exc)},
+            ) from exc
         except ValueError as exc:
             raise HTTPException(
                 status_code=404, detail={"error_code": "OPERATION_NOT_FOUND", "message": str(exc)}

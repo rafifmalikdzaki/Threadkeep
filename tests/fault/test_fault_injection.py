@@ -128,10 +128,14 @@ async def test_fencing_token_blocks_stale_worker_commit() -> None:
         _, stale_token = await repo.claim_operation_for_dispatch(
             tenant_id=tid, operation_id=op.operation_id
         )
-        _, newer_token = await repo.claim_operation_for_dispatch(
+        interrupted, denied_token = await repo.claim_operation_for_dispatch(
             tenant_id=tid, operation_id=op.operation_id
         )
-        assert newer_token > stale_token
+        assert denied_token is None and interrupted.fencing_token == stale_token
+        _, newer_token = await repo.claim_operation_for_dispatch(
+            tenant_id=tid, operation_id=op.operation_id, allow_reclaim=True
+        )
+        assert newer_token is not None and stale_token is not None and newer_token > stale_token
 
         # Stale worker attempt to commit fails with OptimisticConcurrencyError
         with pytest.raises(OptimisticConcurrencyError):
