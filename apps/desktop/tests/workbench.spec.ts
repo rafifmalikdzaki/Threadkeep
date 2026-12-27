@@ -657,6 +657,10 @@ test("workspace shows held-out relevance and the configured policy", async ({
     "73",
     "1 / 36",
     "14 / 36",
+    "33.79%",
+    "57.56%",
+    "14,788",
+    "8,636",
   ]);
   await expect(results).toContainText("14/32 before · 32/32 after");
   await page.emulateMedia({ colorScheme: "dark" });

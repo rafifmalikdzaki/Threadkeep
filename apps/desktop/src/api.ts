@@ -173,6 +173,10 @@ export interface RecallEvaluation {
   candidate_hits: number;
   baseline_irrelevant: number;
   candidate_irrelevant: number;
+  baseline_precision?: string | null;
+  candidate_precision?: string | null;
+  baseline_snippet_bytes?: number;
+  candidate_snippet_bytes?: number;
   no_match_queries: number;
   baseline_abstentions: number;
   candidate_abstentions: number;

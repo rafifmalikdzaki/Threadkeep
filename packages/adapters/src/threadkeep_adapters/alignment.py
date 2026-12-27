@@ -100,6 +100,10 @@ class RecallEvaluation(BaseModel):
     candidate_hits: int
     baseline_irrelevant: int = Field(ge=0)
     candidate_irrelevant: int = Field(ge=0)
+    baseline_precision: str | None = Field(pattern=r"^(?:0\.[0-9]{4}|1\.0000)$")
+    candidate_precision: str | None = Field(pattern=r"^(?:0\.[0-9]{4}|1\.0000)$")
+    baseline_snippet_bytes: int = Field(ge=0)
+    candidate_snippet_bytes: int = Field(ge=0)
     no_match_queries: int = Field(ge=0)
     baseline_abstentions: int = Field(ge=0)
     candidate_abstentions: int = Field(ge=0)
@@ -144,6 +148,10 @@ class RecallEvaluation(BaseModel):
             candidate_hits=held["challenger"]["relevant_selected"],
             baseline_irrelevant=held["active"]["irrelevant_selected"],
             candidate_irrelevant=held["challenger"]["irrelevant_selected"],
+            baseline_precision=held["active"]["precision_at_3"],
+            candidate_precision=held["challenger"]["precision_at_3"],
+            baseline_snippet_bytes=held["active"]["snippet_bytes"],
+            candidate_snippet_bytes=held["challenger"]["snippet_bytes"],
             no_match_queries=held["active"]["no_match_queries"],
             baseline_abstentions=held["active"]["correct_abstentions"],
             candidate_abstentions=held["challenger"]["correct_abstentions"],

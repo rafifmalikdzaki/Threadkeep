@@ -228,6 +228,8 @@ def test_active_result_distinguishes_empty_answers_from_relevant_hits(tmp_path):
     assert read_state(tmp_path).active.name == check.candidate
     assert (check.baseline_hits, check.candidate_hits, check.gold) == (109, 109, 114)
     assert (check.baseline_irrelevant, check.candidate_irrelevant) == (174, 96)
+    assert (check.baseline_precision, check.candidate_precision) == ("0.3852", "0.5317")
+    assert (check.baseline_snippet_bytes, check.candidate_snippet_bytes) == (13880, 9975)
     assert (check.baseline_abstentions, check.candidate_abstentions, check.no_match_queries) == (
         0,
         6,

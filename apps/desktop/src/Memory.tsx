@@ -480,6 +480,16 @@ export function MemoryDialog({
   );
 }
 
+const precision = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+function percent(value: string | null) {
+  return value === null ? "—" : precision.format(Number(value));
+}
+
 function Evaluation({
   client,
   configured,
@@ -503,7 +513,7 @@ function Evaluation({
     data.losses === 0 &&
     data.variation_losses === 0 &&
     removed > 0;
-  const rows = [
+  const rows: [string, string | number, string | number, number | null][] = [
     ["Relevant notes", data.baseline_hits, data.candidate_hits, data.gold],
     [
       "Irrelevant notes",
@@ -517,7 +527,29 @@ function Evaluation({
       data.candidate_abstentions,
       data.no_match_queries,
     ],
-  ] as const;
+  ];
+  if (
+    data.baseline_precision !== undefined &&
+    data.candidate_precision !== undefined
+  ) {
+    rows.push([
+      "Precision",
+      percent(data.baseline_precision),
+      percent(data.candidate_precision),
+      null,
+    ]);
+  }
+  if (
+    data.baseline_snippet_bytes !== undefined &&
+    data.candidate_snippet_bytes !== undefined
+  ) {
+    rows.push([
+      "Snippet bytes",
+      data.baseline_snippet_bytes.toLocaleString("en-US"),
+      data.candidate_snippet_bytes.toLocaleString("en-US"),
+      null,
+    ]);
+  }
   return (
     <details className="recall-review">
       <summary>

@@ -3357,6 +3357,40 @@
             "minimum": 0.0,
             "title": "Candidate Irrelevant"
           },
+          "baseline_precision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:0\\.[0-9]{4}|1\\.0000)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Precision"
+          },
+          "candidate_precision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:0\\.[0-9]{4}|1\\.0000)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Precision"
+          },
+          "baseline_snippet_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Baseline Snippet Bytes"
+          },
+          "candidate_snippet_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Candidate Snippet Bytes"
+          },
           "no_match_queries": {
             "type": "integer",
             "minimum": 0.0,
@@ -3432,6 +3466,10 @@
           "candidate_hits",
           "baseline_irrelevant",
           "candidate_irrelevant",
+          "baseline_precision",
+          "candidate_precision",
+          "baseline_snippet_bytes",
+          "candidate_snippet_bytes",
           "no_match_queries",
           "baseline_abstentions",
           "candidate_abstentions",
