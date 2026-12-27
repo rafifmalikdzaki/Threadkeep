@@ -20,6 +20,7 @@ import uvicorn
 from psycopg import sql
 from pydantic_ai.exceptions import ModelHTTPError
 
+from threadkeep_adapters.alignment import RecallEvaluation
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.providers import ProviderFaultConfig
@@ -128,8 +129,16 @@ def main() -> None:
         tempfile.TemporaryDirectory(prefix="threadkeep-ui-") as workdir,
         psycopg.connect(to_psycopg_dsn(local.database_admin_url), autocommit=True) as admin,
     ):
+        reports = Path(__file__).resolve().parents[1] / "evals/reports"
+        evaluation = RecallEvaluation.from_report(
+            {
+                **json.loads((reports / "memory_alignment_v3.json").read_text()),
+                "feedback": json.loads((reports / "feedback_mem0.json").read_text()),
+            }
+        )
         cfg = replace(
             local,
+            memory_evaluation=evaluation,
             database_admin_url=local.database_admin_url.rsplit("/", 1)[0] + "/" + name,
             database_url=local.database_url.rsplit("/", 1)[0] + "/" + name,
             workflow_task_queue=f"{name}-workflow",

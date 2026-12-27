@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ChartNoAxesColumn,
+  ChevronRight,
   Database,
   LockKeyhole,
   Plus,
@@ -217,6 +219,7 @@ export function Memory({ client }: Props) {
               <Search size={16} /> Search
             </Button>
           </form>
+          {!query && <Evaluation client={client} />}
           <Notice error={records.error || action.error} />
           {status && (
             <p className="saved-note" role="status">
@@ -333,14 +336,11 @@ export function Memory({ client }: Props) {
   );
 }
 
-function profileLabel(policy: string) {
+function profileLabel(policy: string, compact = false) {
   const [mode, limit] = policy.split("-");
+  const name = mode.charAt(0).toUpperCase() + mode.slice(1);
   return (
-    mode.charAt(0).toUpperCase() +
-    mode.slice(1) +
-    " · Up to " +
-    limit +
-    " per prompt"
+    name + " · " + (compact ? "Top " + limit : "Up to " + limit + " per prompt")
   );
 }
 
@@ -475,5 +475,73 @@ export function MemoryDialog({
         </footer>
       </div>
     </Modal>
+  );
+}
+
+function Evaluation({ client }: Props) {
+  const { data } = useQuery({
+    queryKey: ["recall-evaluation"],
+    queryFn: () => client.recallEvaluation(),
+    gcTime: 0,
+    retry: false,
+  });
+  if (!data) return null;
+  const verdict = {
+    eligible: "Eligible for activation",
+    unchanged: "No change",
+    rejected: "Candidate rejected",
+  }[data.verdict];
+  const rows = [
+    [data.baseline, data.baseline_hits],
+    [data.candidate, data.candidate_hits],
+  ] as const;
+  return (
+    <details className="recall-review">
+      <summary>
+        <ChartNoAxesColumn size={16} />
+        <strong>Recall evaluation</strong>
+        <span className="caption">{verdict}</span>
+        <ChevronRight className="review-expand" size={15} />
+      </summary>
+      <div className="recall-findings">
+        <p className="caption">
+          Local Mem0 · {data.queries} held-out synthetic questions ·{" "}
+          {data.checks - data.failed} of {data.checks} behavior checks passed
+        </p>
+        <div className="recall-results">
+          <strong>Relevant notes retrieved</strong>
+          {rows.map(([profile, hits], index) => (
+            <div className="recall-score" key={index}>
+              <span>{profileLabel(profile, true)}</span>
+              <span className="recall-track" aria-hidden="true">
+                <i style={{ width: (100 * hits) / data.gold + "%" }} />
+              </span>
+              <b>
+                {hits} / {data.gold}
+              </b>
+            </div>
+          ))}
+        </div>
+        {data.losses > 0 && (
+          <p className="caption loss-count">
+            The candidate missed a previously retrieved note on {data.losses}{" "}
+            {data.losses === 1 ? "question" : "questions"}.
+          </p>
+        )}
+        <div className="feedback-result">
+          <strong>Preferred note ranked first</strong>
+          <span>
+            {data.preferred_before}/{data.pairs} before · {data.preferred_after}
+            /{data.pairs} after
+          </span>
+        </div>
+        <p className="caption">
+          {profileLabel(data.feedback_policy, true)} ·{" "}
+          {data.feedback_passed
+            ? "Personal feedback checks passed"
+            : "Personal feedback checks failed"}
+        </p>
+      </div>
+    </details>
   );
 }

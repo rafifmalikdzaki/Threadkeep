@@ -163,6 +163,24 @@ export interface InboxItem {
   created_at: string;
 }
 
+export interface RecallEvaluation {
+  baseline: string;
+  candidate: string;
+  feedback_policy: string;
+  queries: number;
+  gold: number;
+  baseline_hits: number;
+  candidate_hits: number;
+  losses: number;
+  checks: number;
+  failed: number;
+  pairs: number;
+  preferred_before: number;
+  preferred_after: number;
+  feedback_passed: boolean;
+  verdict: "eligible" | "unchanged" | "rejected";
+}
+
 export type MemoryPreference = "normal" | "prefer" | "hide";
 export type RecallBackend = "postgres" | "postgres-fallback" | "mem0";
 export interface MemorySource {
@@ -664,6 +682,12 @@ export class ThreadkeepClient {
       headers: this.headers(),
     });
     return res.items;
+  }
+
+  async recallEvaluation() {
+    return this.request<RecallEvaluation | null>("/v1/memory/evaluation", {
+      headers: this.headers(),
+    });
   }
 
   async searchMemory(query: string) {

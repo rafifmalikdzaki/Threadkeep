@@ -2396,3 +2396,95 @@ body.tahoeui .tk-modal:has(.reply-sources) {
     padding-inline: 5px;
   }
 }
+
+.tool-pane .recall-review {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--well);
+  font-size: 13px;
+}
+.recall-review summary {
+  cursor: pointer;
+  list-style: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: inherit;
+  color: var(--ink);
+}
+.recall-review summary::-webkit-details-marker {
+  display: none;
+}
+.recall-review summary svg:first-child {
+  color: var(--brand-ink);
+}
+.recall-review[open] .review-expand {
+  transform: rotate(90deg);
+}
+.recall-findings {
+  margin: 0 14px;
+  padding-block: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.recall-results {
+  margin: 12px 0 8px;
+}
+.recall-score {
+  display: grid;
+  grid-template-columns: 138px 1fr 62px;
+  gap: 10px;
+  align-items: center;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.recall-score b {
+  font-weight: 600;
+  text-align: right;
+}
+.recall-track {
+  height: 6px;
+  border-radius: 5px;
+  background: var(--edge);
+}
+.recall-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+.recall-score:last-child i {
+  background: var(--soft);
+}
+.recall-findings .loss-count {
+  color: var(--warn);
+}
+.feedback-result {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  margin: 12px 0 5px;
+}
+@media (max-width: 540px) {
+  .recall-review summary {
+    grid-template-columns: auto 1fr auto;
+    row-gap: 2px;
+  }
+  .recall-review summary span {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .recall-score {
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .recall-track {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}
