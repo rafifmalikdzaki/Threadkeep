@@ -2,18 +2,21 @@
 # Single deployable image with independent commands:
 #   threadkeep-api | threadkeep-worker | threadkeep-relay | threadkeep
 
-FROM python:3.13.5-slim-bookworm AS builder
+# Use the same digest in both stages. The local interpreter remains in .python-version.
+ARG PYTHON_IMAGE=python:3.13.18-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
+FROM ${PYTHON_IMAGE} AS builder
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 /uv /uvx /bin/
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=0
+    UV_PYTHON_DOWNLOADS=0 \
+    UV_PYTHON=/usr/local/bin/python
 
 WORKDIR /app
 
 # Copy lockfile and workspace manifests first for layer caching
-COPY pyproject.toml uv.lock .python-version README.md ./
+COPY pyproject.toml uv.lock README.md ./
 COPY packages/core/pyproject.toml packages/core/pyproject.toml
 COPY packages/runtime/pyproject.toml packages/runtime/pyproject.toml
 COPY packages/adapters/pyproject.toml packages/adapters/pyproject.toml
@@ -34,7 +37,14 @@ COPY alembic.ini ./alembic.ini
 
 RUN uv sync --locked --no-dev --no-editable --all-packages
 
-FROM python:3.13.5-slim-bookworm AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
+
+# uv builds the complete application environment in the builder. Keep the
+# runtime free of the base image installer, its bundled wheel and vendored code.
+RUN rm -rf /usr/local/lib/python3.13/ensurepip \
+    /usr/local/lib/python3.13/site-packages/pip \
+    /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+    /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
 
 # Support arbitrary non-root UIDs (Kubernetes restricted & OpenShift compatible)
 RUN groupadd -g 10001 threadkeep \

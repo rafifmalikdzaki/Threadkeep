@@ -7,7 +7,8 @@
 
 | Component | Package | Exact Locked Version | Primary Reference |
 |---|---|---|---|
-| Python Runtime | CPython | `3.13.5` | https://www.python.org/downloads/ |
+| Local workspace and benchmarks | CPython | `3.13.5` | [.python-version](../../.python-version) |
+| Container builder and runtime | CPython on Debian Bookworm | `3.13.18` | [Pinned images](../../Dockerfile) |
 | Package Manager & Build | `uv` / `uv_build` | `0.13.7` | https://docs.astral.sh/uv/concepts/workspaces/ |
 | Durable Orchestration | `temporalio` | `1.38.0` | https://github.com/temporalio/sdk-python |
 | HTTP API | `fastapi` + `uvicorn` + `sse-starlette` | `0.168.5` / `0.58.0` / `2.4.1` | https://fastapi.tiangolo.com/ |

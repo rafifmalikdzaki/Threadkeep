@@ -6,7 +6,7 @@
 
 ## Desktop and chat release checks
 
-The expanded release suite passed **44 Python tests**, **2 Rust tests** and **6 Chromium scenarios** locally. Type checking covered 40 Python source files. The Linux Tauri debug build opened in WebKitGTK, and the [light](../site/assets/desktop-light.png) and [dark](../site/assets/desktop-dark.png) captures use local fixture data. The browser tests include WCAG rule checks on selected screens. A read-only, unprivileged container passed the CLI and import smoke checks.
+The expanded release suite passed **44 Python tests**, **2 Rust tests** and **6 Chromium scenarios** locally. Type checking covered 40 Python source files. The Linux Tauri debug build opened in WebKitGTK, and the [light](../site/assets/desktop-light.png) and [dark](../site/assets/desktop-dark.png) captures use local fixture data. The browser tests include WCAG rule checks on selected screens. A read-only, unprivileged container running CPython 3.13.18 passed the CLI, import and migration checks. The same image completed the worker restart and lost-response demo with one matching mock inbox receipt. The local workspace stays on 3.13.5.
 
 - The desktop prioritizes jobs needing action, with a thread, timeline, signed evidence, review controls and receipt recovery. Comparison and draft artifacts retain immutable IDs after a missing measurement is supplied.
 - [General chat](architecture/conversations.md) supports saved conversations, follow-ups, plain-text attachments, cancellation and job drafts. Context and history are scoped to the authenticated user. Two additional tables bring the forced-RLS total to 20. A loopback provider exercised the live-model protocol. Paid inference was disabled.

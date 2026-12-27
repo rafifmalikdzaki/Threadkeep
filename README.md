@@ -84,6 +84,8 @@ docker build -t threadkeep:local .
 docker run --rm --read-only --tmpfs /tmp --user 10001:0 threadkeep:local threadkeep --help
 ```
 
+The container pins CPython 3.13.18 on Debian Bookworm by image digest. The local workspace and historical benchmarks use 3.13.5. Both use the same `uv.lock`.
+
 The same image runs `threadkeep-api`, `threadkeep-relay` and `threadkeep-worker`. Use separate processes, configure reachable PostgreSQL and Temporal addresses, and mount the same persistent artifact directory for the API and worker. The CLI smoke check needs no services. `./scripts/down` stops the local Compose services.
 
 ## Feature and safety matrix
