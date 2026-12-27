@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  SquareTerminal,
   Trash2,
   TrendingDown,
 } from "lucide-react";
@@ -67,6 +68,7 @@ import { DecisionDialog, nextStep, type Decision } from "./Review";
 import { Evidence, Timeline } from "./Inspector";
 import { Thread } from "./Thread";
 import { useUpdates } from "./streams";
+import { SandboxHost, useSandbox } from "./sandbox/Host";
 
 type View =
   | { kind: "job"; id: string }
@@ -99,7 +101,9 @@ export function App() {
   }, []);
   if (!connection)
     return error ? (
-      <Disconnected error={error} onConnect={setConnection} />
+      <SandboxHost>
+        <Disconnected error={error} onConnect={setConnection} />
+      </SandboxHost>
     ) : (
       <main className="splash">
         <Mark size={36} />
@@ -134,13 +138,16 @@ function Session(props: SessionProps) {
   );
   return (
     <QueryClientProvider client={cache}>
-      <Workbench {...props} />
+      <SandboxHost>
+        <Workbench {...props} />
+      </SandboxHost>
     </QueryClientProvider>
   );
 }
 
 function Workbench({ connection, onConnect }: SessionProps) {
   const { client, runtime } = connection;
+  const sandbox = useSandbox();
   const cache = useQueryClient();
   const [selected, setSelected] = useState<View>();
   const [tab, setTab] = useState(0);
@@ -274,6 +281,7 @@ function Workbench({ connection, onConnect }: SessionProps) {
   }
   useEffect(() => {
     function handle(e: KeyboardEvent) {
+      if (sandbox.visible) return;
       if (e.key === "Escape") {
         setDrawer(false);
         return;
@@ -323,6 +331,10 @@ function Workbench({ connection, onConnect }: SessionProps) {
       openChat={openChat}
       loading={jobs.isPending || chats.isPending}
       settings={settings}
+      openSandbox={() => {
+        setDrawer(false);
+        sandbox.open();
+      }}
       loadMore={
         chats.hasNextPage ? () => void chats.fetchNextPage() : undefined
       }
@@ -621,6 +633,7 @@ interface SidebarProps {
   newChat: () => void;
   newJob: () => void;
   settings: (section?: number) => void;
+  openSandbox: () => void;
   loading: boolean;
   loadMore?: () => void;
 }
@@ -639,6 +652,7 @@ function Sidebar({
   newChat,
   newJob,
   settings,
+  openSandbox,
   loading,
   loadMore,
 }: SidebarProps) {
@@ -799,6 +813,10 @@ function Sidebar({
         )}
       </div>
       <div className="nav-bottom">
+        <button className="tool-nav" onClick={openSandbox}>
+          <SquareTerminal size={16} />
+          Sandbox <ChevronRight size={15} />
+        </button>
         <button className="tool-nav" onClick={() => settings(0)}>
           <Settings2 size={16} />
           Workspace <ChevronRight size={15} />

@@ -1,6 +1,13 @@
-import { ArrowUpRight, FileText, ShieldCheck } from "lucide-react";
+import {
+  ArrowUpRight,
+  FileText,
+  ShieldCheck,
+  SquareTerminal,
+} from "lucide-react";
 import type { Comparison, JobDetail } from "./api";
 import { Mark, finished } from "./ui";
+import { useSandbox } from "./sandbox/Host";
+import { scoreDraft } from "./sandbox/comparison";
 import { ReviewAction, type Decision } from "./Review";
 
 export function ComparisonLine({ comparison: c }: { comparison: Comparison }) {
@@ -60,6 +67,11 @@ export function Result({
   decision: (d: Decision) => void;
   evidence: () => void;
 }) {
+  const sandbox = useSandbox();
+  const experiment =
+    c?.comparable && c.baseline_macro_f1 && c.candidate_macro_f1 && c.threshold
+      ? scoreDraft(c.baseline_macro_f1, c.candidate_macro_f1, c.threshold)
+      : undefined;
   const { job, operations, approvals, timeline } = detail;
   const receipt = operations.find(
     (o) => o.status === "confirmed" && o.provider_receipt_id,
@@ -94,6 +106,15 @@ export function Result({
               <button className="inline-link" onClick={evidence}>
                 <FileText size={14} />
                 View evidence
+              </button>
+            )}
+            {experiment && (
+              <button
+                className="inline-link"
+                onClick={() => sandbox.open(experiment)}
+              >
+                <SquareTerminal size={14} />
+                Explore in Sandbox
               </button>
             )}
           </div>

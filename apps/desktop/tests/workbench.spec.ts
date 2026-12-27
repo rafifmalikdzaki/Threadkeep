@@ -238,6 +238,16 @@ test("general chat uses a consented model, reads text, keeps history and stops l
   await expect(page.locator(".answer img")).toHaveCount(0);
   expect(external).toEqual([]);
   await composer.fill("What did my example do?");
+  await button(page, "Open in Sandbox").click();
+  const output = page.getByRole("region", { name: "Console output" });
+  await expect(output).toContainText("Ready to run");
+  await expect(page.getByRole("textbox", { name: "Code editor" })).toHaveText(
+    "print(42)",
+  );
+  await button(page, "Run").click();
+  await expect(output).toHaveText("42");
+  await button(page, "Back to workspace").click();
+  await expect(composer).toHaveValue("What did my example do?");
   await composer.press("Enter");
   // Opening a saved conversation may ask for consent again.
   const consent = dialog(page).getByRole("button", { name: "Send message" });
@@ -674,4 +684,46 @@ test("workspace shows held-out relevance and the configured policy", async ({
   ).toEqual([]);
   await results.locator("summary").click();
   await expect(results.locator(".recall-findings")).toBeHidden();
+});
+
+test("a threshold experiment copies just three scores and preserves the job's pending approval", async ({
+  page,
+}) => {
+  const workers: string[] = [];
+  page.on("worker", (worker) => workers.push(worker.url()));
+  await start(page, "At threshold");
+  await expect(button(page, "Review request")).toBeVisible();
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/v1/"))
+      writes.push(request.method());
+  });
+  await button(page, "Explore in Sandbox").click();
+  const output = page.getByRole("region", { name: "Console output" });
+  await expect(output).toContainText("Ready to run");
+  await expect(button(page, "Edit comparison.py")).toBeVisible();
+  expect(workers).toEqual([]);
+  await tab(page, "data.json").click();
+  const data = page.getByRole("textbox", { name: "JSON input" });
+  expect(JSON.parse(await data.innerText())).toEqual({
+    baseline: "0.792",
+    candidate: "0.772",
+    threshold: "0.020",
+  });
+  await button(page, "Run").click();
+  await expect(output).toContainText("Threshold reached");
+  await data.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText(
+    '{"baseline":"0.792","candidate":"0.773","threshold":"0.020"}',
+  );
+  await page.keyboard.press("Control+Enter");
+  await expect(output).toContainText("Below threshold");
+  await button(page, "Back to workspace").click();
+  await expect(button(page, "Review request")).toBeVisible();
+  await expect(page.getByText("0.020 drop")).toBeVisible();
+  await button(page, "Sandbox").click();
+  await expect(output).toContainText("Below threshold");
+  await button(page, "Back to workspace").click();
+  expect(writes).toEqual([]);
 });

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Cable } from "lucide-react";
+import { Cable, SquareTerminal } from "lucide-react";
+import { useSandbox } from "./sandbox/Host";
 import { ThreadkeepClient, type RuntimeInfo } from "./api";
 import { Button, Input, Mark, Notice, useAction } from "./ui";
 
@@ -149,6 +150,7 @@ export function Disconnected({
   error: string;
   onConnect: (value: Connection) => void;
 }) {
+  const sandbox = useSandbox();
   return (
     <main className="offline-shell">
       <div>
@@ -162,6 +164,13 @@ export function Disconnected({
           connect to a running API.
         </p>
         <ConnectionForm initialError={error} onConnect={onConnect} />
+        <button
+          className="inline-link offline-sandbox"
+          onClick={() => sandbox.open()}
+        >
+          <SquareTerminal size={16} />
+          Open sandbox offline
+        </button>
       </div>
     </main>
   );
