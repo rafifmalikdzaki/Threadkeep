@@ -86,6 +86,30 @@ async def test_memory_scope_survives_reopening_and_is_checked_on_delete():
                 use_vector_rrf=vectors,
             )
             assert [r.memory_id for r in records] == [shared["memory_id"]]
+        path = url + "/" + shared["memory_id"] + "/preference"
+        choice = {"preference": "hide"}
+        for denied, code in [
+            (headers(read_only=True), 403),
+            (headers(space=tenant + "-other"), 404),
+        ]:
+            assert (await client.put(path, headers=denied, json=choice)).status_code == code
+        assert (
+            await client.put(
+                url + "/" + private["memory_id"] + "/preference",
+                headers=headers("bob"),
+                json=choice,
+            )
+        ).status_code == 404
+        for invalid_pref in [{"preference": "delete"}, {**choice, "principal_id": "bob"}]:
+            assert (await client.put(path, json=invalid_pref)).status_code == 422
+        for preference in ("hide", "prefer", "normal"):
+            assert (await client.put(path, json={"preference": preference})).json() == {
+                "preference": preference
+            }
+            assert (await client.get(url)).json()["items"][0]["preference"] == preference
+            assert (await client.get(url, headers=headers("bob"))).json()["items"][0][
+                "preference"
+            ] == "normal"
         for memory in (private, shared):
             path = url + "/" + memory["memory_id"]
             for denied in [headers("bob"), headers(space=tenant + "-other")]:

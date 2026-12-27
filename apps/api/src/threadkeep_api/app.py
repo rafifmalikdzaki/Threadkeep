@@ -59,6 +59,7 @@ from threadkeep_core.models import (
     Principal,
 )
 from threadkeep_core.routing import DecisionChoice
+from threadkeep_runtime.memory import Preference
 
 
 class StrictRequest(BaseModel):
@@ -100,6 +101,10 @@ class CreateScheduleRequest(StrictRequest):
 class MemoryQuery(StrictRequest):
     q: str = Field(default="", max_length=512, pattern=r"^[^\x00]*$")
     limit: int = Field(default=10, ge=1, le=50)
+
+
+class SetPreference(StrictRequest):
+    preference: Preference
 
 
 class CreateMemoryRequest(StrictRequest):
@@ -829,16 +834,24 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
             query=q,
             limit=limit,
         )
+        preferences = await container.repo.memory_preferences(
+            tenant_id=principal.tenant_id,
+            principal_id=principal.principal_id,
+            memory_ids=[m.memory_id for m in matches.items],
+        )
         return {
             "backend": matches.backend,
+            "prompt_policy": cfg.memory_policy.name if cfg.enable_mem0 else None,
             "semantic_enabled": cfg.enable_mem0,
             "items": [
                 {
                     **m.model_dump(mode="json"),
+                    "preference": preferences[m.memory_id],
                     "can_delete": m.owner_principal_id == principal.principal_id
                     and "memory:delete" in principal.scopes,
                 }
                 for m in matches.items
+                if m.memory_id in preferences
             ],
             "can_write": "memory:write" in principal.scopes,
         }
@@ -850,6 +863,24 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         # Desktop search terms stay out of HTTP access logs.
         return await search_memory(body.q, body.limit, principal)
+
+    @app.put("/v1/memory/{memory_id}/preference")
+    async def set_preference(
+        memory_id: str,
+        body: SetPreference,
+        principal: Principal = Depends(require_scope("memory:read")),
+    ) -> SetPreference:
+        """Set a personal chat ranking preference on an active, visible note."""
+        if "memory:write" not in principal.scopes:
+            raise HTTPException(403, "Updating saved notes requires memory:write access.")
+        if not await container.repo.set_memory_preference(
+            tenant_id=principal.tenant_id,
+            principal_id=principal.principal_id,
+            memory_id=memory_id,
+            preference=body.preference,
+        ):
+            raise HTTPException(status_code=404, detail={"error_code": "MEMORY_NOT_FOUND"})
+        return body
 
     @app.delete("/v1/memory/{memory_id}")
     async def delete_memory(

@@ -2096,6 +2096,72 @@
         }
       }
     },
+    "/v1/memory/{memory_id}/preference": {
+      "put": {
+        "summary": "Set Preference",
+        "description": "Set a personal chat ranking preference on an active, visible note.",
+        "operationId": "set_preference_v1_memory__memory_id__preference_put",
+        "parameters": [
+          {
+            "name": "memory_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Memory Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPreference"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetPreference"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/memory/{memory_id}": {
       "delete": {
         "summary": "Delete Memory",
@@ -3156,6 +3222,25 @@
           "expected_route_revision"
         ],
         "title": "RouteUpdate"
+      },
+      "SetPreference": {
+        "properties": {
+          "preference": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "prefer",
+              "hide"
+            ],
+            "title": "Preference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preference"
+        ],
+        "title": "SetPreference"
       },
       "StartChat": {
         "properties": {
