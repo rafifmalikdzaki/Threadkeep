@@ -7,20 +7,10 @@ cd "$ROOT_DIR"
 # Start Postgres + Temporal and migrate
 ./scripts/dev >/dev/null
 
-# Prefer Mistral 5 Flash/Nano when MISTRAL_API or MISTRAL_API_KEY is in .env, then Gemini, else fixture
-if grep -qE '^(MISTRAL_API_KEY|MISTRAL_API)=.+' .env 2>/dev/null; then
-  export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-mistral}"
-  export THREADKEEP_MISTRAL_MODEL="${THREADKEEP_MISTRAL_MODEL:-mistral-5-flash}"
-  echo "[desktop] Using Mistral API (${THREADKEEP_MISTRAL_MODEL})"
-elif grep -q '^GEMINI_API_KEY=.\+' .env 2>/dev/null; then
-  export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-gemini}"
-  export THREADKEEP_GEMINI_MODEL="${THREADKEEP_GEMINI_MODEL:-gemini-3-flash-preview}"
-  export THREADKEEP_GEMINI_THINKING_LEVEL="${THREADKEEP_GEMINI_THINKING_LEVEL:-low}"
-  echo "[desktop] Using Gemini API (${THREADKEEP_GEMINI_MODEL}, thinking=${THREADKEEP_GEMINI_THINKING_LEVEL})"
-else
-  export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-fixture}"
-  echo "[desktop] No live model key found in .env; using deterministic fixture model"
-fi
+# A provider key by itself never opts a development session into paid inference.
+export THREADKEEP_API_HOST="${THREADKEEP_API_HOST:-127.0.0.1}"
+export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-fixture}"
+echo "[desktop] Job route: $THREADKEEP_MODEL_PROVIDER"
 
 uv run --locked threadkeep-api &
 API_PID=$!

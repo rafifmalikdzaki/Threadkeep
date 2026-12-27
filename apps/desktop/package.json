@@ -7,18 +7,40 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:ui": "playwright test",
+    "check:format": "prettier --check src tests *.ts"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "6.0.0",
+    "@invar-ui/icons": "0.1.4",
+    "@tanstack/react-query": "5.108.10",
     "@tauri-apps/api": "^2.2.0",
+    "@ui-sdk/core": "0.1.0-beta.26",
+    "@ui-sdk/react": "0.1.0-beta.26",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.96.0",
+    "motion": "14.14.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "tahoeui": "0.1.2",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5",
+    "use-stick-to-bottom": "1.1.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "^2.2.0",
+    "@types/node": "26.6.12",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "prettier": "3.10.3",
     "typescript": "^5.8.2",
     "vite": "^6.2.0"
   }
