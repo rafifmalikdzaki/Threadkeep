@@ -5,11 +5,14 @@ from threadkeep_adapters.auth import Authenticator, AuthError
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.db import Database
 from threadkeep_adapters.model import (
+    MODEL_PRICING_USD_PER_MILLION,
     DeterministicFixtureModelAdapter,
     MalformedModelOutputError,
     PydanticAIGeminiModelAdapter,
     PydanticAIMistralModelAdapter,
     PydanticAIOpenAIModelAdapter,
+    TieredModelRouter,
+    estimate_model_cost,
     validate_or_repair_raw_decision,
 )
 from threadkeep_adapters.providers import (
@@ -30,6 +33,7 @@ from threadkeep_adapters.repositories import (
 from threadkeep_adapters.telemetry import configure_telemetry
 
 __all__ = [
+    "MODEL_PRICING_USD_PER_MILLION",
     "ApprovalConflictError",
     "AuthError",
     "Authenticator",
@@ -52,6 +56,8 @@ __all__ = [
     "SimulatedRateLimitError",
     "ThreadkeepRepository",
     "ThreadkeepSettings",
+    "TieredModelRouter",
     "configure_telemetry",
+    "estimate_model_cost",
     "validate_or_repair_raw_decision",
 ]

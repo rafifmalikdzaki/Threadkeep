@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -17,6 +18,7 @@ from threadkeep_adapters.model import (
     PydanticAIGeminiModelAdapter,
     PydanticAIMistralModelAdapter,
     PydanticAIOpenAIModelAdapter,
+    TieredModelRouter,
 )
 from threadkeep_adapters.providers import (
     MockIdempotentInboxProvider,
@@ -24,7 +26,7 @@ from threadkeep_adapters.providers import (
     SimulatedLostResponseError,
 )
 from threadkeep_adapters.repositories import ThreadkeepRepository
-from threadkeep_adapters.telemetry import OPERATIONS_EXECUTED
+from threadkeep_adapters.telemetry import OPERATIONS_EXECUTED, STEP_DURATION_SECONDS
 from threadkeep_core.experiment import DEFAULT_DROP_THRESHOLD, compare_experiment_runs
 from threadkeep_core.ids import new_id, payload_digest
 from threadkeep_core.models import (
@@ -69,6 +71,7 @@ class ThreadkeepActivities:
     @activity.defn(name="prepare_experiment_evidence")
     async def prepare_experiment_evidence(self, args: dict[str, Any]) -> dict[str, Any]:
         """Compute exact Decimal experiment comparison and persist immutable draft if threshold met."""
+        t0 = time.perf_counter()
         tenant_id = str(args["tenant_id"])
         job_id = str(args["job_id"])
         input_payload = dict(args.get("input_payload", {}))
@@ -127,6 +130,7 @@ class ThreadkeepActivities:
                 content_type="application/json",
             )
 
+        STEP_DURATION_SECONDS.labels(stage="prepare_evidence").observe(time.perf_counter() - t0)
         return {
             "comparison": comparison.model_dump(mode="json"),
             "comparison_ref": comp_id,
@@ -139,17 +143,41 @@ class ThreadkeepActivities:
     @activity.defn(name="decide_step")
     async def decide_step(self, args: dict[str, Any]) -> dict[str, Any]:
         """Run one bounded model decision on the dedicated model task queue."""
+        t0 = time.perf_counter()
         tenant_id = str(args["tenant_id"])
         job_id = str(args["job_id"])
         decision_id = str(args["decision_id"])
         step_index = int(args.get("step_index", 0))
         evidence_summary = dict(args.get("evidence_summary", {}))
+        principal_id = str(args.get("principal_id", "system"))
+
+        # Pre-call immutable decision cache lookup (zero spend on activity retry/replay)
+        cached = await self._deps.repo.get_decision(
+            tenant_id=tenant_id, job_id=job_id, decision_id=decision_id
+        )
+        if cached is not None:
+            STEP_DURATION_SECONDS.labels(stage="decide_step_cache").observe(
+                time.perf_counter() - t0
+            )
+            return {
+                "decision": cached["decision"],
+                "model_version": cached["model_version"],
+                "compacted": False,
+                "cache_hit": True,
+            }
 
         cp = await self._deps.repo.get_latest_checkpoint(tenant_id=tenant_id, job_id=job_id)
         if cp is None:
             raise ValueError(f"Checkpoint missing for {tenant_id}/{job_id}")
 
         ops = await self._deps.repo.list_operations_for_job(tenant_id=tenant_id, job_id=job_id)
+        memories = await self._deps.repo.search_memories(
+            tenant_id=tenant_id,
+            principal_id=principal_id,
+            query=cp.objective,
+            limit=3,
+            use_vector_rrf=self._deps.settings.enable_pgvector,
+        )
         policy = self._deps.settings.to_policy_config()
 
         # Reserve conservative spend before inference
@@ -168,7 +196,7 @@ class ThreadkeepActivities:
             checkpoint=cp,
             evidence={k: str(v) for k, v in evidence_summary.items()},
             recent_turns=[],
-            memories=[],
+            memories=memories,
             operations=ops,
             reserved_output_tokens=cp.budget_config.max_output_tokens_per_call,
         )
@@ -191,6 +219,9 @@ class ThreadkeepActivities:
             await self._deps.repo.reconcile_budget(
                 tenant_id=tenant_id, reservation_id=reservation_id, actual_usd=None
             )
+            STEP_DURATION_SECONDS.labels(stage="decide_step_error").observe(
+                time.perf_counter() - t0
+            )
             raise
 
         await self._deps.repo.reconcile_budget(
@@ -211,10 +242,12 @@ class ThreadkeepActivities:
             output_tokens=response.output_tokens,
             cost_usd=response.estimated_cost_usd,
         )
+        STEP_DURATION_SECONDS.labels(stage="decide_step").observe(time.perf_counter() - t0)
         return {
             "decision": saved,
             "model_version": response.model_version,
             "compacted": assembled.compacted,
+            "cache_hit": False,
         }
 
     @activity.defn(name="propose_write_and_approval")
@@ -298,6 +331,7 @@ class ThreadkeepActivities:
     @activity.defn(name="execute_external_write")
     async def execute_external_write(self, args: dict[str, Any]) -> dict[str, Any]:
         """Dispatch an authorized external write on the privileged-tools queue with receipt safety."""
+        t0 = time.perf_counter()
         tenant_id = str(args["tenant_id"])
         job_id = str(args["job_id"])
         operation_id = str(args["operation_id"])
@@ -431,6 +465,9 @@ class ThreadkeepActivities:
             error_message=res.error_message,
         )
         OPERATIONS_EXECUTED.labels(tool=claimed.tool_name, outcome=updated.status.value).inc()
+        STEP_DURATION_SECONDS.labels(stage="execute_external_write").observe(
+            time.perf_counter() - t0
+        )
         return {
             "status": updated.status.value,
             "receipt_id": updated.provider_receipt_id,
@@ -521,16 +558,36 @@ class ThreadkeepActivities:
 
 def build_model_adapter(settings: ThreadkeepSettings) -> ModelPort:
     if settings.model_provider == "mistral" and settings.mistral_api_key:
-        return PydanticAIMistralModelAdapter(
+        primary = PydanticAIMistralModelAdapter(
             api_key=settings.mistral_api_key,
-            model_name=settings.mistral_model,
+            model_name=settings.mistral_nano_model,
             base_url=settings.mistral_base_url,
         )
+        escalation = PydanticAIMistralModelAdapter(
+            api_key=settings.mistral_api_key,
+            model_name=settings.mistral_flash_model,
+            base_url=settings.mistral_base_url,
+        )
+        return TieredModelRouter(
+            primary=primary,
+            escalation=escalation,
+            enable_fast_path=settings.enable_deterministic_fast_path,
+        )
     if settings.model_provider == "gemini" and settings.gemini_api_key:
-        return PydanticAIGeminiModelAdapter(
+        g_primary = PydanticAIGeminiModelAdapter(
             api_key=settings.gemini_api_key,
             model_name=settings.gemini_model,
             thinking_level=settings.gemini_thinking_level,
+        )
+        g_escalation = PydanticAIGeminiModelAdapter(
+            api_key=settings.gemini_api_key,
+            model_name=settings.gemini_model,
+            thinking_level="medium",
+        )
+        return TieredModelRouter(
+            primary=g_primary,
+            escalation=g_escalation,
+            enable_fast_path=settings.enable_deterministic_fast_path,
         )
     if settings.model_provider == "openai_compatible" and settings.openai_base_url:
         return PydanticAIOpenAIModelAdapter(
@@ -538,4 +595,4 @@ def build_model_adapter(settings: ThreadkeepSettings) -> ModelPort:
             base_url=settings.openai_base_url,
             api_key=settings.openai_api_key,
         )
-    return DeterministicFixtureModelAdapter(model_version=settings.model_name)
+    return DeterministicFixtureModelAdapter()

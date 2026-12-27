@@ -18,7 +18,7 @@ from threadkeep_core.models import (
     ProposeToolDecision,
     ReconcileDecision,
 )
-from threadkeep_core.ports import ModelTurnRequest, ModelTurnResponse
+from threadkeep_core.ports import ModelPort, ModelTurnRequest, ModelTurnResponse
 from threadkeep_runtime.context import estimate_tokens
 
 
@@ -64,7 +64,7 @@ class DeterministicFixtureModelAdapter:
 
         # 2. If an inbox.post operation is already confirmed with a receipt, complete with evidence
         confirmed_match = re.search(
-            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=confirmed\s+receipt=(rcpt_[a-f0-9]+)",
+            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=confirmed\s+receipt=(rcpt_[a-zA-Z0-9_-]+)",
             ctx,
         )
         if confirmed_match:
@@ -270,8 +270,8 @@ class PydanticAIGeminiModelAdapter:
                 True,
                 f"Verified {resp.model_version} -> {resp.decision.kind} (tokens={resp.input_tokens}+{resp.output_tokens})",
             )
-        except Exception as exc:
-            return False, f"Probe failed: {exc}"
+        except Exception:
+            return False, "Provider probe failed. Check model settings."
 
     async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
         from pydantic_ai import Agent
@@ -307,10 +307,7 @@ class PydanticAIGeminiModelAdapter:
         in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
         out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
 
-        cost = (
-            (Decimal(in_tok) / Decimal(1_000_000)) * self.INPUT_USD_PER_MILLION
-            + (Decimal(out_tok) / Decimal(1_000_000)) * self.OUTPUT_USD_PER_MILLION
-        ).quantize(Decimal("0.000001"))
+        cost = estimate_model_cost(self.model_name, in_tok, out_tok)
 
         return ModelTurnResponse(
             decision=validated,
@@ -367,8 +364,8 @@ class PydanticAIMistralModelAdapter:
                 True,
                 f"Verified {resp.model_version} -> {resp.decision.kind} (tokens={resp.input_tokens}+{resp.output_tokens})",
             )
-        except Exception as exc:
-            return False, f"Probe failed: {exc}"
+        except Exception:
+            return False, "Provider probe failed. Check model settings."
 
     async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
         from pydantic_ai import Agent
@@ -395,13 +392,7 @@ class PydanticAIMistralModelAdapter:
         in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
         out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
 
-        # Conservative low-cost Flash/Nano estimate
-        in_rate = Decimal("0.15") if "nano" in self.model_name else Decimal("0.30")
-        out_rate = Decimal("0.60") if "nano" in self.model_name else Decimal("1.20")
-        cost = (
-            (Decimal(in_tok) / Decimal(1_000_000)) * in_rate
-            + (Decimal(out_tok) / Decimal(1_000_000)) * out_rate
-        ).quantize(Decimal("0.000001"))
+        cost = estimate_model_cost(self.model_name, in_tok, out_tok)
 
         return ModelTurnResponse(
             decision=validated,
@@ -411,6 +402,113 @@ class PydanticAIMistralModelAdapter:
             model_version=self.model_name,
             raw_repair_attempts=0,
         )
+
+
+# Reference per-1M token pricing (input_usd, output_usd) used for local spend accounting.
+MODEL_PRICING_USD_PER_MILLION: dict[str, tuple[Decimal, Decimal]] = {
+    "mistral-5-nano": (Decimal("0.15"), Decimal("0.60")),
+    "mistral-5-0-nano": (Decimal("0.15"), Decimal("0.60")),
+    "mistral-5-flash": (Decimal("0.30"), Decimal("1.20")),
+    "mistral-5-0-flash": (Decimal("0.30"), Decimal("1.20")),
+    "gemini-3-flash-preview": (Decimal("0.50"), Decimal("3.00")),
+    "fixture-deterministic-v1": (Decimal("0.00"), Decimal("0.00")),
+}
+DEFAULT_CONSERVATIVE_PRICING: tuple[Decimal, Decimal] = (Decimal("0.50"), Decimal("2.00"))
+
+
+def estimate_model_cost(model_name: str, input_tokens: int, output_tokens: int) -> Decimal:
+    """Compute Decimal token cost using MODEL_PRICING_USD_PER_MILLION with conservative fallback."""
+    in_rate, out_rate = MODEL_PRICING_USD_PER_MILLION.get(model_name, DEFAULT_CONSERVATIVE_PRICING)
+    return (
+        (Decimal(input_tokens) / Decimal(1_000_000)) * in_rate
+        + (Decimal(output_tokens) / Decimal(1_000_000)) * out_rate
+    ).quantize(Decimal("0.000001"))
+
+
+class TieredModelRouter:
+    """3-tier cost-optimized decision router implementing ModelPort.
+
+    - Tier 0 (`$0.00`): Deterministic fast-path for settled postconditions (confirmed receipt or denial).
+    - Tier 1 (cheap default): e.g. `mistral-5-nano` or `gemini-3-flash-preview` (`low`).
+    - Tier 2 (escalation): e.g. `mistral-5-flash` or `gemini-3-flash-preview` (`medium`), invoked
+      only when Tier 1 raises an error or fails strict structured-output validation.
+    """
+
+    def __init__(
+        self,
+        *,
+        primary: ModelPort,
+        escalation: ModelPort | None = None,
+        enable_fast_path: bool = True,
+    ) -> None:
+        self._primary = primary
+        self._escalation = escalation
+        self._enable_fast_path = enable_fast_path
+
+    def _try_tier0_fast_path(self, request: ModelTurnRequest) -> ModelTurnResponse | None:
+        ctx = request.user_context
+        confirmed_match = re.search(
+            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=confirmed\s+receipt=([a-zA-Z0-9_-]+)",
+            ctx,
+        )
+        if confirmed_match:
+            op_id, rcpt_id = confirmed_match.group(1), confirmed_match.group(2)
+            dec = CompleteDecision(
+                summary=f"Posted regression report to inbox (operation={op_id}, receipt={rcpt_id}).",
+                evidence_refs=[op_id, rcpt_id],
+                reason="Verified confirmed inbox receipt satisfies postcondition (Tier 0 fast-path).",
+            )
+            return ModelTurnResponse(
+                decision=dec,
+                input_tokens=0,
+                output_tokens=0,
+                estimated_cost_usd=Decimal("0.000000"),
+                model_version="tier0-deterministic-fast-path",
+                raw_repair_attempts=0,
+            )
+
+        rejected_match = re.search(
+            r"- (op_[a-f0-9]+)\s+tool=inbox\.post\s+dest=\S+\s+status=rejected",
+            ctx,
+        )
+        if rejected_match:
+            op_id = rejected_match.group(1)
+            dec = CompleteDecision(
+                summary=f"Reviewer declined inbox post ({op_id}); no external message sent.",
+                evidence_refs=[op_id],
+                unresolved_items=["Report draft retained without posting per reviewer decision."],
+                reason="Approval explicitly denied (Tier 0 fast-path).",
+            )
+            return ModelTurnResponse(
+                decision=dec,
+                input_tokens=0,
+                output_tokens=0,
+                estimated_cost_usd=Decimal("0.000000"),
+                model_version="tier0-deterministic-fast-path",
+                raw_repair_attempts=0,
+            )
+        return None
+
+    async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
+        if self._enable_fast_path:
+            fast = self._try_tier0_fast_path(request)
+            if fast is not None:
+                return fast
+
+        try:
+            return await self._primary.decide(request)
+        except Exception:
+            if self._escalation is None:
+                raise
+            escalated = await self._escalation.decide(request)
+            return ModelTurnResponse(
+                decision=escalated.decision,
+                input_tokens=escalated.input_tokens,
+                output_tokens=escalated.output_tokens,
+                estimated_cost_usd=escalated.estimated_cost_usd,
+                model_version=escalated.model_version,
+                raw_repair_attempts=escalated.raw_repair_attempts + 1,
+            )
 
 
 def validate_or_repair_raw_decision(raw_json: str) -> Decision:

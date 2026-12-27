@@ -807,6 +807,37 @@ class ThreadkeepRepository:
             )
             return rule.target, new_rev
 
+    async def get_decision(
+        self, *, tenant_id: str, job_id: str, decision_id: str
+    ) -> dict[str, Any] | None:
+        """Return an immutable persisted decision for zero-cost cache hit before LLM calls."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                            SELECT decision_payload, model_version, input_tokens, output_tokens, cost_usd
+                            FROM decisions
+                            WHERE tenant_id = :tid AND job_id = :jid AND decision_id = :did
+                            """
+                        ),
+                        {"tid": tenant_id, "jid": job_id, "did": decision_id},
+                    )
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            return None
+        return {
+            "decision": dict(row["decision_payload"]),
+            "model_version": str(row["model_version"]),
+            "input_tokens": int(row["input_tokens"]),
+            "output_tokens": int(row["output_tokens"]),
+            "cost_usd": str(row["cost_usd"]),
+        }
+
     async def save_immutable_decision(
         self,
         *,

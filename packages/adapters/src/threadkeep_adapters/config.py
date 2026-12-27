@@ -22,15 +22,18 @@ def _env_bool(name: str, default: bool = False) -> bool:
 class ThreadkeepSettings:
     env: str = "development"
     auth_mode: str = "local_dev"
-    local_dev_secret: str = "local-dev-only-secret-change-me-32bytes!"
+    local_dev_secret: str = field(default="local-dev-only-secret-change-me-32bytes!", repr=False)
     oidc_issuer: str = ""
     oidc_audience: str = ""
     oidc_jwks_url: str = ""
 
-    database_url: str = (
-        "postgresql+psycopg://threadkeep_app:threadkeep_app@localhost:5432/threadkeep"
+    database_url: str = field(
+        default="postgresql+psycopg://threadkeep_app:threadkeep_app@localhost:5432/threadkeep",
+        repr=False,
     )
-    database_admin_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/threadkeep"
+    database_admin_url: str = field(
+        default="postgresql+psycopg://postgres:postgres@localhost:5432/threadkeep", repr=False
+    )
 
     temporal_target: str = "localhost:7233"
     temporal_namespace: str = "default"
@@ -40,18 +43,21 @@ class ThreadkeepSettings:
 
     model_provider: str = "fixture"
     model_name: str = "fixture-deterministic-v1"
+    enable_deterministic_fast_path: bool = True
     openai_base_url: str = ""
-    openai_api_key: str = ""
-    gemini_api_key: str = ""
+    openai_api_key: str = field(default="", repr=False)
+    gemini_api_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-3-flash-preview"
     gemini_thinking_level: str = "low"
-    mistral_api_key: str = ""
-    mistral_model: str = "mistral-5-flash"
+    mistral_api_key: str = field(default="", repr=False)
+    mistral_nano_model: str = "mistral-5-nano"
+    mistral_flash_model: str = "mistral-5-flash"
+    mistral_model: str = "mistral-5-nano"
     mistral_base_url: str = "https://api.mistral.ai/v1"
 
     artifact_backend: str = "local"
     artifact_dir: Path = Path(".threadkeep-data/artifacts")
-    artifact_signing_secret: str = "local-artifact-signing-secret"
+    artifact_signing_secret: str = field(default="local-artifact-signing-secret", repr=False)
     s3_bucket: str = ""
     s3_endpoint_url: str = ""
 
@@ -87,7 +93,9 @@ class ThreadkeepSettings:
         dests = frozenset(d.strip() for d in dests_raw.split(",") if d.strip())
         provider = os.environ.get("THREADKEEP_MODEL_PROVIDER", "fixture")
         gemini_model = os.environ.get("THREADKEEP_GEMINI_MODEL", "gemini-3-flash-preview")
-        mistral_model = os.environ.get("THREADKEEP_MISTRAL_MODEL", "mistral-5-flash")
+        mistral_nano = os.environ.get("THREADKEEP_MISTRAL_NANO_MODEL", "mistral-5-nano")
+        mistral_flash = os.environ.get("THREADKEEP_MISTRAL_FLASH_MODEL", "mistral-5-flash")
+        mistral_model = os.environ.get("THREADKEEP_MISTRAL_MODEL", mistral_nano)
         if provider == "mistral":
             default_model = mistral_model
         elif provider == "gemini":
@@ -115,12 +123,17 @@ class ThreadkeepSettings:
             temporal_namespace=os.environ.get("THREADKEEP_TEMPORAL_NAMESPACE", "default"),
             model_provider=provider,
             model_name=os.environ.get("THREADKEEP_MODEL_NAME", default_model),
+            enable_deterministic_fast_path=_env_bool(
+                "THREADKEEP_ENABLE_DETERMINISTIC_FAST_PATH", True
+            ),
             openai_base_url=os.environ.get("THREADKEEP_OPENAI_BASE_URL", ""),
             openai_api_key=os.environ.get("THREADKEEP_OPENAI_API_KEY", ""),
             gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
             gemini_model=gemini_model,
             gemini_thinking_level=os.environ.get("THREADKEEP_GEMINI_THINKING_LEVEL", "low"),
             mistral_api_key=os.environ.get("MISTRAL_API_KEY") or os.environ.get("MISTRAL_API", ""),
+            mistral_nano_model=mistral_nano,
+            mistral_flash_model=mistral_flash,
             mistral_model=mistral_model,
             mistral_base_url=os.environ.get(
                 "THREADKEEP_MISTRAL_BASE_URL", "https://api.mistral.ai/v1"
