@@ -3,7 +3,7 @@
 from threadkeep_adapters.artifacts import LocalArtifactStore, S3ArtifactStore
 from threadkeep_adapters.auth import Authenticator, AuthError
 from threadkeep_adapters.config import ThreadkeepSettings
-from threadkeep_adapters.db import Database
+from threadkeep_adapters.db import Database, to_psycopg_dsn
 from threadkeep_adapters.model import (
     MODEL_PRICING_USD_PER_MILLION,
     DeterministicFixtureModelAdapter,
@@ -59,5 +59,6 @@ __all__ = [
     "TieredModelRouter",
     "configure_telemetry",
     "estimate_model_cost",
+    "to_psycopg_dsn",
     "validate_or_repair_raw_decision",
 ]

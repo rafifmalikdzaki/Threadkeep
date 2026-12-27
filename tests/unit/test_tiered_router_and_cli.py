@@ -1,12 +1,14 @@
-"""Unit tests for TieredModelRouter, pricing calculations."""
+"""Unit tests for TieredModelRouter, pricing calculations, and extended CLI commands."""
 
 from __future__ import annotations
 
 from decimal import Decimal
 
 import pytest
+from typer.testing import CliRunner
 
 from threadkeep_adapters import TieredModelRouter, estimate_model_cost
+from threadkeep_cli.main import app as cli_app
 from threadkeep_core import CompleteDecision
 from threadkeep_core.ports import ModelTurnRequest, ModelTurnResponse
 
@@ -96,3 +98,32 @@ def test_estimate_model_cost_pricing_table() -> None:
     assert flash_cost == Decimal("1.500000")
     assert gemini_cost == Decimal("3.500000")
     assert nano_cost < flash_cost < gemini_cost
+
+
+@pytest.mark.unit
+def test_cli_exposes_all_operator_commands() -> None:
+    runner = CliRunner()
+    res = runner.invoke(cli_app, ["--help"])
+    assert res.exit_code == 0
+    for cmd in (
+        "submit",
+        "jobs",
+        "inspect",
+        "events",
+        "input",
+        "retry",
+        "approve",
+        "cancel",
+        "inbox",
+        "reconcile",
+        "memory-search",
+        "memory-add",
+        "memory-delete",
+        "schedules-list",
+        "schedules-create",
+        "schedules-delete",
+        "budget",
+        "outbox-quarantined",
+        "outbox-redeliver",
+    ):
+        assert cmd in res.output, f"Missing CLI command: {cmd}"

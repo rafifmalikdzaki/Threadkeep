@@ -13,20 +13,42 @@ from sqlalchemy.ext.asyncio import (
 )
 
 
+def to_psycopg_dsn(sqlalchemy_url: str) -> str:
+    """Convert SQLAlchemy psycopg URL (`postgresql+psycopg://`) to raw psycopg DSN."""
+    if sqlalchemy_url.startswith("postgresql+psycopg://"):
+        return "postgresql://" + sqlalchemy_url.removeprefix("postgresql+psycopg://")
+    return sqlalchemy_url
+
+
 class Database:
     """Manages async PostgreSQL connection pooling with strict transaction-local RLS."""
 
     def __init__(self, url: str, *, pool_size: int = 10, max_overflow: int = 10) -> None:
+        self._url = url
         self._engine: AsyncEngine = create_async_engine(
             url,
             pool_size=pool_size,
             max_overflow=max_overflow,
             pool_pre_ping=True,
+            hide_parameters=True,
         )
+
+    @property
+    def url(self) -> str:
+        return self._url
 
     @property
     def engine(self) -> AsyncEngine:
         return self._engine
+
+    async def ping(self) -> bool:
+        """Execute a lightweight connectivity check for `/readyz`."""
+        try:
+            async with self._engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
 
     async def close(self) -> None:
         await self._engine.dispose()
