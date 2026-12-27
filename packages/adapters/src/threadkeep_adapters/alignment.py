@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -84,3 +85,82 @@ def configured_policy(explicit: str | None, *, desktop: bool) -> RecallPolicy:
                 "Local recall profile or report is invalid. Using the default policy."
             )
     return BASELINE
+
+
+class RecallEvaluation(BaseModel):
+    """Only aggregate, closed-schema fields can leave the local evaluation directory."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
+    baseline: str
+    candidate: str
+    feedback_policy: str
+    queries: int
+    gold: int
+    baseline_hits: int
+    candidate_hits: int
+    losses: int
+    checks: int
+    failed: int
+    pairs: int
+    preferred_before: int
+    preferred_after: int
+    feedback_passed: bool
+    verdict: Literal["eligible", "unchanged", "rejected"]
+
+    @field_validator("baseline", "candidate", "feedback_policy")
+    @classmethod
+    def known(cls, name: str) -> str:
+        if name not in POLICIES:
+            raise ValueError("Unknown policy in local evaluation.")
+        return name
+
+    @classmethod
+    def from_report(cls, report: dict[str, Any]) -> RecallEvaluation:
+        held = report["holdout"]
+        feedback = report["feedback"]
+        verdict: Literal["eligible", "unchanged", "rejected"] = "rejected"
+        if report["eligible"]:
+            verdict = "eligible"
+        elif (
+            report["active"] == report["challenger"]
+            and not report["alignment_failures"]
+            and feedback["passed"]
+        ):
+            verdict = "unchanged"
+        return cls(
+            baseline=report["active"],
+            candidate=report["challenger"],
+            queries=held["active"]["queries"],
+            gold=held["active"]["relevant_notes"],
+            baseline_hits=held["active"]["relevant_selected"],
+            candidate_hits=held["challenger"]["relevant_selected"],
+            losses=sum(
+                1
+                for case in held["cases"]
+                if (set(case["gold"]) & set(case["active"])) - set(case["challenger"])
+            ),
+            checks=report["alignment_checks"],
+            failed=len(report["alignment_failures"]),
+            feedback_policy=feedback["policy"],
+            pairs=feedback["paired_queries"],
+            preferred_before=feedback["before"]["preferred_first"],
+            preferred_after=feedback["after"]["preferred_first"],
+            feedback_passed=feedback["passed"],
+            verdict=verdict,
+        )
+
+
+def read_evaluation(directory: Path = DIRECTORY) -> RecallEvaluation | None:
+    try:
+        digest = (directory / "latest").read_text().strip()
+        if not re.fullmatch("[0-9a-f]{64}", digest):
+            return None
+        data = (directory / (digest + ".json")).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            return None
+        report = json.loads(data)
+        if report["backend"] != "mem0" or report["suite"] != "memory_alignment_v3":
+            return None
+        return RecallEvaluation.from_report(report)
+    except (OSError, KeyError, ValueError, TypeError):
+        return None

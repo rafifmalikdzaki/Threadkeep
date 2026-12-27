@@ -28,6 +28,7 @@ from temporalio.client import (
     ScheduleSpec,
 )
 
+from threadkeep_adapters.alignment import RecallEvaluation
 from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.auth import Authenticator, AuthError
 from threadkeep_adapters.chat_model import chat_models
@@ -821,6 +822,14 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         )
         await container.repo.add_memory(rec)
         return rec.model_dump(mode="json")
+
+    @app.get("/v1/memory/evaluation")
+    async def recall_evaluation(
+        response: Response, principal: Principal = Depends(require_scope("memory:read"))
+    ) -> RecallEvaluation | None:
+        """Most recent local desktop benchmark, using synthetic cases only."""
+        response.headers["Cache-Control"] = "private, no-store"
+        return cfg.memory_evaluation
 
     @app.get("/v1/memory")
     async def search_memory(

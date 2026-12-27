@@ -18,7 +18,13 @@ from typing import Any
 from evals.feedback import measure_feedback
 from evals.memory_benchmark import run, sandbox
 from evals.memory_replay import check_postgres, check_record, replay
-from threadkeep_adapters.alignment import DIRECTORY, LocalState, Selection, read_state
+from threadkeep_adapters.alignment import (
+    DIRECTORY,
+    LocalState,
+    Selection,
+    read_evaluation,
+    read_state,
+)
 from threadkeep_runtime.memory import BASELINE, POLICIES
 
 
@@ -110,6 +116,8 @@ def cycle(directory: Path, *, apply: bool = False, semantic: bool = True) -> dic
             )
             report["eligible"] = False
     digest = _persist(report, directory)
+    if semantic:
+        _save(directory / "latest", (digest + "\n").encode())
     outcome = "evaluated"
     if apply:
         outcome = "rejected"
@@ -186,6 +194,8 @@ def main() -> int:
         if args.rollback:
             state = _transition(DIRECTORY, state, None)
         output = status(state)
+        latest = read_evaluation(DIRECTORY)
+        output["last_evaluation"] = latest.model_dump() if latest else None
     else:
         output = cycle(DIRECTORY, apply=args.apply, semantic=not args.postgres_only)
         if not args.full:

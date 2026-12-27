@@ -158,3 +158,28 @@ def test_only_a_fresh_winner_with_passing_feedback_can_activate(tmp_path, monkey
         and current.active.name == approved["result"]["challenger"] != BASELINE.name
     )
     assert align._transition(tmp_path, current, None).active == BASELINE
+
+
+def test_desktop_exposes_only_aggregate_results_for_intact_local_reports(tmp_path, monkeypatch):
+    from threadkeep_adapters.alignment import read_evaluation
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.setenv("THREADKEEP_INTERACTIVE_DESKTOP", "true")
+    report = json.loads(REPORT.read_text())
+    report["feedback"] = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
+    digest = align._persist(report, DIRECTORY)
+    pointer = DIRECTORY / "latest"
+    pointer.write_text(digest)
+    check = read_evaluation()
+    assert check and check.verdict == "rejected" and check.losses == 3
+    assert (check.baseline_hits, check.candidate_hits, check.gold) == (87, 84, 89)
+    assert (check.preferred_before, check.preferred_after) == (14, 32)
+    assert "cases" not in check.model_dump() and "sensor" not in check.model_dump_json()
+    assert ThreadkeepSettings.from_env().memory_evaluation == check
+    monkeypatch.setenv("THREADKEEP_INTERACTIVE_DESKTOP", "false")
+    assert ThreadkeepSettings.from_env().memory_evaluation is None
+    (DIRECTORY / (digest + ".json")).write_text("{}")
+    assert read_evaluation() is None
+    pointer.write_text("../invalid")
+    assert read_evaluation() is None

@@ -2103,6 +2103,61 @@
         }
       }
     },
+    "/v1/memory/evaluation": {
+      "get": {
+        "summary": "Recall Evaluation",
+        "description": "Most recent local desktop benchmark, using synthetic cases only.",
+        "operationId": "recall_evaluation_v1_memory_evaluation_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecallEvaluation"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Recall Evaluation V1 Memory Evaluation Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/memory/search": {
       "post": {
         "summary": "Query Memory",
@@ -3261,6 +3316,96 @@
           "unknown"
         ],
         "title": "OperationStatus"
+      },
+      "RecallEvaluation": {
+        "properties": {
+          "baseline": {
+            "type": "string",
+            "title": "Baseline"
+          },
+          "candidate": {
+            "type": "string",
+            "title": "Candidate"
+          },
+          "feedback_policy": {
+            "type": "string",
+            "title": "Feedback Policy"
+          },
+          "queries": {
+            "type": "integer",
+            "title": "Queries"
+          },
+          "gold": {
+            "type": "integer",
+            "title": "Gold"
+          },
+          "baseline_hits": {
+            "type": "integer",
+            "title": "Baseline Hits"
+          },
+          "candidate_hits": {
+            "type": "integer",
+            "title": "Candidate Hits"
+          },
+          "losses": {
+            "type": "integer",
+            "title": "Losses"
+          },
+          "checks": {
+            "type": "integer",
+            "title": "Checks"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "pairs": {
+            "type": "integer",
+            "title": "Pairs"
+          },
+          "preferred_before": {
+            "type": "integer",
+            "title": "Preferred Before"
+          },
+          "preferred_after": {
+            "type": "integer",
+            "title": "Preferred After"
+          },
+          "feedback_passed": {
+            "type": "boolean",
+            "title": "Feedback Passed"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "unchanged",
+              "rejected"
+            ],
+            "title": "Verdict"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "candidate",
+          "feedback_policy",
+          "queries",
+          "gold",
+          "baseline_hits",
+          "candidate_hits",
+          "losses",
+          "checks",
+          "failed",
+          "pairs",
+          "preferred_before",
+          "preferred_after",
+          "feedback_passed",
+          "verdict"
+        ],
+        "title": "RecallEvaluation",
+        "description": "Only aggregate, closed-schema fields can leave the local evaluation directory."
       },
       "ReconcileOperationRequest": {
         "properties": {
