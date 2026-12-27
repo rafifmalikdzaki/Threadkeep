@@ -1,5 +1,94 @@
 {
-  "suite": "deterministic_ci_v2",
+  "suite": "deterministic_ci_v3",
+  "recorded_memory_replay": {
+    "mode": "replay",
+    "feedback": {
+      "mem0": {
+        "paired_queries": 32,
+        "before": {
+          "preferred_first": 14,
+          "preferred_present": 32,
+          "hidden_present": 32,
+          "snippet_bytes": 4572
+        },
+        "after": {
+          "preferred_first": 32,
+          "preferred_present": 32,
+          "hidden_present": 0,
+          "snippet_bytes": 3094
+        }
+      },
+      "postgres": {
+        "paired_queries": 32,
+        "before": {
+          "preferred_first": 2,
+          "preferred_present": 32,
+          "hidden_present": 32,
+          "snippet_bytes": 4572
+        },
+        "after": {
+          "preferred_first": 32,
+          "preferred_present": 32,
+          "hidden_present": 0,
+          "snippet_bytes": 3094
+        }
+      }
+    },
+    "checked_queries": 216,
+    "dataset_sha256": "34f4a1fbd701799b43c63ce03e80611d076e83e55bb4ee8b08569ab9e1d6ea09",
+    "holdout": {
+      "postgres": {
+        "policy": "hybrid-3",
+        "queries": 80,
+        "relevant_notes": 89,
+        "relevant_selected": 77,
+        "irrelevant_selected": 53,
+        "recall_at_3": "0.8652",
+        "precision_at_3": "0.5923",
+        "hit_at_1": "0.8438",
+        "correct_sets": 39,
+        "no_match_queries": 16,
+        "correct_abstentions": 5,
+        "snippet_bytes": 6636
+      },
+      "active": {
+        "policy": "hybrid-3",
+        "queries": 80,
+        "relevant_notes": 89,
+        "relevant_selected": 87,
+        "irrelevant_selected": 120,
+        "recall_at_3": "0.9775",
+        "precision_at_3": "0.4203",
+        "hit_at_1": "0.9375",
+        "correct_sets": 14,
+        "no_match_queries": 16,
+        "correct_abstentions": 1,
+        "snippet_bytes": 10518
+      },
+      "challenger": {
+        "policy": "guarded-3",
+        "queries": 80,
+        "relevant_notes": 89,
+        "relevant_selected": 84,
+        "irrelevant_selected": 96,
+        "recall_at_3": "0.9438",
+        "precision_at_3": "0.4667",
+        "hit_at_1": "0.9375",
+        "correct_sets": 17,
+        "no_match_queries": 16,
+        "correct_abstentions": 1,
+        "snippet_bytes": 9188
+      }
+    },
+    "fresh_mem0_calls": 0,
+    "checked_policy": "guarded-3",
+    "recorded_blocks": [
+      "holdout:sensor-4:lost_relevant",
+      "holdout:sensor-5:lost_relevant",
+      "holdout:handover-7:lost_relevant",
+      "holdout:no_quality_gain"
+    ]
+  },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
   "alignment": {
     "suite": "behavioral_alignment_v1",
@@ -197,7 +286,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T12:44:29.871714+00:00",
+  "timestamp_utc": "2026-12-27T13:23:11.976070+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -210,10 +299,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1227,
-        "p95": 1.2749,
-        "p99": 1.2749,
-        "ci95_half_width": 0.4509
+        "p50": 0.1304,
+        "p95": 0.8229,
+        "p99": 0.8229,
+        "ci95_half_width": 0.275
       }
     },
     "checkpoint_only": {
@@ -225,10 +314,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0784,
-        "p95": 0.1238,
-        "p99": 0.1238,
-        "ci95_half_width": 0.0198
+        "p50": 0.0748,
+        "p95": 0.1258,
+        "p99": 0.1258,
+        "ci95_half_width": 0.0207
       }
     },
     "hybrid_memory": {
@@ -240,10 +329,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0918,
-        "p95": 0.1335,
-        "p99": 0.1335,
-        "ci95_half_width": 0.0183
+        "p50": 0.088,
+        "p95": 0.136,
+        "p99": 0.136,
+        "ci95_half_width": 0.0194
       }
     }
   },

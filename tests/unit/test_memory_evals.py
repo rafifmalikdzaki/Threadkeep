@@ -102,3 +102,19 @@ def test_replay_cannot_hide_lost_notes_or_substitute_private_rows():
     saved["holdout"]["cases"][0]["mem0_ranking"] = ["personal"]
     with pytest.raises(ValueError, match="unauthorized"):
         check_record(saved, BASELINE)
+
+
+def test_paired_replay_rejects_hidden_notes_and_inflated_savings():
+    import json
+
+    from evals.memory_replay import REPORT, check_feedback
+
+    proof = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
+    check_feedback(proof, "mem0")
+    proof["after"]["snippet_bytes"] = 0
+    with pytest.raises(ValueError, match="totals"):
+        check_feedback(proof, "mem0")
+    row = proof["cases"][0]
+    row["after"].append(row["hide"])
+    with pytest.raises(ValueError, match="hidden"):
+        check_feedback(proof, "mem0")

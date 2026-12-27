@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from evals.alignment import evaluate_alignment
+from evals.memory_replay import replay
 from threadkeep_adapters.model import DeterministicFixtureModelAdapter
 from threadkeep_core import (
     Checkpoint,
@@ -230,8 +231,14 @@ async def run_deterministic_evals(output_path: Path | None = None) -> dict[str, 
 
     alignment = evaluate_alignment()
     gate_failures.extend(f"alignment: {case}" for case in alignment["gate_failures"])
+    try:
+        memory = replay()
+    except (ValueError, KeyError, OSError, TypeError, IndexError):
+        memory = {"mode": "invalid_record"}
+        gate_failures.append("memory ranking or feedback replay failed")
     report = {
-        "suite": "deterministic_ci_v2",
+        "suite": "deterministic_ci_v3",
+        "recorded_memory_replay": memory,
         "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
         "alignment": alignment,
         "timestamp_utc": datetime.now(UTC).isoformat(),

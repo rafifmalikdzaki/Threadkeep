@@ -9,10 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from evals.alignment import evaluate_alignment
+from evals.feedback import READERS
 from evals.learning import Example, fit
 from evals.memory_benchmark import _results, ranker_fingerprint, validate_split
 from evals.memory_cases import Workspace
 from evals.memory_cases_v3 import HOLDOUT, TUNING
+from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes, RecallPolicy
 
@@ -106,12 +108,79 @@ def check_postgres(report: dict[str, Any]) -> None:
                 raise ValueError("PostgreSQL ranking changed: " + fresh["case"])
 
 
+def check_feedback(report: dict[str, Any], backend: str) -> dict[str, Any]:
+    """Validate paired judgments and independently recount the saved context bytes."""
+    rows = report["cases"]
+    expected = {}
+    for case in FEEDBACK_CASES:
+        for reader, prefer, hide in READERS:
+            for index in range(1, len(case.probes) + 1):
+                expected[("prefs_" + case.topic, reader, index)] = (
+                    prefer,
+                    hide,
+                    dict(zip(("a", "b", "extra"), case.notes, strict=True)),
+                )
+    count = len(expected)
+    if (
+        len(rows) != count
+        or not count
+        or report["backend"] != backend
+        or not report["passed"]
+        or report["gate_failures"]
+        or report["mem0_calls"] != (5 * count if backend == "mem0" else 0)
+        or any(
+            report[name] != count
+            for name in (
+                "paired_queries",
+                "unaffected_job_checks",
+                "unaffected_other_reader_checks",
+                "reset_checks",
+            )
+        )
+    ):
+        raise ValueError("Incomplete feedback controls.")
+    for row in rows:
+        key = (row["workspace"], row["reader"], row["query"])
+        if key not in expected:
+            raise ValueError("Unrecognized or duplicate paired probe.")
+        prefer, hide, notes = expected.pop(key)
+        if (row["prefer"], row["hide"]) != (prefer, hide) or hide in row["after"]:
+            raise ValueError("Invalid feedback or hidden result.")
+        if prefer in row["before"] and row["after"][:1] != [prefer]:
+            raise ValueError("Preferred note lost priority.")
+        for side in ("before", "after"):
+            ids = row[side]
+            if (
+                not set(ids) <= notes.keys()
+                or len(set(ids)) != len(ids)
+                or sum(len(notes[k].encode()) for k in ids) != row[side + "_bytes"]
+            ):
+                raise ValueError("Invalid result or byte count.")
+    for side in ("before", "after"):
+        if report[side] != {
+            "preferred_first": sum(r[side][:1] == [r["prefer"]] for r in rows),
+            "preferred_present": sum(r["prefer"] in r[side] for r in rows),
+            "hidden_present": sum(r["hide"] in r[side] for r in rows),
+            "snippet_bytes": sum(r[side + "_bytes"] for r in rows),
+        }:
+            raise ValueError("Incorrect feedback totals.")
+    return {k: report[k] for k in ("paired_queries", "before", "after")}
+
+
 def replay() -> dict[str, Any]:
     report = json.loads(REPORT.read_text())
     check_record(report, BASELINE)
     return {
         "mode": "replay",
+        "feedback": {
+            name: check_feedback(
+                json.loads(REPORT.with_name("feedback_" + name + ".json").read_text()), name
+            )
+            for name in ("mem0", "postgres")
+        },
         "checked_queries": report["mem0_calls"],
+        "dataset_sha256": report["dataset_sha256"],
+        "holdout": {name: report["holdout"][name] for name in ("postgres", "active", "challenger")},
         "fresh_mem0_calls": 0,
         "checked_policy": report["challenger"],
         "recorded_blocks": report["promotion_blocks"],
