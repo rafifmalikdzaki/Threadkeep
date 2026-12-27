@@ -58,7 +58,7 @@ Backend = Literal["postgres", "postgres-fallback", "mem0"]
 Preference = Literal["normal", "prefer", "hide"]
 
 
-Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored"]
+Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored", "guarded"]
 
 
 @dataclass(frozen=True)
@@ -81,6 +81,7 @@ MODES: tuple[Mode, ...] = (
     "anchored",
 )
 POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 2, 3)}
+POLICIES["guarded-3"] = RecallPolicy("guarded", 3)
 BASELINE = POLICIES["hybrid-3"]
 
 
@@ -109,6 +110,13 @@ class RankedNotes:
         if policy.mode == "semantic":
             return self.semantic
         fused = [key for key, _ in reciprocal_rank_fusion(self.lexical, self.semantic)]
+        if policy.mode == "guarded":
+            # Keep both leading hits and never truncate a keyword hit from
+            # the baseline. Only drop a third, uncorroborated semantic hit.
+            agree = self.lexical and self.lexical[:1] == self.semantic[:1]
+            if agree and set(self.lexical) <= set(fused[:2]):
+                return fused[:2]
+            return fused
         if policy.mode == "anchored":
             # Suppress the semantic tail only for an unambiguous keyword match
             # independently placed first by Mem0. Keep paraphrases and ties.

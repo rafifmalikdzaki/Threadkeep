@@ -54,3 +54,13 @@ def test_anchor_requires_an_unambiguous_independent_first_hit():
     for lexical in ([], ["b"], ["a", "b"]):
         uncertain = RankedNotes({}, lexical, ["a", "b"], "mem0")
         assert uncertain.order(policy) == uncertain.order()
+
+
+def test_guarded_retains_leaders_and_any_third_lexical_match():
+    policy = POLICIES["guarded-3"]
+    semantic = ["a", "b", "c"]
+    for lexical in (["a"], ["a", "b"]):
+        assert RankedNotes({}, lexical, semantic, "mem0").order(policy) == ["a", "b"]
+    for lexical in ([], ["b"], ["a", "b", "c"]):
+        pool = RankedNotes({}, lexical, semantic, "mem0")
+        assert pool.order(policy) == pool.order()
