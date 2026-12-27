@@ -88,6 +88,7 @@ Mode = Literal[
     "contextual",
     "paired",
     "intent",
+    "positive",
 ]
 
 
@@ -137,10 +138,12 @@ EVIDENCE = RecallPolicy("evidence", 3)
 CONTEXTUAL = RecallPolicy("contextual", 3)
 PAIRED = RecallPolicy("paired", 3)
 INTENT = RecallPolicy("intent", 3)
+POSITIVE = RecallPolicy("positive", 3)
 
 # Each later reader retains this subset of earlier safeguards. Keep the
 # registry order stable because it breaks exact ties during offline search.
-_PAIRED_SCORES = (PAIRED, INTENT)
+_INTENT = (INTENT, POSITIVE)
+_PAIRED_SCORES = (PAIRED, *_INTENT)
 _FOLLOW_UPS = (CONTEXTUAL, *_PAIRED_SCORES)
 _IMPLICIT_FACTS = (EVIDENCE, *_FOLLOW_UPS)
 _SPECIFIC_FACTS = (SPECIFIC, *_IMPLICIT_FACTS)
@@ -245,7 +248,9 @@ class Support:
         margin = self.answers[key]
         # Negative margins favor the no-answer token. Require strong evidence
         # to veto a leader or restore an otherwise unsupported candidate.
-        if margin >= 5_000:
+        # A positive span score can be the only support for a keyword
+        # result. A stronger competitor need not invalidate that answer.
+        if margin >= 5_000 or (policy == POSITIVE and key in lexical and margin > 0):
             return True
         whole = self.views[0]
         leads_keyword = lexical[:1] == [key]
@@ -261,7 +266,7 @@ class Support:
             # A low span score alone cannot veto a corroborated location or identity.
             if leads_keyword and leads_semantic and asks_for_identity_or_place(question):
                 return not incompatible(question, note, margin, protect_implicit=True)
-        if policy == INTENT and location_evidence(question, note.content):
+        if policy in _INTENT and location_evidence(question, note.content):
             return True
         if policy in _PAIRED_SCORES and has_cost_evidence(
             question, note.content, leader=leads_keyword or leads_semantic
@@ -297,7 +302,7 @@ class Support:
         # The best extractive answer need not share vocabulary with
         # the query. Do not require it to also lead the embedding search.
         if (
-            policy == INTENT
+            policy in _INTENT
             and margin >= -3_000
             and (margin == best or (key in lexical and key in whole and best - margin <= 1_500))
         ):

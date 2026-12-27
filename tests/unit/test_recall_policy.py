@@ -18,6 +18,7 @@ from threadkeep_runtime.memory import (
     INTENT,
     PAIRED,
     POLICIES,
+    POSITIVE,
     PRECISE,
     SELECTIVE,
     SPECIFIC,
@@ -441,7 +442,7 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT])
+@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT, POSITIVE])
 def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
@@ -459,7 +460,7 @@ def test_supported_profiles_still_use_only_the_original_rankings():
         assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]
 
 
-@pytest.mark.parametrize("policy", [PAIRED, INTENT])
+@pytest.mark.parametrize("policy", [PAIRED, INTENT, POSITIVE])
 def test_weak_tie_from_conversational_framing_needs_independent_support(policy):
     answer = record("entry").model_copy(update={"content": "Enter during the trailers."})
     extra = record("stubs").model_copy(update={"content": "Keep ticket stubs until the end."})
@@ -582,3 +583,16 @@ def test_replay_reuses_only_the_unpersonalized_shortlist(monkeypatch):
     assert ranks.select(INTENT)
     assert ranks.select(INTENT)
     assert called == ["a", "b", "c"] * 2
+
+
+@pytest.mark.parametrize("margin", [1, 2400, 4999, 5000])
+def test_positive_answers_survive_a_stronger_competitor_even_without_embedding_support(margin):
+    answer = record("line").model_copy(update={"content": "Your notice arrives on Friday."})
+    support = Support("When will I hear back?", ({"other": 750},), {"other": 8400, "line": margin})
+    ranks = RankedNotes({"line": answer}, ["other", "line"], ["other"], "mem0", support)
+    assert support.keeps(answer, ranks.lexical, POSITIVE)
+    assert ranks.select(POSITIVE) == [answer]
+    assert ranks.select(POSITIVE, {"line": "hide"}) == []
+    assert not replace(support, answers={"other": 8400, "line": -4400}).keeps(
+        answer, ranks.lexical, POSITIVE
+    )

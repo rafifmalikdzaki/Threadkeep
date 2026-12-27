@@ -18,6 +18,7 @@ from threadkeep_runtime.memory import (
     GROUNDED,
     INTENT,
     PAIRED,
+    POSITIVE,
     PRECISE,
     SELECTIVE,
     SPECIFIC,
@@ -73,6 +74,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
         CONTEXTUAL,
         PAIRED,
         INTENT,
+        POSITIVE,
     ],
     ids=lambda p: p.name,
 )

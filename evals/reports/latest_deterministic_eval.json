@@ -4,30 +4,30 @@
     "mode": "replay",
     "holdout_changes": {
       "chat": {
-        "queries": 74,
-        "relevant_kept": 40,
-        "relevant_lost": 0,
+        "queries": 71,
+        "relevant_kept": 38,
+        "relevant_lost": 1,
         "relevant_gained": 0,
-        "relevant_still_missing": 2,
-        "irrelevant_removed": 70,
+        "relevant_still_missing": 0,
+        "irrelevant_removed": 72,
         "irrelevant_added": 0,
-        "irrelevant_remaining": 67,
+        "irrelevant_remaining": 68,
         "no_match_queries": 32,
-        "no_match_with_results_before": 31,
+        "no_match_with_results_before": 32,
         "no_match_with_results_after": 24
       },
       "job": {
-        "queries": 86,
-        "relevant_kept": 81,
-        "relevant_lost": 0,
+        "queries": 89,
+        "relevant_kept": 84,
+        "relevant_lost": 2,
         "relevant_gained": 0,
-        "relevant_still_missing": 5,
-        "irrelevant_removed": 64,
+        "relevant_still_missing": 3,
+        "irrelevant_removed": 55,
         "irrelevant_added": 0,
-        "irrelevant_remaining": 63,
+        "irrelevant_remaining": 77,
         "no_match_queries": 16,
-        "no_match_with_results_before": 16,
-        "no_match_with_results_after": 9
+        "no_match_with_results_before": 15,
+        "no_match_with_results_after": 13
       }
     },
     "feedback": {
@@ -62,58 +62,73 @@
         }
       }
     },
-    "checked_queries": 10698,
-    "stress_queries": 8097,
+    "checked_queries": 11595,
+    "stress_queries": 8834,
     "holdout_stress_queries": 737,
-    "dataset_sha256": "154868540e071ce5ed38dbc85a517471d1c945594ef8e442a9b88ec2054f9b42",
+    "dataset_sha256": "714d66abf11f9e05ab0f53af19a17e6e89036a96641fec56e9df3026acdbce16",
     "holdout": {
       "postgres": {
         "correct_abstentions": 2,
-        "correct_sets": 42,
-        "hit_at_1": "0.8304",
-        "irrelevant_selected": 194,
+        "correct_sets": 48,
+        "hit_at_1": "0.8125",
+        "irrelevant_selected": 168,
         "no_match_queries": 48,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3639",
+        "precision_at_3": "0.4085",
         "queries": 160,
-        "recall_at_3": "0.8672",
+        "recall_at_3": "0.9062",
         "relevant_notes": 128,
-        "relevant_selected": 111,
-        "snippet_bytes": 15464
+        "relevant_selected": 116,
+        "snippet_bytes": 15010
       },
       "active": {
         "correct_abstentions": 1,
         "correct_sets": 20,
-        "hit_at_1": "0.8929",
-        "irrelevant_selected": 264,
+        "hit_at_1": "0.8661",
+        "irrelevant_selected": 272,
         "no_match_queries": 48,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3143",
+        "precision_at_3": "0.3149",
         "queries": 160,
-        "recall_at_3": "0.9453",
+        "recall_at_3": "0.9766",
         "relevant_notes": 128,
-        "relevant_selected": 121,
-        "snippet_bytes": 19739
+        "relevant_selected": 125,
+        "snippet_bytes": 20815
       },
       "challenger": {
-        "correct_abstentions": 15,
-        "correct_sets": 75,
-        "hit_at_1": "0.9107",
-        "irrelevant_selected": 130,
+        "correct_abstentions": 11,
+        "correct_sets": 60,
+        "hit_at_1": "0.8750",
+        "irrelevant_selected": 145,
         "no_match_queries": 48,
-        "policy": "intent-3",
-        "precision_at_3": "0.4821",
+        "policy": "positive-3",
+        "precision_at_3": "0.4569",
         "queries": 160,
-        "recall_at_3": "0.9453",
+        "recall_at_3": "0.9531",
         "relevant_notes": 128,
-        "relevant_selected": 121,
-        "snippet_bytes": 12772
+        "relevant_selected": 122,
+        "snippet_bytes": 14098
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "intent-3",
+    "checked_policy": "positive-3",
     "recorded_blocks": [
-      "holdout_stress:framed_dog_daycare-16:lost_relevant"
+      "holdout:guest_lecture-1:lost_relevant",
+      "holdout:rental_vans-4:lost_relevant",
+      "holdout:rental_vans-4:lost_first_hit",
+      "holdout:kelas_mengetik-5:lost_relevant",
+      "holdout:kelas_mengetik-5:lost_first_hit",
+      "holdout:no_quality_gain",
+      "holdout_stress:framed_rental_vans-4:lost_relevant",
+      "holdout_stress:framed_rental_vans-4:lost_first_hit",
+      "holdout_stress:framed_rental_vans-14:lost_relevant",
+      "holdout_stress:framed_rental_vans-14:lost_first_hit",
+      "holdout_stress:framed_rental_vans-24:lost_relevant",
+      "holdout_stress:framed_rental_vans-24:lost_first_hit",
+      "holdout_stress:unmarked_rental_vans-3:lost_relevant",
+      "holdout_stress:unmarked_rental_vans-3:lost_first_hit",
+      "holdout_stress:unmarked_kelas_mengetik-3:lost_relevant",
+      "holdout_stress:unmarked_kelas_mengetik-3:lost_first_hit"
     ]
   },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
@@ -313,7 +328,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T18:39:12.256095+00:00",
+  "timestamp_utc": "2026-12-27T18:59:49.947778+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -326,10 +341,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.118,
-        "p95": 0.8315,
-        "p99": 0.8315,
-        "ci95_half_width": 0.2795
+        "p50": 0.1482,
+        "p95": 1.084,
+        "p99": 1.084,
+        "ci95_half_width": 0.3732
       }
     },
     "checkpoint_only": {
@@ -341,10 +356,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0816,
-        "p95": 0.1361,
-        "p99": 0.1361,
-        "ci95_half_width": 0.0234
+        "p50": 0.0772,
+        "p95": 0.1338,
+        "p99": 0.1338,
+        "ci95_half_width": 0.023
       }
     },
     "hybrid_memory": {
@@ -356,10 +371,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0903,
-        "p95": 0.14,
-        "p99": 0.14,
-        "ci95_half_width": 0.021
+        "p50": 0.0899,
+        "p95": 0.1359,
+        "p99": 0.1359,
+        "ci95_half_width": 0.0191
       }
     }
   },
