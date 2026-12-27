@@ -44,7 +44,7 @@ Use **Decision model** to select **Gemini 3 Flash**, **Mistral 5 Nano** or **Mis
 
 **Workspace → Memory** saves private or shared notes in PostgreSQL. Select **Memory** for one chat prompt or **Use shared memory** for job reviews. Click the saved-note count beside a reply to inspect the excerpts. **Prefer**, **Hide** and **Auto** change only your future chats. Jobs use shared notes and ignore personal feedback. [Local Mem0 search](docs/architecture/conversations.md#optional-local-mem0-search) needs no cloud account.
 
-To measure retrieval on synthetic examples, run `./scripts/setup-mem0` once, then `./scripts/align` with local PostgreSQL running. Restart the desktop to see **Workspace → Memory → Recall evaluation**. [Read the results and promotion rules](docs/architecture/alignment.md).
+For local semantic filtering, run `./scripts/setup-mem0` and then `./scripts/align --apply` with the local Compose PostgreSQL service running. Rerun setup when upgrading an older installation. The desktop loads a verified winner on restart. Open **Workspace → Memory → Recall evaluation** to compare useful matches, irrelevant notes and questions correctly left empty. [Read the results and promotion rules](docs/architecture/alignment.md).
 
 Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
 
@@ -294,18 +294,19 @@ Three subsequent [local runs with per-job routing](docs/architecture/benchmarks.
 
 ### Alignment and memory
 
-The [local evaluation](docs/architecture/alignment.md) exercised **31 behavior checks**, including evidence, approval, budget and untrusted memory boundaries. The harness tested 16 retrieval policies on 136 development questions, then challenged one candidate on 80 held-out questions. The default retrieved 87 of 89 relevant notes. The candidate retrieved 84 and was rejected. The default returned irrelevant notes on 15 of 16 no-match questions.
+The [local evaluation](docs/architecture/alignment.md) tested 23 retrieval policies on 1,024 development questions and checked one finalist on 120 fresh synthetic questions. **Steady kept all 99 relevant matches and reduced irrelevant notes from 194 to 73** (62.37% fewer). Both methods retrieved 99 of 99 relevant notes. Precision improved from 33.79% to 57.56%. The new filter still returned a note for 22 of 36 questions with no answer. The 549 extra wording variations passed with no newly lost matches. All 31 behavior checks passed. In [three paired local runs](docs/architecture/benchmarks.md#local-ranker-cost), CPU time fell 64.92% while warm median ranker latency rose from 47.54 to 85.16 ms.
 
-In a [separate paired Mem0 test](evals/reports/feedback_mem0.json), explicit feedback moved the preferred note to first place in **32 of 32** searches, up from **14 of 32**. Snippet content fell from 4,572 to 3,094 bytes. These are controlled synthetic retrieval results. Provider quality and actual billing remain unmeasured.
+In a [separate paired Mem0 test](evals/reports/feedback_mem0.json), explicit feedback moved the preferred note to first place in **32 of 32** searches, up from **14 of 32**. Snippet content fell from 4,412 to 3,002 bytes. These are controlled synthetic retrieval results. Provider quality and actual billing remain unmeasured.
 
 ```bash
 ./scripts/align --replay          # Re-score committed rankings offline
+./scripts/align --replay --full   # List remaining misses and false matches by task
 ./scripts/align --postgres-only   # Check fresh SQL retrieval and reader isolation
 ./scripts/align --feedback        # Exercise the installed local Mem0 ranker
 ./scripts/align --status          # Inspect the desktop selection and last local result
 ```
 
-`./scripts/align --apply` always runs a new experiment before it can change the local policy. A rejected candidate returns exit code 2 and keeps the current choice. `./scripts/align --rollback` restores a previous promotion. Personal feedback is independent of policy selection.
+`./scripts/align --apply` always runs a new experiment before it can change the local policy. Add `--workers 3` to evaluate separate workspaces concurrently if you have room for three copies of the local models. A rejected candidate returns exit code 2 and keeps the current choice. `./scripts/align --rollback` restores a previous promotion. Personal feedback is independent of policy selection.
 
 ### Deterministic evaluation
 
