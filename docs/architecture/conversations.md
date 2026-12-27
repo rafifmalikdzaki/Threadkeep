@@ -30,13 +30,46 @@ Restart the services after changing settings. Pick a model from the composer. Co
 - **Stop reply** marks the turn cancelled. If a provider already received the request, a charge may still apply. A late answer cannot replace the cancellation. Sending again creates a new turn.
 - **Delete chat** removes the saved conversation and its turns. Stop an active turn first. Job evidence, opaque event IDs and spend records remain. Account for separate backups and provider retention when defining a deletion policy.
 
+## Saved memory
+
+Save a message or reply with the bookmark control, or open **Workspace → Memory → New note**. Review the text before saving. A note can hold up to 4,000 characters. It is **Private** by default. **Shared** makes it readable by the whole tenant, including people who can send it to a configured provider.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../site/assets/memory-dark.png" />
+  <img src="../../site/assets/memory-light.png" alt="Workspace memory with one shared reporting note and one private preference for tables." width="100%" />
+</picture>
+
+- For a chat, choose **Memory** before sending. The control resets after each prompt. Matching private and shared snippets can go to the selected model. The answer shows how many notes it used. Exchanges that included notes stay visible to you and are omitted from subsequent provider history. The offline fixture can show matching snippets without using a provider.
+- For a job, enable **Use shared memory** in the [decision model picker](decision-routing.md). Only shared notes are eligible, including completion summaries saved by the workflow. The primary and any fallback may see them. A locally resolved decision skips retrieval.
+- A draft uses measurements you supply directly. The API rejects memory use for drafts. A note cannot grant approval, change the measured scores or prove that a report was delivered.
+- To forget a note you own, find it in **Workspace → Memory** and choose **Delete**. PostgreSQL clears the content and embedding and keeps an audit marker. Deletion removes it from future lookups. Earlier chat answers, provider requests, audit records and backups have separate lifetimes. Deleting a conversation also leaves independently saved notes in place.
+
+Search uses PostgreSQL full-text ranking by default. Send searches to `POST /v1/memory/search` with a JSON body such as `{"q":"report format","limit":10}` to keep the query out of URLs. Notes require `memory:write` to create, `memory:read` to find or include in prompts and `memory:delete` plus ownership to remove. A prompt contains at most three distinct snippets of up to 320 characters each, labeled as untrusted context. Keep credentials out of notes.
+
+### Optional local Mem0 search
+
+The installer downloads the locked dependencies and public model weights. Run it once from a source checkout. Restart the desktop after setup.
+
+```bash
+./scripts/setup-mem0
+./scripts/desktop
+```
+
+The development launcher recognizes a successful setup. For separately started processes, set `THREADKEEP_ENABLE_MEM0=true` on the API and model worker, install the optional environment on each host and start them from the repository root. Set the flag to `false` to disable it. The standard container ships with PostgreSQL recall only.
+
+[Mem0 OSS](../../integrations/mem0/pyproject.toml) runs as a local child using FastEmbed and the English `BAAI/bge-small-en-v1.5` encoder. A local Qdrant index and SQLite history live in memory for the lookup. Mem0 runs with `infer=False`, telemetry off, offline model loading and no inherited provider credentials. It requires no Mem0 cloud account or paid extraction call.
+
+1. PostgreSQL filters by tenant, principal, visibility, validity, corroboration and deletion. Up to 24 candidates come from lexical matches and recent notes. An older note with no lexical match can fall outside this set.
+2. The child ranks up to 512 characters per candidate against the query, returns positions and clears its temporary stores. Threadkeep combines the ranks with the SQL matches. It rechecks visibility and deletion in PostgreSQL before returning content.
+3. If the ranker is missing, busy or times out, the app continues with PostgreSQL. The search result reports `mem0`, `postgres` or `postgres-fallback`. The first semantic request also pays the local model startup time.
+
 ## Persistence and access
 
 The [API](openapi.json) requires `jobs:read` to read conversations, `jobs:write` to change them and `chat:live` for a live model. Local development tokens are for trusted, isolated machines. In a shared deployment use verified OIDC identities. Database policies enforce the tenant boundary. The conversation repository also checks the authenticated owner. A user has at most one linked conversation for each job.
 
 The API accepts an `Idempotency-Key` on message creation. A single PostgreSQL transaction commits the turn, thread sequence, inbox event and outbox envelope. Retrying the same request with the same key returns its original IDs. A conflicting payload or a second pending turn is rejected. The relay sends opaque IDs to the conversation's Temporal workflow. The model activity loads the authorized context from PostgreSQL and verifies the comparison artifact. The transcript stays out of Temporal history and notification payloads.
 
-The worker uses one typed Pydantic AI call per live turn, with a 90-second timeout and a 4,096-token output request. SSE carries changes to the conversation revision. The client fetches the saved answer once the turn completes. No partial model reasoning is displayed or stored. A worker that finds an interrupted live call records the uncertain outcome instead of silently purchasing another response.
+The worker uses one typed Pydantic AI call per live turn with a 90-second timeout and a 4,096-token output limit. Ordinary chat requests just the text field. Draft mode also requests structured comparison inputs. Gemini uses the configured thinking level. SSE carries changes to the conversation revision. The client fetches the saved answer once the turn completes. No partial model reasoning is displayed or stored. A worker that finds an interrupted live call records the uncertain outcome instead of silently purchasing another response.
 
 Live turns reserve $0.10 against the tenant's daily budget before inference. The reservation is an accounting estimate. The ledger records reference costs when usage is available and keeps ambiguous charges as unknown. Custom model names use the [adapter's fallback rates](../../packages/adapters/src/threadkeep_adapters/model.py). Verify actual charges with the provider.
 

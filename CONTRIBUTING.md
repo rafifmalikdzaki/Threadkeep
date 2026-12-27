@@ -14,6 +14,7 @@
 3. Run quality gates before committing:
    ```bash
    uv lock --check
+   uv lock --check --project integrations/mem0
    uv run --locked ruff format --check .
    uv run --locked ruff check .
    uv run --locked mypy apps packages
@@ -35,5 +36,15 @@ bun run test:ui
 (cd src-tauri && cargo fmt --check && cargo test --locked)
 bun run tauri build --debug --no-bundle
 ```
+
+The standard suite runs without live model access or local model weights. To also exercise semantic search, run the following from the repository root with PostgreSQL and Temporal available. Setup downloads public model files into ignored storage. The test uses a private test tenant.
+
+```bash
+./scripts/setup-mem0
+uv run --locked pytest -q integrations/mem0/test_recall.py
+(cd apps/desktop && THREADKEEP_TEST_MEM0=1 bun run test:ui)
+```
+
+Run `uv run --locked python -m evals.decision_costs --check` to compare the three simulated routes against the saved request counts, prompt sizes and output limits. See [the methodology](docs/architecture/benchmarks.md#decision-traffic).
 
 Use synthetic data for screenshots and issue reports. Keep session tokens, signed URLs, credentials and private transcripts out of logs and commits.

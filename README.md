@@ -40,6 +40,10 @@ THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop
 
 Open **New job** to try the regression, matching threshold, safe drop, mismatched dataset or missing metric cases. The job inspector shows the wake condition, timeline, signed evidence and operation ledger. **New chat** opens a separate conversation. A question about a paused job leaves the approval pending. A prompt can prepare a job for review. Only an explicit action starts it.
 
+Use **Decision model** to select **Gemini 3 Flash**, **Mistral 5 Nano** or **Mistral 5 Flash** for a job. Pick one optional fallback, including a model from the other provider. The local launcher offers configured providers and keeps the offline default. Review the rates and authorize both destinations before sending job data. On a queued, sleeping or input-paused job you created, choose **Change model** to switch the next decision. Check **Evidence** for each attempt. See [setup and routing rules](docs/architecture/decision-routing.md).
+
+**Workspace → Memory** saves private or shared notes in PostgreSQL. Select **Memory** for one chat prompt or **Use shared memory** for job reviews. Private notes stay out of job decisions. For optional semantic lookup, run `./scripts/setup-mem0` once and restart the desktop. [Local Mem0 search](docs/architecture/conversations.md#optional-local-mem0-search) needs no cloud account.
+
 Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
 
 ### API and CLI
@@ -97,8 +101,8 @@ The same image runs `threadkeep-api`, `threadkeep-relay` and `threadkeep-worker`
 | Approve a write | Intent, destination, preview, digest, reviewer, expiry | A conversation cannot authorize a tool. The server validates the pending approval. |
 | Recover after interruption | Attempt, fencing token, outcome and receipt | Query a capable provider before retrying. An ambiguous non-idempotent write stays `unknown`. |
 | Ask a question | Conversation, turns, model and usage | A chat answer is separate from verified job evidence. No autonomous model tools. |
-| Route and meter | Cached decisions, token usage, reservations and unresolved costs | Deterministic checks run first. An ambiguous charge keeps its reservation. |
-| Retrieve context | Scoped memory, checkpoints and provenance | Full text search by default, optional pgvector rank fusion. Memory is data. |
+| Route and meter | Per-job model, fallback, route revision and usage per attempt | Economy skips predictable calls. An uncertain response blocks automatic repurchase. |
+| Retrieve context | Private and shared notes, checkpoints and provenance | PostgreSQL full-text search with optional local Mem0 or pgvector ranking. Notes cannot authorize writes. |
 | Operate | Cron records, retry lineage, quarantine and metrics | See [alerts](deploy/observability/alerts.yml) and [operating procedures](docs/runbooks/incidents.md). |
 
 ### Cost routing
@@ -108,12 +112,14 @@ These are **reference USD per million tokens** in the [model adapter](packages/a
 | Path | Model | Input | Output |
 |---|---|---:|---:|
 | Tier 0 | `tier0-deterministic-fast-path` or cached decision | $0.00 | $0.00 |
-| Tier 1 | `mistral-5-nano` | $0.15 | $0.60 |
-| Tier 2 | `mistral-5-flash` after Nano failure | $0.30 | $1.20 |
-| Optional Gemini route | `gemini-3-flash-preview` | $0.50 | $3.00 |
+| Tier 1 by default for Mistral | `mistral-5-nano` | $0.15 | $0.60 |
+| Tier 2 by default for Mistral | `mistral-5-flash` | $0.30 | $1.20 |
+| Gemini primary or fallback | `gemini-3-flash-preview` | $0.50 | $3.00 |
 | Offline default | `fixture-deterministic-v1` | $0.00 | $0.00 |
 
-The worker checks for an immutable decision before reserving new spend. The Mistral job route uses Nano then Flash. The Gemini route can increase thinking effort. A chat turn uses its selected model. The configured route and the model that actually produced an answer are different pieces of evidence.
+The worker first checks for an existing decision. If a model is needed, the job's primary gets one attempt. A selected fallback can run once after a definite rejection, unusable response or provider server error. A timeout with an uncertain charge stops automatic retries. The table shows the default Mistral order. You can select either Mistral model first or pair it with Gemini in either direction.
+
+**Economy** handled three of five first decisions locally in [matched offline scenarios](evals/reports/decision_costs.json). Each route made **2 simulated requests instead of 5**, with 1,038 vs 8,831 prompt bytes and a total output limit of 1,024 vs 5,120 tokens. Actual savings depend on provider usage, fallback and workload. See [what was measured](docs/architecture/benchmarks.md#decision-traffic).
 
 ## How it works
 
@@ -282,6 +288,8 @@ These historical job runs used the same 20-job workload, concurrency 10, local D
 
 Throughput fell. Both ingress p95 values exceeded the provisional 250 ms goal. The newer run added a cache lookup, corroborated memory retrieval, transactional notifications and gauge queries on a shared pool. The measurements cannot identify any single cause. The restart interval includes a fixed 200 ms delay after the workload. See [method and limitations](docs/architecture/benchmarks.md).
 
+Three subsequent [local runs with per-job routing](docs/architecture/benchmarks.md#local-routing-build) measured 7.80, 7.33 and 7.18 jobs/s on a separate fixture database. Two exceeded 250 ms ingress p95. The [raw reports](evals/reports/routing_local.json) include the earlier run affected by a test backlog.
+
 ### Deterministic evaluation
 
 Run `./scripts/eval` to regenerate the [report](evals/reports/latest_deterministic_eval.json). Each configuration has five cases. Recall uses fixed example rankings, so these figures describe fixture behavior only.
@@ -303,7 +311,7 @@ Run `./scripts/eval` to regenerate the [report](evals/reports/latest_determinist
 
 ## Project guide
 
-- [Desktop and general chat](docs/architecture/conversations.md) · [API reference](docs/architecture/openapi.json) · [Benchmark methodology](docs/architecture/benchmarks.md)
+- [Job model selection](docs/architecture/decision-routing.md) · [General chat and memory](docs/architecture/conversations.md) · [API reference](docs/architecture/openapi.json) · [Benchmark methodology](docs/architecture/benchmarks.md)
 - [Decisions and stack](docs/decisions/0001-stack-and-versions.md) · [Decision schemas](docs/architecture/decision-schemas.json) · [Future child workflows](docs/architecture/multi-agent-future.md)
 - [Incidents](docs/runbooks/incidents.md) · [Disaster recovery](docs/runbooks/disaster-recovery.md) · [Observability](deploy/observability) · [Helm chart](deploy/helm/threadkeep)
 - [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Engineering guide](AGENTS.md)
