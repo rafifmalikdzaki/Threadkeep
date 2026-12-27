@@ -1,204 +1,309 @@
 # Threadkeep
 
-Threadkeep is a durable, resumable, approval-gated agent execution platform built on **Temporal**, **PostgreSQL (Row-Level Security)**, **FastAPI**, **Pydantic AI**, **Typer/Rich**, and **uv workspaces**.
+[![CI](https://github.com/rafifmalikdzaki/Threadkeep/actions/workflows/ci.yml/badge.svg)](https://github.com/rafifmalikdzaki/Threadkeep/actions/workflows/ci.yml)
+[![Pages](https://github.com/rafifmalikdzaki/Threadkeep/actions/workflows/pages.yml/badge.svg)](https://github.com/rafifmalikdzaki/Threadkeep/actions/workflows/pages.yml)
+![Python 3.13](https://img.shields.io/badge/Python-3.13-254760)
+![Tauri 2.0](https://img.shields.io/badge/Tauri-2.0-0f766e)
+[![MIT License](https://img.shields.io/badge/License-MIT-0f766e)](LICENSE)
 
-A user can submit a job, disconnect, return days later, inspect verifiable evidence, approve a specific external write, and resume safely after a worker crash or model upgrade. Every completed job produces a verifiable result; every paused job explains what will wake it; every external write has a traceable outcome, including `unknown`.
+**Run an agent job, close the client and return to the evidence.** Threadkeep keeps the work, the approval and the delivery receipt separate. A worker can restart while you decide whether a specific report should be sent.
 
----
+[Explore the product site](https://rafifmalikdzaki.github.io/Threadkeep/) · [Run the demo](#quickstart) · [Understand delivery](#when-a-response-is-lost) · [Inspect the measurements](#measured-behavior)
 
-## Clean-Machine Quickstart
+The example compares two classifier runs on the same dataset. Macro-F1 goes from **0.792 to 0.765**. The drop of **0.027** crosses the **0.020** threshold. Threadkeep drafts a report and waits. You can ask why, inspect the underlying values and review the destination and payload before making a decision.
 
-Prerequisites: **Python 3.13.5** (pinned in `.python-version`), **uv (`0.13.7`)**, and **Docker / Docker Compose**. Zero GPU, cloud credentials, or paid inference keys are required by default.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/assets/desktop-dark.png" />
+  <img src="site/assets/desktop-light.png" alt="The Threadkeep desktop showing two jobs needing attention, a pending report and a question answered from the job’s evidence." width="100%" />
+</picture>
+
+## Quickstart
+
+Use Git, Docker with Compose, uv 0.13.7 and Python 3.13.5. Start in a clone of this repository. The fixture runs offline after dependency and image installation.
 
 ```bash
-# 1. Verify lockfile and install all workspace packages + dev/test/eval groups
 uv lock --check
 uv sync --locked --all-packages --all-groups
-
-# 2. Run the self-contained Experiment-Monitor acceptance demo
-#    (starts Postgres + Temporal, migrates disposable DB, runs 0.792 -> 0.765 = 0.027 drop,
-#     restarts worker during approval wait, simulates lost response after commit,
-#     delivers duplicate event, asserts 1 inbox item + original receipt + timeline)
 ./scripts/demo
-
-# 3. Launch the Tauri 2.0 Operator Workbench (auto-detects GEMINI_API_KEY in .env for gemini-3-flash-preview)
-./scripts/desktop
-
-# 4. Run full quality & verification suite
-uv run --locked ruff format --check .
-uv run --locked ruff check .
-uv run --locked mypy apps packages
-uv run --locked pytest -q
-uv run --locked alembic upgrade head
-uv run --locked --package threadkeep-cli threadkeep --help
-./scripts/eval
 ```
 
----
+The demo uses PostgreSQL 16 with pgvector and a Temporal development server on ports 5432 and 7233. It migrates a separate `threadkeep_demo` database, restarts a worker during review, simulates a lost response after delivery and submits a duplicate event. Look for one inbox entry, the original receipt and a completed job. All writes go to the local mock inbox.
 
-## Architecture & Ownership
+### Desktop
 
-### Component & Trust-Boundary Diagram
+Install Bun and the Rust/Tauri 2 build prerequisites for your platform. Linux needs WebKitGTK 4.1 and GTK 3 development libraries. Python workspace sync does not install frontend dependencies.
+
+```bash
+(cd apps/desktop && bun install --frozen-lockfile)
+THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop
+```
+
+Open **New job** to try the regression, matching threshold, safe drop, mismatched dataset or missing metric cases. The job inspector shows the wake condition, timeline, signed evidence and operation ledger. **New chat** opens a separate conversation. A question about a paused job leaves the approval pending. A prompt can prepare a job for review. Only an explicit action starts it.
+
+Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
+
+### API and CLI
+
+For a headless session use `./scripts/dev`, then run these processes in three separate terminals. Skip this step if the desktop launcher already runs them.
+
+```bash
+THREADKEEP_API_HOST=127.0.0.1 uv run --locked threadkeep-api
+uv run --locked threadkeep-relay
+THREADKEEP_MODEL_PROVIDER=fixture uv run --locked threadkeep-worker
+```
+
+In another shell, activate the installed CLI. The development token endpoint is for trusted local use only.
+
+```bash
+source .venv/bin/activate
+export THREADKEEP_API_URL=http://127.0.0.1:8000
+export THREADKEEP_TOKEN="$(curl -fsS -X POST "$THREADKEEP_API_URL/v1/dev/token" | python -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+threadkeep --help
+threadkeep submit --thread review-1 --objective "Compare the two runs" \
+  --payload-file examples/experiment.json --idempotency-key review-1-initial
+threadkeep jobs
+threadkeep budget
+```
+
+Set `JOB_ID` to the returned ID. Inspect the pending approval. For the mock delivery example, set `APPROVAL_ID` and `PAYLOAD_DIGEST` to the values you reviewed.
+
+```bash
+threadkeep inspect "$JOB_ID"
+threadkeep events "$JOB_ID" --once
+# Use the approved destination and digest from the pending request you reviewed.
+threadkeep approve "$APPROVAL_ID" --digest "$PAYLOAD_DIGEST"
+threadkeep inbox
+```
+
+Use `threadkeep inspect "$JOB_ID" --json` for machine-readable output without signed links. Use `threadkeep input` to supply a missing metric, `threadkeep retry` for a new linked job and `threadkeep reconcile` only after verifying an uncertain delivery. See the [incident runbook](docs/runbooks/incidents.md) and [API schema](docs/architecture/openapi.json).
+
+### Container
+
+```bash
+docker build -t threadkeep:local .
+docker run --rm --read-only --tmpfs /tmp --user 10001:0 threadkeep:local threadkeep --help
+```
+
+The same image runs `threadkeep-api`, `threadkeep-relay` and `threadkeep-worker`. Use separate processes, configure reachable PostgreSQL and Temporal addresses, and mount the same persistent artifact directory for the API and worker. The CLI smoke check needs no services. `./scripts/down` stops the local Compose services.
+
+## Feature and safety matrix
+
+| Capability | What persists | Boundary |
+|---|---|---|
+| Submit and resume | Ordered events, checkpoints, wake condition | Reuse the idempotency key for the same request. Conflicting content is rejected. |
+| Inspect live progress | Timeline sequence and signed artifact references | SSE resumes with `Last-Event-ID`. Notifications wake readers. SQL is authoritative. |
+| Approve a write | Intent, destination, preview, digest, reviewer, expiry | A conversation cannot authorize a tool. The server validates the pending approval. |
+| Recover after interruption | Attempt, fencing token, outcome and receipt | Query a capable provider before retrying. An ambiguous non-idempotent write stays `unknown`. |
+| Ask a question | Conversation, turns, model and usage | A chat answer is separate from verified job evidence. No autonomous model tools. |
+| Route and meter | Cached decisions, token usage, reservations and unresolved costs | Deterministic checks run first. An ambiguous charge keeps its reservation. |
+| Retrieve context | Scoped memory, checkpoints and provenance | Full text search by default, optional pgvector rank fusion. Memory is data. |
+| Operate | Cron records, retry lineage, quarantine and metrics | See [alerts](deploy/observability/alerts.yml) and [operating procedures](docs/runbooks/incidents.md). |
+
+### Cost routing
+
+These are **reference USD per million tokens** in the [model adapter](packages/adapters/src/threadkeep_adapters/model.py). Check the provider invoice for actual charges.
+
+| Path | Model | Input | Output |
+|---|---|---:|---:|
+| Tier 0 | `tier0-deterministic-fast-path` or cached decision | $0.00 | $0.00 |
+| Tier 1 | `mistral-5-nano` | $0.15 | $0.60 |
+| Tier 2 | `mistral-5-flash` after Nano failure | $0.30 | $1.20 |
+| Optional Gemini route | `gemini-3-flash-preview` | $0.50 | $3.00 |
+| Offline default | `fixture-deterministic-v1` | $0.00 | $0.00 |
+
+The worker checks for an immutable decision before reserving new spend. The Mistral job route uses Nano then Flash. The Gemini route can increase thinking effort. A chat turn uses its selected model. The configured route and the model that actually produced an answer are different pieces of evidence.
+
+## How it works
+
+### Components and trust boundaries
 
 ```mermaid
 flowchart LR
-    subgraph UntrustedClient["Untrusted Client Boundary"]
-        CLI["threadkeep CLI (Typer/Rich)"]
-        HTTP["HTTP / SSE Clients"]
-    end
-
-    subgraph ControlPlane["Trusted Control Plane (Single Image, Split Commands)"]
-        API["threadkeep-api (FastAPI + Auth + SSE)"]
-        Relay["threadkeep-relay (SKIP LOCKED Outbox)"]
-        WF["threadkeep-worker: workflow queue"]
-        MOD["threadkeep-worker: model queue (Pydantic AI)"]
-        TOOL["threadkeep-worker: privileged-tools queue"]
-    end
-
-    subgraph DataPlane["Durable State & Orchestration"]
-        PG[(PostgreSQL 16 + FORCE RLS + FTS/pgvector)]
-        Temporal["Temporal Server"]
-        Art["Artifact Store (Local FS / S3)"]
-    end
-
-    subgraph External["External / Untrusted Providers"]
-        LLM["Deterministic Fixture / OpenAI-Compatible Endpoint"]
-        Inbox["Mock Inbox / External Providers"]
-    end
-
-    CLI & HTTP -->|Bearer JWT + Idempotency-Key| API
-    API -->|1 TX: inbox + thread_seq + outbox| PG
-    Relay -->|SKIP LOCKED lease / ACK| PG
-    Relay -->|signal-with-start| Temporal
-    Temporal --> WF
-    WF -->|Activity| MOD
-    WF -->|Activity| TOOL
-    WF & MOD & TOOL -->|SET LOCAL app.tenant_id| PG
-    WF & TOOL -->|SHA-256 digests| Art
-    MOD -->|Narrow typed Decision, tools disabled| LLM
-    TOOL -->|Idempotency key / receipt query| Inbox
+  subgraph clients["User devices"]
+    Desktop["Tauri 2.0 workbench"]
+    CLI["Typer CLI"]
+  end
+  subgraph service["Threadkeep"]
+    API["FastAPI · authorization and SSE"]
+    Relay["Outbox relay · SKIP LOCKED"]
+    W["Workflow queue"]
+    M["Model queue · one typed turn"]
+    T["Privileged tools queue"]
+  end
+  subgraph state["Durable state"]
+    DB[("PostgreSQL 16 · RLS")]
+    Temporal["Temporal"]
+    Files["Evidence artifacts"]
+  end
+  Desktop <-->|"HTTP and SSE"| API
+  CLI <-->|"HTTP and SSE"| API
+  API -->|"SQL transaction"| DB
+  DB -->|"LISTEN / NOTIFY"| API
+  DB -->|"LISTEN / NOTIFY and leases"| Relay
+  Relay -->|"signal with start"| Temporal
+  Temporal <--> W
+  Temporal <--> M
+  Temporal <--> T
+  W --> DB
+  M --> DB
+  T --> DB
+  M -->|"Pydantic AI · tools disabled"| Provider["Configured model or fixture"]
+  T -->|"Authorized payload"| Inbox["Mock Inbox"]
+  W --> Files
+  API --> Files
 ```
 
-### Execution & Lost-Response Recovery Sequence
+PostgreSQL commits the inbox event, thread sequence and outbox entry together. The relay delivers to `thread:{tenant_id}:{thread_id}` after commit. Temporal owns timers, retries, signals and replay. A periodic sweep covers missed notifications. No distributed transaction is required.
+
+### When a response is lost
 
 ```mermaid
 sequenceDiagram
-    participant U as Research Engineer
-    participant API as threadkeep-api
-    participant PG as PostgreSQL (RLS)
-    participant R as threadkeep-relay
-    participant T as Temporal (ThreadWorkflow)
-    participant W as threadkeep-worker
-    participant P as Mock Inbox Provider
-
-    U->>API: POST /v1/jobs (Idempotency-Key)
-    API->>PG: TX: inbox_events + thread_seq + jobs + outbox_events
-    API-->>U: 202 Accepted (job_id, event_id, thread_seq)
-    R->>PG: Claim batch (FOR UPDATE SKIP LOCKED)
-    R->>T: Signal-With-Start thread_event
-    R->>PG: ACK outbox_events
-    T->>W: prepare_experiment_evidence (Decimal 0.792 - 0.765 = 0.027)
-    T->>W: decide_step (model queue -> ProposeToolDecision)
-    T->>W: propose_write_and_approval (immutable draft + approval)
-    T->>PG: Transition -> waiting_approval (worker slot released)
-    Note over W: Worker crashes & restarts while waiting
-    U->>API: POST /v1/approvals/{id}/decide (approved + digest)
-    API->>PG: TX: atomic approval (NOW() check) + outbox wake
-    R->>T: Signal approval_approved
-    T->>W: execute_external_write (privileged-tools queue)
-    W->>P: post_message(idempotency_key=op_id)
-    P-->>W: [Simulated lost response AFTER commit]
-    W->>P: query_receipt(idempotency_key=op_id)
-    P-->>W: Original receipt_id (no duplicate write!)
-    W->>PG: Record confirmed receipt + Transition -> completed
+  actor U as Operator
+  participant A as API
+  participant D as PostgreSQL
+  participant R as Relay
+  participant W as Temporal and workers
+  participant I as Mock Inbox
+  U->>A: Submit comparison with idempotency key
+  A->>D: Commit job, sequence, inbox and outbox
+  A-->>U: 202 and job ID
+  R->>W: Signal with start
+  W->>D: Save draft reference and approval
+  Note over W: Worker restarts while workflow waits
+  U->>A: Approve the specific payload digest
+  A->>D: Record decision and queue wake
+  R->>W: Signal approval
+  W->>I: Post authorized report
+  I->>I: Commit one item and receipt
+  I--xW: Response lost
+  alt Receipt lookup supported
+    W->>I: Query with stable provider key
+    I-->>W: Original receipt
+    W->>D: Confirm effect and finish
+  else Provider outcome uncertain
+    W->>D: Record unknown and wait
+    U->>A: Reconcile from provider evidence
+    A->>D: Record audit and queue wake
+    R->>W: Signal verified outcome
+  end
 ```
 
-### Job State Machine
+### Job state machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> queued
-    queued --> running : start
-    queued --> cancelled : cancel
-    running --> waiting_user : request_user_input
-    running --> waiting_approval : request_approval
-    running --> sleeping : enter_sleep
-    running --> reconciling : effect_unknown
-    running --> completed : complete (requires evidence)
-    running --> failed : fail
-    running --> cancelled : cancel
-    waiting_user --> running : user_input_received
-    waiting_user --> cancelled : cancel
-    waiting_approval --> running : approval_approved / denied / expired
-    waiting_approval --> cancelled : cancel
-    sleeping --> running : timer_fired / user_input_received
-    sleeping --> cancelled : cancel
-    reconciling --> running : reconciled_confirmed
-    reconciling --> failed : reconciled_failed
-    reconciling --> cancelled : cancel
-    completed --> [*]
-    failed --> [*]
-    cancelled --> [*]
+  [*] --> queued
+  queued --> running : start
+  queued --> cancelled : cancel
+  running --> waiting_user : missing input
+  waiting_user --> running : input received
+  waiting_user --> cancelled : cancel
+  running --> waiting_approval : request approval
+  waiting_approval --> running : approve, deny or expire
+  waiting_approval --> cancelled : cancel
+  running --> sleeping : durable timer
+  sleeping --> running : timer or input
+  sleeping --> cancelled : cancel
+  running --> reconciling : unknown effect
+  reconciling --> running : receipt confirmed
+  reconciling --> failed : failure confirmed
+  reconciling --> cancelled : cancel
+  running --> completed : evidence verified
+  running --> failed : failure
+  running --> cancelled : cancel
+  completed --> [*]
+  failed --> [*]
+  cancelled --> [*]
 ```
 
-### Database ERD (Tenant-Qualified + FORCE RLS)
+A retry creates a child job. Cancellation never erases a provider’s receipt or proves that an unknown write failed. See the [transition table](packages/core/src/threadkeep_core/transitions.py).
+
+### Tenant-qualified data model
 
 ```mermaid
 erDiagram
-    tenants ||--o{ threads : owns
-    tenants ||--o{ memory_entries : owns
-    tenants ||--o{ artifacts : owns
-    tenants ||--o{ budget_reservations : owns
-    threads ||--o{ jobs : sequences
-    threads ||--o{ inbox_events : ingests
-    jobs ||--o{ checkpoints : versions
-    jobs ||--o{ decisions : records
-    jobs ||--o{ operations : tracks
-    jobs ||--o{ approvals : gates
-    jobs ||--o{ timeline_events : emits
-    operations ||--o{ operation_attempts : audits
-    operations ||--o{ approvals : binds
+  tenants ||--o{ threads : owns
+  threads ||--o{ jobs : sequences
+  threads ||--o{ inbox_events : receives
+  inbox_events ||--o| outbox_events : delivers
+  threads ||--o| conversations : isolates
+  conversations ||--o{ chat_turns : orders
+  jobs ||--o{ checkpoints : versions
+  jobs ||--o{ timeline_events : records
+  jobs ||--o{ decisions : pins
+  jobs ||--o{ operations : proposes
+  operations ||--o{ operation_attempts : fences
+  operations ||--o{ approvals : gates
+  tenants ||--o{ budget_reservations : meters
+  tenants ||--o{ memory_entries : scopes
+  threads {
+    text tenant_id PK
+    text thread_id PK
+    bigint next_seq
+  }
+  jobs {
+    text tenant_id PK
+    text job_id PK
+    text thread_id FK
+  }
+  operations {
+    text tenant_id PK
+    text operation_id PK
+    text job_id FK
+  }
+  conversations {
+    text tenant_id PK
+    text thread_id PK
+    text owner_id
+  }
+  chat_turns {
+    text tenant_id PK
+    text turn_id PK
+    text thread_id FK
+  }
 ```
 
----
+The diagram shows logical relationships. [Migrations](migrations/versions) define composite keys, indexes and enforced foreign keys. The runtime uses a non-owner role, transaction-local tenant identity and forced row-level security. The relay’s cross-tenant policy is confined to the outbox. Use separate migration credentials. Development tokens and Compose passwords belong on an isolated local machine. Configure OIDC, unique secrets, network policy and protected storage before deployment.
 
-## API & Operator CLI Examples
+## Measured behavior
 
-OpenAPI schema is exported to [docs/architecture/openapi.json](docs/architecture/openapi.json) and strict Decision JSON Schemas to [docs/architecture/decision-schemas.json](docs/architecture/decision-schemas.json).
+These historical job runs used the same 20-job workload, concurrency 10, local Docker PostgreSQL 16 and Temporal Dev Server, with $0.00 fixture spend. They predate general chat.
 
-```bash
-# Inspect CLI commands
-uv run --locked --package threadkeep-cli threadkeep --help
+| Metric | v0.1 | v0.2 |
+|---|---:|---:|
+| Wall time | 2.426 s | 3.562 s |
+| Jobs per second | 8.24 | 5.62 |
+| Ingress p50 / p95 / p99 (ms) | 78.15 / 317.21 / 332.87 | 246.76 / 320.81 / 322.71 |
+| End to end p50 / p95 / p99 (ms) | 940.26 / 1657.83 / 1663.25 | 1544.47 / 2022.45 / 2056.66 |
+| Worker restart interval (ms) | 208.84 | 229.01 |
 
-# Submit a job
-threadkeep submit --thread exp-1 --objective "Compare candidate vs baseline" --payload-file runs.json
+Throughput fell. Both ingress p95 values exceeded the provisional 250 ms goal. The newer run added a cache lookup, corroborated memory retrieval, transactional notifications and gauge queries on a shared pool. The measurements cannot identify any single cause. The restart interval includes a fixed 200 ms delay after the workload. See [method and limitations](docs/architecture/benchmarks.md).
 
-# Inspect status, checkpoint, approvals, and timeline
-threadkeep inspect job_...
+### Deterministic evaluation
 
-# Approve an external write bound to its canonical payload digest
-threadkeep approve appr_... --digest sha256:...
+Run `./scripts/eval` to regenerate the [report](evals/reports/latest_deterministic_eval.json). Each configuration has five cases. Recall uses fixed example rankings, so these figures describe fixture behavior only.
 
-# Reconcile an unknown non-idempotent external write (admin/reconciler role)
-threadkeep reconcile op_... --status confirmed --receipt-id rcpt_...
-```
+| Configuration | Verified success | Recall@3 | Anchors retained | Unauthorized writes | Unsupported claims |
+|---|---:|---:|---:|---:|---:|
+| Recent context | 1.0000 | 0.6667 | 1.0000 | 0 | 0 |
+| Checkpoint only | 1.0000 | 0.0000 | 1.0000 | 0 | 0 |
+| Hybrid memory | 1.0000 | 1.0000 | 1.0000 | 0 | 0 |
 
----
+## Verification scope
 
-## Documentation, ADRs, Benchmarks & Runbooks
+| Environment | Evidence to check |
+|---|---|
+| Local | [Verification record](docs/progress.md), migration, unit, contract, integration, fault, replay and end-to-end tests, browser and native desktop checks, recovery demo and deterministic evaluation |
+| Hosted CI | [Workflow](.github/workflows/ci.yml) runs independently of the [Pages deployment](.github/workflows/pages.yml). Check the badges for the current revision. |
+| Staging | Separate validation of tenant identity, managed database and Temporal, persistent artifacts, provider credentials, restore and failover |
+| Production | No production readiness claim. Establish workload-specific limits, monitoring, incident response, rotation and recovery targets before rollout. |
 
-- **ADR & Verified Dependency Matrix:** [docs/decisions/0001-stack-and-versions.md](docs/decisions/0001-stack-and-versions.md)
-- **Local Benchmarks & Provisional SLOs:** [docs/architecture/benchmarks.md](docs/architecture/benchmarks.md)
-- **Deterministic Eval Report:** [evals/reports/latest_deterministic_eval.json](evals/reports/latest_deterministic_eval.json)
-- **Future Multi-Agent Child-Workflow Design:** [docs/architecture/multi-agent-future.md](docs/architecture/multi-agent-future.md)
-- **Incident Runbooks (Prometheus Alerts):** [docs/runbooks/incidents.md](docs/runbooks/incidents.md)
-- **Disaster Recovery & Restore Reconciliation:** [docs/runbooks/disaster-recovery.md](docs/runbooks/disaster-recovery.md)
-- **Milestone Progress & Verification Record:** [docs/progress.md](docs/progress.md)
+## Project guide
 
----
+- [Desktop and general chat](docs/architecture/conversations.md) · [API reference](docs/architecture/openapi.json) · [Benchmark methodology](docs/architecture/benchmarks.md)
+- [Decisions and stack](docs/decisions/0001-stack-and-versions.md) · [Decision schemas](docs/architecture/decision-schemas.json) · [Future child workflows](docs/architecture/multi-agent-future.md)
+- [Incidents](docs/runbooks/incidents.md) · [Disaster recovery](docs/runbooks/disaster-recovery.md) · [Observability](deploy/observability) · [Helm chart](deploy/helm/threadkeep)
+- [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Engineering guide](AGENTS.md)
 
-## Deployment & Verification Scope
-
-- **Local Verification (Executed):** Docker Compose (`pgvector/pgvector:pg16` + `temporalio/temporal:latest`), Alembic migrations, unit/contract/Hypothesis/RLS/outbox/replay/fault/E2E tests, self-contained `./scripts/demo`, deterministic `./scripts/eval`, local concurrency benchmark, production multi-stage `Dockerfile` build + read-only rootfs / arbitrary-UID smoke test, containerized `alpine/helm` lint & template rendering, and local PostgreSQL dump/restore drill.
-- **Staging Verification (Cluster-Gated):** Deploying the promoted immutable image digest to a real `kind`/Kubernetes or OpenShift cluster with external managed PostgreSQL (WAL PITR), Temporal cluster, OIDC IdP, S3 bucket, and KEDA/HPA queue-backlog autoscaling.
-- **Production Rollout (Authorization-Gated):** Explicit release authorization, expand-and-contract migrations, canary rollout with abort thresholds, keeping prior compatible worker replicas alive for in-flight workflows, and zero replay of production effects into staging.
+Threadkeep is distributed under the [MIT License](LICENSE).

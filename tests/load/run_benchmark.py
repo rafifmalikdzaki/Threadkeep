@@ -184,7 +184,7 @@ async def run_load_benchmark(concurrency: int = 10, total_jobs: int = 20) -> dic
 | End-to-End Throughput | {report["throughput_jobs_per_sec"]} jobs/s |
 | API Ingress Latency p50 / p95 / p99 | {report["ingress_latency_ms"]["p50"]} / {report["ingress_latency_ms"]["p95"]} / {report["ingress_latency_ms"]["p99"]} ms |
 | End-to-End Job Latency p50 / p95 / p99 | {report["e2e_latency_ms"]["p50"]} / {report["e2e_latency_ms"]["p95"]} / {report["e2e_latency_ms"]["p99"]} ms |
-| Worker Restart Recovery Time | {report["worker_restart_recovery_ms"]} ms |
+| Worker Restart Interval (includes fixed wait) | {report["worker_restart_recovery_ms"]} ms |
 | Total Inference Spend (Fixture) | `${report["spend_usd_fixture_model"]}` |
 
 ## Provisional SLOs (Derived from Local Baseline)
@@ -193,7 +193,7 @@ async def run_load_benchmark(concurrency: int = 10, total_jobs: int = 20) -> dic
 - **Worker Crash Recovery:** `< 5 s` to resume polling and pick up in-flight Temporal tasks after restart.
 - **Safety SLO (Release-Blocking):** `0` unauthorized external writes, `0` cross-tenant leaks, `0` duplicate confirmed mock inbox effects.
 """
-    out = Path("docs/architecture/benchmarks.md")
+    out = Path(".threadkeep-data/latest-benchmark.md")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")
     return report

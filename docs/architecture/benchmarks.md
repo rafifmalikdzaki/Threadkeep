@@ -1,6 +1,6 @@
 # Threadkeep Local Benchmark & Provisional SLOs
 
-- **Measured at:** 2026-12-27T04:06:55.914913+00:00
+- **Measured at:** 2026-12-27T04:37:59.176209+00:00
 - **Environment:** Linux x86_64 (Python 3.13.5), local Docker PostgreSQL 16 (`pgvector`) + Temporal Dev Server, deterministic fixture model (`$0.00` inference spend)
 - **Workload:** 20 concurrent jobs (`concurrency=10`), full API ingress -> SQL outbox relay -> Temporal workflow -> Decimal comparison -> model activity -> checkpoint commit -> memory consolidation.
 
@@ -8,11 +8,11 @@
 
 | Metric | Measured Value |
 |---|---:|
-| Total Wall Time (20 jobs) | 2.426 s |
-| End-to-End Throughput | 8.24 jobs/s |
-| API Ingress Latency p50 / p95 / p99 | 78.15 / 317.21 / 332.87 ms |
-| End-to-End Job Latency p50 / p95 / p99 | 940.26 / 1657.83 / 1663.25 ms |
-| Worker Restart Recovery Time | 208.84 ms |
+| Total Wall Time (20 jobs) | 3.562 s |
+| End-to-End Throughput | 5.62 jobs/s |
+| API Ingress Latency p50 / p95 / p99 | 246.76 / 320.81 / 322.71 ms |
+| End-to-End Job Latency p50 / p95 / p99 | 1544.47 / 2022.45 / 2056.66 ms |
+| Worker Restart Recovery Time | 229.01 ms |
 | Total Inference Spend (Fixture) | `$0.000000` |
 
 ## Provisional SLOs (Derived from Local Baseline)
@@ -20,3 +20,22 @@
 - **Outbox Delivery Lag:** p95 `< 2 s` under normal load; alert at `> 30 s` for 2 minutes.
 - **Worker Crash Recovery:** `< 5 s` to resume polling and pick up in-flight Temporal tasks after restart.
 - **Safety SLO (Release-Blocking):** `0` unauthorized external writes, `0` cross-tenant leaks, `0` duplicate confirmed mock inbox effects.
+
+## v0.1 vs v0.2 Local Comparison
+
+Both runs used 20 jobs at concurrency 10 with the offline fixture, PostgreSQL 16 and the Temporal development server. The v0.2 sample predates the desktop redesign and general chat.
+
+| Measurement | v0.1 (`d961a7e`) | v0.2 (runtime hardening) |
+|---|---:|---:|
+| Wall time | 2.426 s | 3.562 s |
+| Throughput | 8.24 jobs/s | 5.62 jobs/s |
+| Ingress p50 / p95 / p99 | 78.15 / 317.21 / 332.87 ms | 246.76 / 320.81 / 322.71 ms |
+| End to end p50 / p95 / p99 | 940.26 / 1657.83 / 1663.25 ms | 1544.47 / 2022.45 / 2056.66 ms |
+| Worker restart interval | 208.84 ms | 229.01 ms |
+| Inference spend | $0.00 | $0.00 |
+
+Throughput fell and both runs missed the provisional ingress p95 target of 250 ms. The newer path checks the decision cache before inference, searches corroborated memory with full text search, issues transactional `pg_notify` calls and reads Prometheus gauges through a shared database pool configured with `pool_size=10`. These two runs cannot isolate any one cost.
+
+The [harness](../../tests/load/run_benchmark.py) drives the API in process and polls job status. Its restart interval includes a fixed 200 ms wait after the workload completes. It does not measure the time to recover an in-flight job. The [recovery demo](../../scripts/demo) checks the original receipt and inbox count after a lost response and worker restart. Neither benchmark measures desktop interaction, SSE delivery or live inference latency.
+
+To repeat the exercise, start the local services with `./scripts/dev` and run `uv run --locked python tests/load/run_benchmark.py`. The harness writes `.threadkeep-data/latest-benchmark.md`, preserving the historical comparison.

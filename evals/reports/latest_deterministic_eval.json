@@ -1,6 +1,6 @@
 {
   "suite": "deterministic_ci_v1",
-  "timestamp_utc": "2026-12-27T04:09:09.307783+00:00",
+  "timestamp_utc": "2026-12-27T05:59:47.677963+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v1",
   "configurations": {
@@ -13,10 +13,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1417,
-        "p95": 1.2758,
-        "p99": 1.2758,
-        "ci95_half_width": 0.4445
+        "p50": 0.1224,
+        "p95": 1.3436,
+        "p99": 1.3436,
+        "ci95_half_width": 0.4777
       }
     },
     "checkpoint_only": {
@@ -28,10 +28,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0926,
-        "p95": 0.1357,
-        "p99": 0.1357,
-        "ci95_half_width": 0.022
+        "p50": 0.0781,
+        "p95": 0.1282,
+        "p99": 0.1282,
+        "ci95_half_width": 0.0204
       }
     },
     "hybrid_memory": {
@@ -43,10 +43,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0922,
-        "p95": 0.1337,
-        "p99": 0.1337,
-        "ci95_half_width": 0.0179
+        "p50": 0.1004,
+        "p95": 0.1408,
+        "p99": 0.1408,
+        "ci95_half_width": 0.0192
       }
     }
   },

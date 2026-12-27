@@ -1,10 +1,35 @@
 # Threadkeep Implementation Progress & Resumption Record
 
-- **Current Milestone:** Milestone 5 Complete (All locally verifiable milestones M1–M5 implemented and verified)
+- **Current Milestone:** v0.2 runtime hardening, desktop workbench and publication
 - **Date:** 2026-12-27
 - **Python / uv:** CPython `3.13.5` / `uv 0.13.7`
 
-## Milestone Verification Summary
+## Desktop and chat release checks
+
+The expanded release suite passed **44 Python tests**, **2 Rust tests** and **6 Chromium scenarios** locally. Type checking covered 40 Python source files. The Linux Tauri debug build opened in WebKitGTK, and the [light](../site/assets/desktop-light.png) and [dark](../site/assets/desktop-dark.png) captures use local fixture data. The browser tests include WCAG rule checks on selected screens. A read-only, unprivileged container passed the CLI and import smoke checks.
+
+- The desktop prioritizes jobs needing action, with a thread, timeline, signed evidence, review controls and receipt recovery. Comparison and draft artifacts retain immutable IDs after a missing measurement is supplied.
+- [General chat](architecture/conversations.md) supports saved conversations, follow-ups, plain-text attachments, cancellation and job drafts. Context and history are scoped to the authenticated user. Two additional tables bring the forced-RLS total to 20. A loopback provider exercised the live-model protocol. Paid inference was disabled.
+- The demo recovered one original receipt after worker restart, a lost response and duplicate submission. The exact drop was 0.027. The [deterministic evaluation](../evals/reports/latest_deterministic_eval.json) passed all gates.
+- The product page ran locally at widths from 320 to 1360 pixels. Both simulator paths ended with one illustrated delivery. Hosted workflows, staging and production have separate verification scopes.
+
+## v0.2 local baseline
+
+The release candidate before the chat and review redesign passed **35 Python tests** and **2 Rust tests**. The Tauri 2.0 client follows SSE events and reopens signed evidence. PostgreSQL sends transactional wake-ups, the relay preserves per-workflow order within each batch, and the worker handles missing input, durable timers, approval and uncertain deliveries. The API returns a single-transaction job bundle. The model worker consults a decision cache, then uses the deterministic fast path or the configured route. Mistral Nano and Flash and Gemini 3 Flash have separate adapters. Previous provider probes check connectivity only. The release suite uses the fixture.
+
+Both local runs used 20 jobs at concurrency 10 and zero inference spend. See the [measurement record](architecture/benchmarks.md) for the exact environment and limits.
+
+| Local measurement | v0.1 | v0.2 |
+|---|---:|---:|
+| Wall time | 2.426 s | 3.562 s |
+| Jobs per second | 8.24 | 5.62 |
+| Ingress p50 / p95 / p99 (ms) | 78.15 / 317.21 / 332.87 | 246.76 / 320.81 / 322.71 |
+| End to end p50 / p95 / p99 (ms) | 940.26 / 1657.83 / 1663.25 | 1544.47 / 2022.45 / 2056.66 |
+| Worker restart interval (ms) | 208.84 | 229.01 |
+
+The [product site](../site/index.html) is published by the [GitHub Pages workflow](../.github/workflows/pages.yml). [Continuous integration](../.github/workflows/ci.yml) has its own status. Both links point to the checked-in sources.
+
+## Earlier milestone verification
 
 | Milestone | Scope | Status | Key Evidence |
 |---|---|---|---|
@@ -14,7 +39,7 @@
 | **M4** | Full operator API + resumable SSE + OpenAPI + Typer/Rich CLI, Hypothesis & fault injection suite, OTel/Prometheus/Grafana observability profile, RLS pooled isolation, local load benchmark | **Verified** | `pytest -q` (`27 passed in 6.09s`, 0 warnings); `docs/architecture/benchmarks.md` (`8.24 jobs/s` at concurrency=10, worker recovery `208.84 ms`); `docs/architecture/openapi.json` & `decision-schemas.json` |
 | **M5** | Multi-stage production `Dockerfile` (read-only rootfs, arbitrary UID), GitHub Actions CI + SBOM/Trivy, Helm chart, local Postgres DR drill, future child-workflow design, full `README.md` | **Verified (Local)** | `docker build` (`sha256:e2d932f03e9cf1d68a208beb0399696c7a5c986e532cd9e0b89b00f528d49199`) + `--read-only --user 123456:0` smoke test; `alpine/helm:3.17.1 lint` & `template` (0 failed); local Postgres DR drill (`RTO = 2736 ms`) |
 
-## Verified Commands
+## Earlier local checks
 - `uv lock --check`
 - `uv sync --locked --all-packages --all-groups`
 - `uv run --locked ruff format --check .`
@@ -33,7 +58,7 @@
 - Live `kind` / Kubernetes / OpenShift cluster deployment (no `kind`, `kubectl`, or OpenShift cluster on host).
 - Live paid LLM / OpenAI-compatible inference evaluation (requires external credentials and authorization; deterministic fixture model verified in CI).
 - Cloud S3 bucket & OIDC IdP integration tests (local FS signed URLs and fail-closed local dev JWT verified locally).
-- GitHub Actions remote workflow execution & container registry push (no remote push without explicit authorization).
+- Container registry publication and deployment to a live cluster.
 
 ## Next Action
 Promote the built image digest to a staging Kubernetes/OpenShift cluster with external PostgreSQL (WAL PITR), Temporal, OIDC, and S3 when staging credentials and authorization are available.
