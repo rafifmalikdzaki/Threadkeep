@@ -642,25 +642,25 @@ test("workspace shows held-out relevance and the configured policy", async ({
   await results.locator("summary").focus();
   await page.keyboard.press("Enter");
   await expect(results.locator(".recall-findings")).toBeVisible();
-  await expect(results).toContainText("120 held-out synthetic questions");
-  await expect(results).toContainText("121 fewer irrelevant notes");
+  await expect(results).toContainText("160 held-out synthetic questions");
+  await expect(results).toContainText("118 fewer irrelevant notes");
   await expect(results).toContainText(
-    "No useful matches lost across 549 wording variations.",
+    "No useful matches lost across 752 wording variations.",
   );
   const table = results.getByRole("table", {
     name: "Retrieval on held-out questions",
   });
   await expect(table.getByRole("cell")).toHaveText([
-    "99 / 99",
-    "99 / 99",
-    "194",
-    "73",
-    "1 / 36",
-    "14 / 36",
-    "33.79%",
-    "57.56%",
-    "14,788",
-    "8,636",
+    "122 / 128",
+    "122 / 128",
+    "303",
+    "185",
+    "1 / 48",
+    "9 / 48",
+    "28.71%",
+    "39.74%",
+    "24,067",
+    "17,281",
   ]);
   await expect(results).toContainText("14/32 before · 32/32 after");
   await page.emulateMedia({ colorScheme: "dark" });

@@ -132,7 +132,7 @@ def main() -> None:
     ):
         reports = Path(__file__).resolve().parents[1] / "evals/reports"
         evaluation = RecallEvaluation.from_report(
-            json.loads((reports / "memory_alignment_v10.json").read_text())
+            json.loads((reports / "memory_alignment_v18.json").read_text())
         )
         cfg = replace(
             local,
