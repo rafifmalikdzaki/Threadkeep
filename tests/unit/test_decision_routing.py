@@ -14,6 +14,21 @@ CONFIG = ThreadkeepSettings(
 )
 
 
+def test_local_launcher_only_exposes_interactive_choices_on_loopback(monkeypatch):
+    monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    monkeypatch.delenv("THREADKEEP_ENABLE_LIVE_DECISIONS", raising=False)
+    monkeypatch.setenv("THREADKEEP_INTERACTIVE_DESKTOP", "true")
+    monkeypatch.setenv("THREADKEEP_API_HOST", "127.0.0.1")
+    monkeypatch.setenv("THREADKEEP_ENV", "development")
+    monkeypatch.setenv("THREADKEEP_AUTH_MODE", "local_dev")
+    assert ThreadkeepSettings.from_env().enable_live_decisions
+    monkeypatch.setenv("THREADKEEP_API_HOST", "0.0.0.0")
+    assert not ThreadkeepSettings.from_env().enable_live_decisions
+    monkeypatch.setenv("THREADKEEP_API_HOST", "localhost")
+    monkeypatch.setenv("THREADKEEP_ENABLE_LIVE_DECISIONS", "false")
+    assert not ThreadkeepSettings.from_env().enable_live_decisions
+
+
 def test_pins_and_policy_are_independent_of_chat() -> None:
     assert list(
         decision_targets(replace(CONFIG, enable_live_chat=True, enable_live_decisions=False))

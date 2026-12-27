@@ -8,6 +8,8 @@ cd "$ROOT_DIR"
 ./scripts/dev >/dev/null
 
 # A provider key by itself never opts a development session into paid inference.
+# Allow model choices on the loopback development launcher. Keys never select a paid default.
+export THREADKEEP_INTERACTIVE_DESKTOP=true
 export THREADKEEP_API_HOST="${THREADKEEP_API_HOST:-127.0.0.1}"
 export THREADKEEP_MODEL_PROVIDER="${THREADKEEP_MODEL_PROVIDER:-fixture}"
 echo "[desktop] Job route: $THREADKEEP_MODEL_PROVIDER"

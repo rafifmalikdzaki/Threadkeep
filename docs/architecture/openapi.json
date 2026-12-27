@@ -5,6 +5,117 @@
     "version": "0.2.0"
   },
   "paths": {
+    "/v1/decision-models": {
+      "get": {
+        "summary": "Catalog",
+        "operationId": "catalog_v1_decision_models_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionCatalog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs/{job_id}/decision-route": {
+      "put": {
+        "summary": "Change Route",
+        "operationId": "change_route_v1_jobs__job_id__decision_route_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/chat/models": {
       "get": {
         "summary": "Models",
@@ -2453,6 +2564,179 @@
         ],
         "title": "DecideApprovalRequest"
       },
+      "DecisionCatalog": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelOption"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "default": {
+            "$ref": "#/components/schemas/DecisionChoice"
+          },
+          "economy_available": {
+            "type": "boolean",
+            "title": "Economy Available"
+          },
+          "memory_available": {
+            "type": "boolean",
+            "title": "Memory Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "default",
+          "economy_available",
+          "memory_available"
+        ],
+        "title": "DecisionCatalog"
+      },
+      "DecisionChoice": {
+        "properties": {
+          "primary": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "mistral-nano",
+              "mistral-flash",
+              "gemini",
+              "gemini-medium",
+              "openai-compatible"
+            ],
+            "title": "Primary"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "fixture",
+                  "mistral-nano",
+                  "mistral-flash",
+                  "gemini",
+                  "gemini-medium",
+                  "openai-compatible"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback"
+          },
+          "economy": {
+            "type": "boolean",
+            "title": "Economy",
+            "default": true
+          },
+          "use_memory": {
+            "type": "boolean",
+            "title": "Use Memory",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "primary"
+        ],
+        "title": "DecisionChoice",
+        "description": "Public input. URLs, prices, model names and credentials are server-controlled."
+      },
+      "DecisionRoute": {
+        "properties": {
+          "primary": {
+            "$ref": "#/components/schemas/DecisionTarget"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "economy": {
+            "type": "boolean",
+            "title": "Economy",
+            "default": true
+          },
+          "use_memory": {
+            "type": "boolean",
+            "title": "Use Memory",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "primary"
+        ],
+        "title": "DecisionRoute",
+        "description": "Persist exact model names and thinking levels, never provider secrets."
+      },
+      "DecisionTarget": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "mistral-nano",
+              "mistral-flash",
+              "gemini",
+              "gemini-medium",
+              "openai-compatible"
+            ],
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "gemini",
+              "mistral",
+              "openai_compatible"
+            ],
+            "title": "Provider"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "name"
+        ],
+        "title": "DecisionTarget"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2466,6 +2750,135 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "JobRecord": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "tenant_id": {
+            "type": "string",
+            "title": "Tenant Id"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "temporal_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporal Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "objective": {
+            "type": "string",
+            "title": "Objective"
+          },
+          "wake_condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wake Condition"
+          },
+          "parent_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Job Id"
+          },
+          "effect_reuse_policy": {
+            "type": "string",
+            "enum": [
+              "none",
+              "reuse_confirmed"
+            ],
+            "title": "Effect Reuse Policy",
+            "default": "reuse_confirmed"
+          },
+          "decision_route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionRoute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "route_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Route Revision",
+            "default": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "tenant_id",
+          "thread_id",
+          "workflow_id",
+          "status",
+          "revision",
+          "objective",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "JobRecord"
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "waiting_user",
+          "waiting_approval",
+          "sleeping",
+          "reconciling",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "title": "JobStatus"
+      },
       "MemoryKind": {
         "type": "string",
         "enum": [
@@ -2475,6 +2888,85 @@
           "procedural"
         ],
         "title": "MemoryKind"
+      },
+      "ModelOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "mistral-nano",
+              "mistral-flash",
+              "gemini",
+              "gemini-medium",
+              "openai-compatible"
+            ],
+            "title": "Id"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fixture",
+              "gemini",
+              "mistral",
+              "openai_compatible"
+            ],
+            "title": "Provider"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking"
+          },
+          "input_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Per Million"
+          },
+          "output_per_million": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Per Million"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "name"
+        ],
+        "title": "ModelOption"
       },
       "OperationStatus": {
         "type": "string",
@@ -2522,6 +3014,16 @@
       },
       "RetryJobRequest": {
         "properties": {
+          "decision_route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "effect_reuse_policy": {
             "type": "string",
             "enum": [
@@ -2535,6 +3037,31 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RetryJobRequest"
+      },
+      "RouteUpdate": {
+        "properties": {
+          "decision_route": {
+            "$ref": "#/components/schemas/DecisionChoice"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          },
+          "expected_route_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Route Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision_route",
+          "expected_revision",
+          "expected_route_revision"
+        ],
+        "title": "RouteUpdate"
       },
       "StartChat": {
         "properties": {
@@ -2601,6 +3128,16 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Input Payload"
+          },
+          "decision_route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,

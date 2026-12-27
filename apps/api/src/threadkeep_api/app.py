@@ -48,6 +48,7 @@ from threadkeep_adapters.telemetry import (
     configure_telemetry,
 )
 from threadkeep_api.chat import install_chat
+from threadkeep_api.routes import authorize_route, install_routes
 from threadkeep_core.ids import new_id, workflow_id_for_thread
 from threadkeep_core.models import (
     ApprovalStatus,
@@ -56,6 +57,7 @@ from threadkeep_core.models import (
     OperationStatus,
     Principal,
 )
+from threadkeep_core.routing import DecisionChoice
 
 
 class StrictRequest(BaseModel):
@@ -66,9 +68,11 @@ class SubmitJobRequest(StrictRequest):
     thread_id: str = Field(min_length=1, max_length=128, pattern=r"^[^:]+$")
     objective: str = Field(min_length=1, max_length=2000)
     input_payload: dict[str, Any] = Field(default_factory=dict)
+    decision_route: DecisionChoice | None = None
 
 
 class RetryJobRequest(StrictRequest):
+    decision_route: DecisionChoice | None = None
     effect_reuse_policy: Literal["reuse_confirmed", "none"] = "reuse_confirmed"
 
 
@@ -267,6 +271,7 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
         return _dep
 
+    install_routes(app, cfg, container.repo, require_scope)
     install_chat(
         app,
         cfg,
@@ -376,6 +381,7 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 scopes=(
                     *Principal(tenant_id=tenant_id, principal_id=principal_id).scopes,
                     "chat:live",
+                    "jobs:live",
                 ),
             )
         )
@@ -430,6 +436,8 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 objective=body.objective,
                 idempotency_key=idempotency_key,
                 input_payload=body.input_payload,
+                decision_route=authorize_route(cfg, principal, body.decision_route),
+                implicit_route=body.decision_route is None,
             )
         except IdempotencyConflictError as exc:
             raise HTTPException(
@@ -490,6 +498,12 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
         idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1),
         principal: Principal = Depends(require_scope("jobs:write")),
     ) -> dict[str, Any]:
+        parent = await container.repo.get_job(tenant_id=principal.tenant_id, job_id=job_id)
+        if not parent:
+            raise HTTPException(404, "Parent job not found.")
+        route = authorize_route(
+            cfg, principal, body.decision_route, inherited=parent.decision_route
+        )
         try:
             res = await container.repo.create_retry_job(
                 tenant_id=principal.tenant_id,
@@ -497,6 +511,8 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
                 parent_job_id=job_id,
                 idempotency_key=idempotency_key,
                 effect_reuse_policy=body.effect_reuse_policy,
+                decision_route=route,
+                implicit_route=body.decision_route is None,
             )
         except ValueError as exc:
             raise HTTPException(

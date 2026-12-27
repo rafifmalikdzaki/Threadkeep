@@ -130,7 +130,9 @@ class ThreadkeepSettings:
                 "THREADKEEP_ENABLE_LIVE_DECISIONS",
                 _env_bool("THREADKEEP_INTERACTIVE_DESKTOP")
                 and os.environ.get("THREADKEEP_ENV", "development") == "development"
-                and os.environ.get("THREADKEEP_AUTH_MODE", "local_dev") == "local_dev",
+                and os.environ.get("THREADKEEP_AUTH_MODE", "local_dev") == "local_dev"
+                and os.environ.get("THREADKEEP_API_HOST", "127.0.0.1")
+                in {"127.0.0.1", "localhost", "::1"},
             ),
             enable_deterministic_fast_path=_env_bool(
                 "THREADKEEP_ENABLE_DETERMINISTIC_FAST_PATH", True
