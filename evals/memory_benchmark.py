@@ -23,14 +23,15 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v4 import HOLDOUT, TUNING
+from evals.memory_cases_v5 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RecallPolicy
 
-SUITE = "memory_alignment_v4"
+SUITE = "memory_alignment_v5"
+READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated development controls. Never pool them with the held-out
 # questions or use them to select another candidate after a failed evaluation.
@@ -122,11 +123,21 @@ def validate_split() -> str:
 class AuditedRanker(LocalRanker):
     """Observe the real child boundary, including leaks that final SQL filtering could hide."""
 
-    def __init__(self) -> None:
-        super().__init__(sentences=True)
+    def __init__(self, *, answers: bool = True) -> None:
+        super().__init__(sentences=True, answers=answers)
         self.allowed: set[str] = set()
         self.calls = 0
         self.searches = 0
+        self.checked_snippets = 0
+
+    async def assess(self, question: str, snippets: list[str]) -> list[int]:
+        if not set(snippets) <= self.allowed:
+            raise ValueError("Unauthorized snippet before answerability check")
+        scores = await super().assess(question, snippets)
+        if scores is None:
+            raise RuntimeError("Missing answerability scores. Run ./scripts/setup-mem0 and retry.")
+        self.checked_snippets += len(snippets)
+        return scores
 
     async def rank(self, query: str, notes: list[str]) -> Rankings:
         if set(notes) != self.allowed or len(notes) != len(self.allowed):
@@ -214,6 +225,8 @@ async def _collect(
             )
             if pool.backend != ("mem0" if ranker else "postgres"):
                 raise ValueError("Backend mismatch")
+            if ranker and (pool.support is None or pool.support.answers is None):
+                raise ValueError("Incomplete answerability evidence")
             if any(
                 n.tenant_id != space.name or allowed.get(n.memory_id) != n.content
                 for n in pool.notes.values()
@@ -242,7 +255,12 @@ def _stress_results(
         "challenger": candidate.summary(),
         "blocks": regressions(previous, candidate),
         "cases": [
-            {"case": row.key, "sql_ranking": row.ranks.lexical, "views": _views(row)}
+            {
+                "case": row.key,
+                "sql_ranking": row.ranks.lexical,
+                "views": _views(row),
+                "answers": row.ranks.support.answers if row.ranks.support else None,
+            }
             for row in rows
         ],
     }
@@ -268,6 +286,7 @@ def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) ->
                 "sql_ranking": sample.ranks.lexical,
                 "mem0_ranking": sample.ranks.semantic,
                 "views": _views(sample),
+                "answers": sample.ranks.support.answers if sample.ranks.support else None,
                 "active": list(prev.selected),
                 "challenger": list(candidate.selected),
             }
@@ -345,10 +364,12 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         return {
             "suite": SUITE,
             "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
+            "answer_reader": READER if ranker else None,
+            "checked_snippets": ranker.checked_snippets if ranker else 0,
             "semantic_engine": "mem0ai==2.2.1" if ranker else None,
             "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
             "dataset_sha256": fingerprint,
-            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Snippet bytes exclude prompt framing. No provider inference.",
+            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Answers are per-snippet extractive span margins in thousandths of a logit, never generated text. Snippet bytes exclude prompt framing. No provider inference.",
             "backend": "mem0" if ranker else "postgres",
             "mem0_calls": ranker.calls if ranker else 0,
             "mem0_searches": ranker.searches if ranker else 0,

@@ -10,6 +10,7 @@ from evals import memory_benchmark as suite
 from evals import memory_cases as v1
 from evals import memory_cases_v2 as v2
 from evals import memory_cases_v3 as v3
+from evals import memory_cases_v4 as v4
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -17,14 +18,15 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "0d1c15d325536b13c7f604f695a9d30d0d327def9e06d2809b6f766b9a750503"
+        suite.validate_split() == "f1e84ed68153b224b2453a459b9b6bad715e6a4110b27c54b47b3e14f891e116"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
-    assert suite.TUNING == v3.TUNING + v3.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 216
+    assert v4.TUNING == v3.TUNING + v3.HOLDOUT
+    assert suite.TUNING == v4.TUNING + v4.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 336
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
-    assert sum(len(space.queries) for space in suite.STRESS) == 864
+    assert sum(len(space.queries) for space in suite.STRESS) == 1344
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -127,11 +129,11 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v3.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v4.json").read_text())
     current = json.loads(REPORT.read_text())
     old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
     for before, after in zip(old, current["tuning"]["cases"], strict=True):
-        for field in ("case", "task", "gold", "sql_ranking", "mem0_ranking", "active"):
+        for field in ("case", "task", "gold", "sql_ranking", "mem0_ranking", "views", "active"):
             assert before[field] == after[field]
 
 
@@ -168,3 +170,19 @@ def test_stress_control_cannot_be_skipped_or_have_scores_reordered():
     sample["views"][0].reverse()
     with pytest.raises(ValueError, match="disagree"):
         check_record(saved, BASELINE)
+
+
+@pytest.mark.parametrize("bad", [None, {}, {"other_private": 20}, {"cue": True}, {"cue": 999999}])
+def test_replay_requires_real_reader_evidence_for_exactly_the_shortlist(bad):
+    from evals.memory_cases import Workspace
+    from evals.memory_replay import _examples
+
+    workspace = Workspace(
+        "one",
+        {"cue": "A new visitor rings the bell."},
+        {},
+        (("job", "Who rings the bell?", ("cue",)),),
+    )
+    row = {"sql_ranking": ["cue"], "views": [[["cue", 875]]], "answers": bad}
+    with pytest.raises(ValueError, match="answerability"):
+        _examples((workspace,), [row])

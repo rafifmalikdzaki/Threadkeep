@@ -162,6 +162,7 @@ def read_evaluation(directory: Path = DIRECTORY) -> RecallEvaluation | None:
         if report["backend"] != "mem0" or report["suite"] not in (
             "memory_alignment_v3",
             "memory_alignment_v4",
+            "memory_alignment_v5",
         ):
             return None
         return RecallEvaluation.from_report(report)

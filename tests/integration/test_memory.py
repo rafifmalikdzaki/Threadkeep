@@ -14,7 +14,7 @@ from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.recall import LocalRanker
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
-from threadkeep_runtime.memory import FOCUSED
+from threadkeep_runtime.memory import FOCUSED, PRECISE
 from threadkeep_worker.activities import ThreadkeepActivities
 from threadkeep_worker.chat import ChatActivities
 
@@ -386,3 +386,74 @@ async def test_focused_search_and_prompt_use_only_the_current_authorized_ranking
         empty = await recall.prompt(**args, query="Which region gets snow?", shared_only=True)
         assert empty.backend == "mem0" and not empty.items
         assert {n.memory_id for n in (await recall.search(**args, query="")).items} == set(ids)
+
+
+@pytest.mark.parametrize("response", [b"[]", b"[0,1]", b"[true]", b"[100001]", b"[1.2]", b"{}"])
+async def test_malformed_answer_scores_are_never_used(response):
+    async def drain():
+        pass
+
+    async def read():
+        return response
+
+    ranker = LocalRanker(answers=True)
+    ranker._process = SimpleNamespace(
+        returncode=None,
+        stdin=SimpleNamespace(write=lambda _: None, drain=drain),
+        stdout=SimpleNamespace(readline=read),
+        kill=lambda: None,
+        wait=drain,
+    )
+    assert await ranker.assess("Which station is open?", ["The station is closed."]) is None
+    assert ranker._process is None
+
+
+async def test_reader_only_sees_short_redacted_candidates_and_deletion_wins(monkeypatch):
+    cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=PRECISE)
+    user = Principal(tenant_id="scored-" + uuid4().hex, principal_id="reader")
+    headers = {"Authorization": "Bearer " + Authenticator(cfg).mint_local_dev_token(user)}
+    app = create_app(cfg)
+    async with (
+        LifespanManager(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", headers=headers
+        ) as client,
+    ):
+        path = "/v1/memory"
+        ids = {}
+        for i in range(6):
+            label = f"File {i}"
+            body = label + " Authorization: Bearer dont-copy-this " + ("content " * 120)
+            ids[label] = (await client.post(path, json={"content": body})).json()["memory_id"]
+        recall = app.state.container.recall
+        assert recall.ranker.answers
+        args = {
+            "tenant_id": user.tenant_id,
+            "principal_id": user.principal_id,
+            "query": "Which document did I save?",
+            "shared_only": False,
+        }
+
+        async def rank(query, notes):
+            assert len(notes) == 6
+            return [[(i, 780) for i in range(6)]]
+
+        async def missing(query, snippets):
+            return None
+
+        monkeypatch.setattr(recall.ranker, "rank", rank)
+        monkeypatch.setattr(recall.ranker, "assess", missing)
+        old = await recall.prompt(**args)
+        assert old.policy == "hybrid-3" and len(old.items) == 3
+        deleted_id = old.items[0].memory_id
+
+        async def assess(query, snippets):
+            assert snippets == [n.content for n in old.items]
+            assert all(len(x) == 320 and "dont-copy" not in x for x in snippets)
+            assert (await client.delete(path + "/" + deleted_id)).is_success
+            return [-12000] * len(snippets)
+
+        monkeypatch.setattr(recall.ranker, "assess", assess)
+        latest = await recall.prompt(**args)
+        assert latest.policy == "hybrid-3"
+        assert len(latest.items) == 3 and deleted_id not in {n.memory_id for n in latest.items}

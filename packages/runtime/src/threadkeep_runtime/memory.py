@@ -59,7 +59,9 @@ Backend = Literal["postgres", "postgres-fallback", "mem0"]
 Preference = Literal["normal", "prefer", "hide"]
 
 
-Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored", "guarded", "focused"]
+Mode = Literal[
+    "hybrid", "semantic", "supported", "consensus", "anchored", "guarded", "focused", "precise"
+]
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,8 @@ POLICIES["guarded-3"] = RecallPolicy("guarded", 3)
 BASELINE = POLICIES["hybrid-3"]
 FOCUSED = RecallPolicy("focused", 3)
 POLICIES[FOCUSED.name] = FOCUSED
+PRECISE = RecallPolicy("precise", 3)
+POLICIES[PRECISE.name] = PRECISE
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -93,6 +97,16 @@ _COMPOUND = re.compile(
 )
 _SENTENCE = re.compile(r"(?<=[.?!])\s+|[\r\n]+")
 _TOKEN = re.compile(r"\w+(?:[._-]\w+)*")
+
+
+def assessable(query: str) -> bool:
+    """Only ask the extractive reader about short, single-topic questions."""
+    return (
+        "?" in query
+        and not _COMPOUND.search(query)
+        and len(_SENTENCE.split(query)) <= 3
+        and len(_TOKEN.findall(query)) >= 3
+    )
 
 
 def support_queries(query: str) -> tuple[str, ...]:
@@ -112,7 +126,11 @@ class Support:
     # Similarities are thousandths of cosine similarity, not Mem0's blended score.
     views: tuple[dict[str, int], ...]
 
-    def keeps(self, note: MemoryRecord, lexical: list[str]) -> bool:
+    # Only the original three prompt candidates can have reader scores.
+    # None means the reader was unavailable, {} means no check was needed.
+    answers: dict[str, int] | None = None
+
+    def keeps(self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy = FOCUSED) -> bool:
         key = note.memory_id
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
@@ -125,6 +143,26 @@ class Support:
             references = {word for word in terms if any(c.isdigit() for c in word)}
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
+        if policy == PRECISE:
+            # Negative margins favor the no-answer token. Only overwhelming
+            # evidence can veto a leader. Positive evidence can rescue a tail.
+            margin = (self.answers or {}).get(key)
+            if margin is not None:
+                if margin < -10_000:
+                    return False
+                if margin >= 5_000:
+                    return True
+            # Preserve a leading paraphrase even when several weak results
+            # tie closely. Do not demote the first corroborated keyword hit.
+            return any(
+                key in view
+                and (
+                    next(iter(view)) == key
+                    or lexical[:1] == [key]
+                    or (view[key] >= 620 and max(view.values()) - view[key] < 110)
+                )
+                for view in self.views
+            )
         for view in self.views:
             if key not in view:
                 continue
@@ -157,6 +195,13 @@ class RankedNotes:
     backend: Backend
     support: Support | None = None
 
+    def effective_policy(self, policy: RecallPolicy) -> RecallPolicy:
+        if self.backend != "mem0":
+            return BASELINE
+        if policy == PRECISE and (not self.support or self.support.answers is None):
+            return BASELINE
+        return policy
+
     def order(self, policy: RecallPolicy = BASELINE) -> list[str]:
         if self.backend != "mem0":
             return self.lexical
@@ -176,7 +221,7 @@ class RankedNotes:
             if len(self.lexical) == 1 and self.lexical == self.semantic[:1]:
                 return self.lexical
             return fused
-        if policy.mode in ("hybrid", "focused"):
+        if policy.mode in ("hybrid", "focused", "precise"):
             return fused
         common = set(self.lexical).intersection(self.semantic)
         if policy.mode == "consensus" or common:
@@ -190,8 +235,7 @@ class RankedNotes:
         policy: RecallPolicy,
         preferences: dict[str, Preference] | None = None,
     ) -> list[MemoryRecord]:
-        if self.backend != "mem0":
-            policy = BASELINE
+        policy = self.effective_policy(policy)
         prefs = preferences or {}
         # A preference can reorder a relevant match, never inject an unmatched note.
         ordered = sorted(self.order(policy), key=lambda key: prefs.get(key) != "prefer")
@@ -210,10 +254,11 @@ class RankedNotes:
                 break
         # Filter the original shortlist. Backfilling a removed slot could bring in
         # a new distraction or undo a user's preference or deduplication.
-        if policy == FOCUSED and self.support is not None:
+        if policy in (FOCUSED, PRECISE) and self.support is not None:
             return [
                 note
                 for note in result
-                if prefs.get(note.memory_id) == "prefer" or self.support.keeps(note, self.lexical)
+                if prefs.get(note.memory_id) == "prefer"
+                or self.support.keeps(note, self.lexical, policy)
             ]
         return result

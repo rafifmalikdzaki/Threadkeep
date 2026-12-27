@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -12,6 +13,7 @@ from evals.alignment import evaluate_alignment
 from evals.feedback import READERS
 from evals.learning import Example, fit
 from evals.memory_benchmark import (
+    READER,
     STRESS,
     SUITE,
     _results,
@@ -20,7 +22,7 @@ from evals.memory_benchmark import (
     validate_split,
 )
 from evals.memory_cases import Workspace
-from evals.memory_cases_v4 import HOLDOUT, TUNING
+from evals.memory_cases_v5 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_core.policy import redact_secrets
@@ -30,6 +32,7 @@ from threadkeep_runtime.memory import (
     RankedNotes,
     RecallPolicy,
     Support,
+    assessable,
     support_queries,
 )
 
@@ -97,9 +100,21 @@ def _examples(group: tuple[Workspace, ...], cases: list[dict[str, Any]]) -> list
                 )
                 for k in set(lexical + semantic)
             }
-            rows.append(
-                Example(key, task, gold, RankedNotes(notes, lexical, semantic, "mem0", evidence))
+            pool = RankedNotes(notes, lexical, semantic, "mem0", evidence)
+            expected = (
+                {n.memory_id for n in pool.select(BASELINE)}
+                if assessable(evidence.query)
+                else set()
             )
+            scores = sample.get("answers")
+            if (
+                not isinstance(scores, dict)
+                or set(scores) != expected
+                or any(type(v) is not int or abs(v) > 100_000 for v in scores.values())
+            ):
+                raise ValueError("Invalid or incomplete answerability scores: " + key)
+            scored = replace(pool, support=replace(evidence, answers=scores))
+            rows.append(Example(key, task, gold, scored))
     return rows
 
 
@@ -125,6 +140,10 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
         "dataset_sha256": validate_split(),
         "ranker_and_lock_sha256": ranker_fingerprint(),
         "backend": "mem0",
+        "answer_reader": READER,
+        "checked_snippets": sum(
+            len(r.ranks.support.answers or {}) for r in measured if r.ranks.support
+        ),
         "mem0_calls": len(measured),
         "mem0_searches": sum(len(r.ranks.support.views) for r in measured if r.ranks.support),
         "candidate_count": len(POLICIES),

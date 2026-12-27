@@ -3,13 +3,98 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import sys
 from decimal import Decimal
+from functools import cache
+from pathlib import Path
 from uuid import uuid4
 
 MODEL = "BAAI/bge-small-en-v1.5"
+ANSWER_MODEL = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
+REVISION = "a8d7291835b8b6481505577f2aa98db0d3a4f601"
+FILES = {
+    "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+    "onnx/model_int8.onnx": "a59cc2b740b9ad10299e3280bc9e7ef325a3fa98b9e39f1d9a8ebfb9d2384083",
+}
+
+
+def answer_files(*, install: bool = False) -> Path:
+    root = Path(os.environ["MEM0_DIR"]) / "answerability" / REVISION
+    for name, expected in FILES.items():
+        path = root / name
+        if install:
+            from huggingface_hub import hf_hub_download
+
+            hf_hub_download(ANSWER_MODEL, name, revision=REVISION, local_dir=root, token=False)
+        with path.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != expected:
+                raise ValueError("Invalid answerability model checksum")
+    return root
+
+
+@cache
+def load_reader():
+    """Cache only the model and tokenizer. Older installations may lack the files."""
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
+
+    try:
+        root = answer_files()
+    except (OSError, ValueError):
+        return None
+    config = ort.SessionOptions()
+    config.intra_op_num_threads = 2
+    config.inter_op_num_threads = 1
+    model = ort.InferenceSession(
+        str(root / "onnx/model_int8.onnx"),
+        sess_options=config,
+        providers=["CPUExecutionProvider"],
+    )
+    return model, Tokenizer.from_file(str(root / "tokenizer.json"))
+
+
+def answer_margin(reader, question: str, snippet: str) -> int:
+    """Best contiguous answer span versus no answer, in thousandths of a logit."""
+    import numpy as np
+
+    model, tokenizer = reader
+    pair = tokenizer.encode(question, snippet)
+    # Never reject a note on the strength of a truncated input.
+    if len(pair.ids) > 512:
+        return 0
+    start, end = model.run(
+        None,
+        {
+            "input_ids": np.asarray([pair.ids], dtype=np.int64),
+            "token_type_ids": np.asarray([pair.type_ids], dtype=np.int64),
+            "attention_mask": np.asarray([pair.attention_mask], dtype=np.int64),
+        },
+    )
+    # The leading token represents no answer. Only the second sequence
+    # contains possible answers. A running maximum avoids quadratic work.
+    best_start = best = None
+    for i, segment in enumerate(pair.sequence_ids):
+        if segment != 1:
+            continue
+        value = Decimal(str(start[0, i]))
+        best_start = value if best_start is None else max(best_start, value)
+        span = best_start + Decimal(str(end[0, i]))
+        best = span if best is None else max(best, span)
+    if best is None:
+        return 0
+    null = Decimal(str(start[0, 0])) + Decimal(str(end[0, 0]))
+    return round((best - null) * 1000)
+
+
+def assess(question: str, snippets: list[str]) -> list[int] | None:
+    reader = load_reader()
+    if reader is None:
+        return None
+    # Separate passes avoid cross-note quantization effects. Return only scores.
+    return [answer_margin(reader, question, text) for text in snippets]
 
 
 def offline(event, args):
@@ -23,6 +108,7 @@ def warm_cache():
 
     for encoder in (TextEmbedding(MODEL, threads=2), SparseTextEmbedding("Qdrant/bm25")):
         next(encoder.embed(["workspace memory"]))
+    answer_files(install=True)
 
 
 def rank(memory, queries: list[str], notes: list[str]) -> list[list[tuple[int, int]]]:
@@ -100,8 +186,12 @@ def serve(output):
     try:
         for line in sys.stdin:
             request = json.loads(line)
-            result = rank(memory, request["queries"], request["notes"])
+            if "question" in request:
+                result = assess(request["question"], request["snippets"])
+            else:
+                result = rank(memory, request["queries"], request["notes"])
             print(json.dumps(result), file=output, flush=True)
+            del request, line, result
     finally:
         memory.db.close()
         memory.llm.client.close()

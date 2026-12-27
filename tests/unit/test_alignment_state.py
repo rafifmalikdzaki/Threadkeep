@@ -76,11 +76,14 @@ def _trial(*, lose_match: bool):
     """Simulate perfect agreement or a single held-out loss without editing measured data."""
     from evals.learning import fit
     from evals.memory_benchmark import STRESS, _results, _stress_results
-    from evals.memory_cases_v4 import HOLDOUT, TUNING
+    from evals.memory_cases_v5 import HOLDOUT, TUNING
     from evals.memory_replay import _examples
-    from threadkeep_runtime.memory import support_queries
+    from threadkeep_runtime.memory import assessable, support_queries
+
+    count = 0
 
     def simulated(group):
+        nonlocal count
         ranks = []
         for space in group:
             for _, question, gold in space.queries:
@@ -90,7 +93,9 @@ def _trial(*, lose_match: bool):
                     lexical = []
                 views = [[[key, 800] for key in (*gold, extra)]]
                 views.extend([] for _ in support_queries(question))
-                ranks.append({"sql_ranking": lexical, "views": views})
+                answers = dict.fromkeys((*gold, extra)[:3], 0) if assessable(question) else {}
+                count += len(answers)
+                ranks.append({"sql_ranking": lexical, "views": views, "answers": answers})
         return _examples(group, ranks)
 
     dev = simulated(TUNING)
@@ -102,6 +107,7 @@ def _trial(*, lose_match: bool):
         "method": "Unit test with simulated rankings.",
         "tuning": _results(dev, BASELINE, winner),
         "stress": _stress_results(simulated(STRESS), BASELINE, winner),
+        "checked_snippets": count,
         "holdout": validation,
         "challenger": winner.name,
         "tuning_trials": trace,
@@ -181,7 +187,9 @@ def test_desktop_exposes_only_aggregate_results_for_intact_local_reports(tmp_pat
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
     monkeypatch.setenv("THREADKEEP_INTERACTIVE_DESKTOP", "true")
     report = json.loads(REPORT.with_name("memory_alignment_v3.json").read_text())
-    report["feedback"] = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
+    report["feedback"] = json.loads(REPORT.with_name("memory_alignment_v4.json").read_text())[
+        "feedback"
+    ]
     digest = align._persist(report, DIRECTORY)
     pointer = DIRECTORY / "latest"
     pointer.write_text(digest)

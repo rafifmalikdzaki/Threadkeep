@@ -6,8 +6,9 @@ import asyncio
 import json
 import os
 import time
+from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from threadkeep_adapters.config import ThreadkeepSettings
@@ -17,9 +18,11 @@ from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.memory import (
     BASELINE,
     FOCUSED,
+    PRECISE,
     Backend,
     RankedNotes,
     Support,
+    assessable,
     support_queries,
 )
 
@@ -54,11 +57,24 @@ def _parse_rankings(raw: object, count: int, views: int) -> Rankings:
     return results
 
 
+def _parse_answers(raw: object, count: int) -> list[int] | None:
+    if raw is None:
+        return None
+    if (
+        not isinstance(raw, list)
+        or len(raw) != count
+        or any(type(x) is not int or abs(x) > 100_000 for x in raw)
+    ):
+        raise ValueError("Invalid answerability scores")
+    return raw
+
+
 class LocalRanker:
     """A lazily started local child. No listener, inherited API keys, or persistent index."""
 
-    def __init__(self, *, sentences: bool = False) -> None:
+    def __init__(self, *, sentences: bool = False, answers: bool = False) -> None:
         self.sentences = sentences
+        self.answers = answers
         self._process: asyncio.subprocess.Process | None = None
         self._lock = asyncio.Lock()
         self._retry_at = 0.0
@@ -104,6 +120,22 @@ class LocalRanker:
 
     async def rank(self, query: str, notes: list[str]) -> Rankings | None:
         """None indicates unavailability. Empty views mean no matches."""
+        parts = support_queries(query) if self.sentences else ()
+        queries = [query, *parts]
+        return await self._request(
+            {"queries": queries, "notes": notes},
+            lambda raw: _parse_rankings(raw, len(notes), len(queries)),
+        )
+
+    async def assess(self, question: str, snippets: list[str]) -> list[int] | None:
+        if not 1 <= len(snippets) <= 3 or any(len(note) > 320 for note in snippets):
+            raise ValueError("Answerability input exceeded the prompt budget")
+        return await self._request(
+            {"question": question, "snippets": snippets},
+            lambda raw: _parse_answers(raw, len(snippets)),
+        )
+
+    async def _request[T](self, data: dict[str, object], parse: Callable[[object], T]) -> T | None:
         if self._retry_at > time.monotonic():
             return None
         try:
@@ -117,14 +149,10 @@ class LocalRanker:
                     self._process = await self._start()
                 proc = self._process
                 assert proc and proc.stdin and proc.stdout
-                parts = support_queries(query) if self.sentences else ()
-                queries = [query, *parts]
-                message = json.dumps({"queries": queries, "notes": notes}, ensure_ascii=False)
+                message = json.dumps(data, ensure_ascii=False)
                 proc.stdin.write(message.encode() + b"\n")
                 await proc.stdin.drain()
-                return _parse_rankings(
-                    json.loads(await proc.stdout.readline()), len(notes), len(queries)
-                )
+                return parse(json.loads(await proc.stdout.readline()))
         except asyncio.CancelledError:
             # A late response must never be interpreted as the next reader's ranking.
             await self.close()
@@ -149,7 +177,11 @@ class MemoryRecall:
         self.repo = repo
         self.vector = cfg.enable_pgvector
         self.policy = cfg.memory_policy
-        self.ranker = LocalRanker(sentences=self.policy == FOCUSED) if cfg.enable_mem0 else None
+        self.ranker = (
+            LocalRanker(sentences=self.policy in (FOCUSED, PRECISE), answers=self.policy == PRECISE)
+            if cfg.enable_mem0
+            else None
+        )
 
     async def close(self) -> None:
         if self.ranker:
@@ -234,13 +266,42 @@ class MemoryRecall:
                     for view in ranked
                 ),
             )
-        return RankedNotes(
+        pool = RankedNotes(
             by_id,
             [key for key in lexical if key in by_id],
             [key for key in semantic if key in by_id],
             "postgres-fallback" if ranked is None else "mem0",
             support,
         )
+        if not self.ranker.answers or support is None:
+            return pool
+        shortlist = pool.select(BASELINE)
+        if not shortlist or not assessable(safe_query):
+            return replace(pool, support=replace(support, answers={}))
+
+        scores = await self.ranker.assess(safe_query, [note.content for note in shortlist])
+        # Access may change during either child exchange. Discard scores if
+        # the shortlist changed, and never reintroduce a deleted or hidden ID.
+        authorized = await self.repo.search_memories(
+            tenant_id=tenant_id,
+            principal_id=principal_id,
+            query="",
+            shared_only=shared_only,
+            memory_ids=list(by_id),
+            exclude_hidden=exclude_hidden,
+            limit=len(by_id),
+        )
+        current_ids = {note.memory_id: note for note in authorized}
+        final = replace(
+            pool,
+            notes=current_ids,
+            lexical=[key for key in pool.lexical if key in current_ids],
+            semantic=[key for key in pool.semantic if key in current_ids],
+        )
+        if scores is None or final.select(BASELINE) != shortlist:
+            return final
+        answers = {note.memory_id: score for note, score in zip(shortlist, scores, strict=True)}
+        return replace(final, support=replace(support, answers=answers))
 
     async def search(
         self,
@@ -261,11 +322,12 @@ class MemoryRecall:
             limit=limit,
         )
         keys = pool.order()[:limit]
-        if self.policy == FOCUSED and pool.support is not None:
+        policy = pool.effective_policy(self.policy)
+        if policy in (FOCUSED, PRECISE) and pool.support is not None:
             keys = [
                 key
                 for key in keys
-                if key in pool.lexical or pool.support.keeps(pool.notes[key], pool.lexical)
+                if key in pool.lexical or pool.support.keeps(pool.notes[key], pool.lexical, policy)
             ]
         return Matches([pool.notes[key] for key in keys], pool.backend)
 
@@ -286,7 +348,7 @@ class MemoryRecall:
             shared_only=shared_only,
             exclude_hidden=not shared_only,
         )
-        policy = self.policy if pool.backend == "mem0" else BASELINE
+        policy = pool.effective_policy(self.policy)
         prefs = None
         if not shared_only and pool.notes:
             # A hide/delete can race ranking. Omitted IDs no longer have access.

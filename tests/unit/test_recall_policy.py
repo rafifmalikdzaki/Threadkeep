@@ -11,8 +11,10 @@ from threadkeep_runtime.memory import (
     BASELINE,
     FOCUSED,
     POLICIES,
+    PRECISE,
     RankedNotes,
     Support,
+    assessable,
     support_queries,
 )
 
@@ -126,3 +128,31 @@ def test_additional_sentences_can_rescue_but_never_introduce_a_note():
     views = ({"a": 604, "b": 580}, {}, {"b": 740, "c": 800})
     pool = RankedNotes(notes, [], ["a", "b"], "mem0", Support(q, views))
     assert [m.memory_id for m in pool.select(FOCUSED)] == ["b"]
+
+
+def test_precise_preserves_weak_semantic_leader_and_strong_answer_without_refill():
+    q = "I am running behind. Is there another train?"
+    assert assessable(q)
+    notes = {key: record(key) for key in ("a", "b", "c", "d")}
+    views = ({"a": 585, "b": 575, "c": 572, "d": 571}, {}, {})
+    support = Support(q, views, {"a": -500, "b": -3200, "c": 5000})
+    pool = RankedNotes(notes, [], list(notes), "mem0", support)
+    assert [n.memory_id for n in pool.select(PRECISE)] == ["a", "c"]
+    assert not pool.select(FOCUSED)
+    unavailable = replace(pool, support=replace(support, answers=None))
+    assert unavailable.effective_policy(PRECISE) == BASELINE
+    assert unavailable.select(PRECISE) == pool.select(BASELINE)
+
+
+def test_precise_can_veto_a_topical_match_but_preserves_a_readers_override():
+    q = "How long does the ferry crossing take?"
+    note = record("ferry").model_copy(update={"content": "The ferry arrives at the west pier."})
+    match = Support(q, ({"ferry": 800},), {"ferry": -10001})
+    pool = RankedNotes({"ferry": note}, ["ferry"], ["ferry"], "mem0", match)
+    assert not pool.select(PRECISE)
+    assert pool.select(PRECISE, {"ferry": "prefer"}) == [note]
+    assert not pool.select(PRECISE, {"ferry": "hide"})
+    assert replace(pool, support=replace(match, answers={"ferry": -10000})).select(PRECISE)
+    assert not assessable("ferry timetable")
+    assert not assessable("Which pier and what time?")
+    assert not assessable("What?")

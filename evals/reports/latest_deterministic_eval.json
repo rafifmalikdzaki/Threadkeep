@@ -6,15 +6,15 @@
       "mem0": {
         "paired_queries": 32,
         "before": {
+          "hidden_present": 32,
           "preferred_first": 14,
           "preferred_present": 32,
-          "hidden_present": 32,
           "snippet_bytes": 4572
         },
         "after": {
+          "hidden_present": 0,
           "preferred_first": 32,
           "preferred_present": 32,
-          "hidden_present": 0,
           "snippet_bytes": 3094
         }
       },
@@ -34,60 +34,56 @@
         }
       }
     },
-    "checked_queries": 1200,
-    "stress_queries": 864,
-    "dataset_sha256": "0d1c15d325536b13c7f604f695a9d30d0d327def9e06d2809b6f766b9a750503",
+    "checked_queries": 1800,
+    "stress_queries": 1344,
+    "dataset_sha256": "f1e84ed68153b224b2453a459b9b6bad715e6a4110b27c54b47b3e14f891e116",
     "holdout": {
       "postgres": {
-        "correct_abstentions": 3,
-        "correct_sets": 44,
-        "hit_at_1": "0.8690",
-        "irrelevant_selected": 102,
+        "correct_abstentions": 2,
+        "correct_sets": 36,
+        "hit_at_1": "0.7976",
+        "irrelevant_selected": 115,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.4848",
+        "precision_at_3": "0.4575",
         "queries": 120,
-        "recall_at_3": "0.8348",
-        "relevant_notes": 115,
-        "relevant_selected": 96,
-        "snippet_bytes": 8912
+        "recall_at_3": "0.8509",
+        "relevant_notes": 114,
+        "relevant_selected": 97,
+        "snippet_bytes": 10370
       },
       "active": {
-        "correct_abstentions": 1,
-        "correct_sets": 27,
-        "hit_at_1": "0.9286",
-        "irrelevant_selected": 167,
+        "correct_abstentions": 0,
+        "correct_sets": 21,
+        "hit_at_1": "0.8810",
+        "irrelevant_selected": 174,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3949",
+        "precision_at_3": "0.3852",
         "queries": 120,
-        "recall_at_3": "0.9478",
-        "relevant_notes": 115,
+        "recall_at_3": "0.9561",
+        "relevant_notes": 114,
         "relevant_selected": 109,
-        "snippet_bytes": 12171
+        "snippet_bytes": 13880
       },
       "challenger": {
-        "correct_abstentions": 4,
-        "correct_sets": 54,
-        "hit_at_1": "0.9286",
-        "irrelevant_selected": 82,
+        "correct_abstentions": 6,
+        "correct_sets": 47,
+        "hit_at_1": "0.8810",
+        "irrelevant_selected": 96,
         "no_match_queries": 36,
-        "policy": "focused-3",
-        "precision_at_3": "0.5684",
+        "policy": "precise-3",
+        "precision_at_3": "0.5317",
         "queries": 120,
-        "recall_at_3": "0.9391",
-        "relevant_notes": 115,
-        "relevant_selected": 108,
-        "snippet_bytes": 8492
+        "recall_at_3": "0.9561",
+        "relevant_notes": 114,
+        "relevant_selected": 109,
+        "snippet_bytes": 9975
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "focused-3",
-    "recorded_blocks": [
-      "holdout:cinema-3:lost_relevant",
-      "holdout:cinema-3:lost_first_hit",
-      "holdout:no_quality_gain"
-    ]
+    "checked_policy": "precise-3",
+    "recorded_blocks": []
   },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
   "alignment": {
@@ -286,7 +282,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T15:25:26.697602+00:00",
+  "timestamp_utc": "2026-12-27T15:42:27.978372+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -299,10 +295,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1589,
-        "p95": 1.2421,
-        "p99": 1.2421,
-        "ci95_half_width": 0.4243
+        "p50": 0.121,
+        "p95": 0.8397,
+        "p99": 0.8397,
+        "ci95_half_width": 0.2809
       }
     },
     "checkpoint_only": {
@@ -314,10 +310,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1057,
-        "p95": 0.176,
-        "p99": 0.176,
-        "ci95_half_width": 0.0296
+        "p50": 0.0751,
+        "p95": 0.1299,
+        "p99": 0.1299,
+        "ci95_half_width": 0.0223
       }
     },
     "hybrid_memory": {
@@ -329,10 +325,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1177,
-        "p95": 0.1923,
-        "p99": 0.1923,
-        "ci95_half_width": 0.0306
+        "p50": 0.0872,
+        "p95": 0.1314,
+        "p99": 0.1314,
+        "ci95_half_width": 0.0198
       }
     }
   },

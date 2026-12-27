@@ -703,13 +703,21 @@ version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastembed" },
+    { name = "huggingface-hub" },
     { name = "mem0ai" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+    { name = "tokenizers" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastembed", specifier = "==0.10.0" },
+    { name = "huggingface-hub", specifier = "==2.8.0" },
     { name = "mem0ai", specifier = "==2.2.1" },
+    { name = "numpy", specifier = "==2.5.5" },
+    { name = "onnxruntime", specifier = "==1.32.0" },
+    { name = "tokenizers", specifier = "==0.23.3" },
 ]
 
 [[package]]
