@@ -23,7 +23,7 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, evaluate, fit, promotion_blocks
 from evals.memory_cases import Workspace
-from evals.memory_cases_v2 import HOLDOUT, TUNING
+from evals.memory_cases_v3 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall
@@ -288,7 +288,7 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         gates += ["tuning:" + x for x in tuning["blocks"]]
         gates += ["holdout:" + x for x in validation["blocks"]]
         return {
-            "suite": "memory_alignment_v2",
+            "suite": "memory_alignment_v3",
             "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
             "semantic_engine": "mem0ai==2.2.1" if ranker else None,
             "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
