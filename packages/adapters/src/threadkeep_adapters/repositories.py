@@ -33,7 +33,17 @@ from threadkeep_core.models import (
 )
 from threadkeep_core.routing import DecisionRoute
 from threadkeep_core.transitions import TransitionEvent, apply_transition
-from threadkeep_runtime.memory import reciprocal_rank_fusion
+from threadkeep_runtime.memory import Preference, reciprocal_rank_fusion
+
+_VISIBLE_NOTE = """
+    m.tenant_id = :tid
+    AND m.deleted_at IS NULL AND m.superseded_by IS NULL
+    AND (m.scope = 'tenant' OR (NOT :shared AND m.scope = 'private' AND m.owner_principal_id = :pid))
+    AND m.valid_from <= NOW()
+    AND (m.valid_until IS NULL OR m.valid_until > NOW())
+    AND (m.expires_at IS NULL OR m.expires_at > NOW())
+    AND (:inc_uncorr OR m.corroborated)
+"""
 
 
 class IdempotencyConflictError(Exception):
@@ -1739,6 +1749,7 @@ class ThreadkeepRepository:
         include_uncorroborated: bool = False,
         shared_only: bool = False,
         memory_ids: list[str] | None = None,
+        exclude_hidden: bool = False,
     ) -> list[MemoryRecord]:
         """One visibility predicate for browsing, recall, vector search and revalidation."""
         query = query.replace("\x00", "").strip()[:512]
@@ -1746,6 +1757,7 @@ class ThreadkeepRepository:
             "tid": tenant_id,
             "pid": principal_id,
             "shared": shared_only,
+            "exclude_hidden": exclude_hidden and not shared_only,
             "q": query,
             "inc_uncorr": include_uncorroborated,
             "kinds": [k.value for k in kinds] if kinds else None,
@@ -1753,17 +1765,18 @@ class ThreadkeepRepository:
             "lim": limit * 2 if use_vector_rrf and query else limit,
         }
         # All variable data is bound. Invalid legacy scopes are invisible by default.
-        visible = """
-            tenant_id = :tid
-            AND deleted_at IS NULL AND superseded_by IS NULL
-            AND (scope = 'tenant' OR (NOT :shared AND scope = 'private' AND owner_principal_id = :pid))
-            AND valid_from <= NOW()
-            AND (valid_until IS NULL OR valid_until > NOW())
-            AND (expires_at IS NULL OR expires_at > NOW())
-            AND (:inc_uncorr OR corroborated)
+        visible = (
+            _VISIBLE_NOTE
+            + """
+            AND (NOT :exclude_hidden OR NOT EXISTS (
+                SELECT 1 FROM memory_preferences p
+                WHERE p.tenant_id=m.tenant_id AND p.principal_id=:pid
+                  AND p.memory_id=m.memory_id AND p.preference='hide'
+            ))
             AND (CAST(:kinds AS TEXT[]) IS NULL OR kind = ANY(CAST(:kinds AS TEXT[])))
             AND (CAST(:ids AS TEXT[]) IS NULL OR memory_id = ANY(CAST(:ids AS TEXT[])))
         """
+        )
         # Build an OR of normalized, quoted lexemes. Natural questions rarely contain
         # exactly the words in a saved preference. No raw query syntax is accepted.
         search = f"""
@@ -1777,7 +1790,7 @@ class ThreadkeepRepository:
             LIMIT :lim
         """
         recent = f"""
-            SELECT * FROM memory_entries WHERE {visible}
+            SELECT m.* FROM memory_entries m WHERE {visible}
             ORDER BY created_at DESC, memory_id LIMIT :lim
         """
         async with self._db.tenant_tx(tenant_id) as conn:
@@ -1788,7 +1801,7 @@ class ThreadkeepRepository:
 
             lexical = list(hits)
             vector_search = f"""
-                SELECT * FROM memory_entries WHERE {visible} AND embedding IS NOT NULL
+                SELECT m.* FROM memory_entries m WHERE {visible} AND embedding IS NOT NULL
                 ORDER BY embedding <=> CAST(:qemb AS vector), created_at DESC, memory_id
                 LIMIT :lim
             """
@@ -1803,6 +1816,81 @@ class ThreadkeepRepository:
                 hits.setdefault(key, self._row_to_memory(row))
                 vector_ids.append(key)
             return [hits[mid] for mid, _ in reciprocal_rank_fusion(lexical, vector_ids)[:limit]]
+
+    async def memory_preferences(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        memory_ids: list[str],
+    ) -> dict[str, Preference]:
+        """Map visible IDs to this reader's choice, omitting erased and ineligible records."""
+        if not memory_ids:
+            return {}
+        async with self._db.tenant_tx(tenant_id) as conn:
+            rows = await conn.execute(
+                text(f"""
+                SELECT m.memory_id, COALESCE(p.preference,'normal')
+                FROM memory_entries m LEFT JOIN memory_preferences p
+                  ON p.tenant_id=m.tenant_id AND p.memory_id=m.memory_id AND p.principal_id=:pid
+                WHERE {_VISIBLE_NOTE} AND m.memory_id=ANY(CAST(:ids AS TEXT[]))
+            """),
+                {
+                    "tid": tenant_id,
+                    "pid": principal_id,
+                    "shared": False,
+                    "inc_uncorr": False,
+                    "ids": memory_ids,
+                },
+            )
+            return {row[0]: row[1] for row in rows}
+
+    async def set_memory_preference(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        memory_id: str,
+        preference: Preference,
+    ) -> bool:
+        """Serialize a reader's preference with deletion. Normal removes the override."""
+        params = {
+            "tid": tenant_id,
+            "pid": principal_id,
+            "mid": memory_id,
+            "pref": preference,
+            "shared": False,
+            "inc_uncorr": False,
+        }
+        async with self._db.tenant_tx(tenant_id) as conn:
+            found = await conn.scalar(
+                text(f"""
+                SELECT 1 FROM memory_entries m WHERE {_VISIBLE_NOTE} AND m.memory_id=:mid FOR UPDATE
+            """),
+                params,
+            )
+            if not found:
+                return False
+            if preference == "normal":
+                await conn.execute(
+                    text("""
+                    DELETE FROM memory_preferences
+                    WHERE tenant_id=:tid AND principal_id=:pid AND memory_id=:mid
+                """),
+                    params,
+                )
+            else:
+                await conn.execute(
+                    text("""
+                    INSERT INTO memory_preferences(tenant_id,principal_id,memory_id,preference)
+                    VALUES (:tid,:pid,:mid,:pref)
+                    ON CONFLICT (tenant_id,principal_id,memory_id) DO UPDATE
+                    SET preference=excluded.preference, updated_at=NOW()
+                    WHERE memory_preferences.preference<>excluded.preference
+                """),
+                    params,
+                )
+            return True
 
     async def delete_memory(self, *, tenant_id: str, memory_id: str, principal_id: str) -> bool:
         """Delete memory and scrub derived FTS/vector content while preserving audit metadata."""
@@ -1823,6 +1911,10 @@ class ThreadkeepRepository:
             )
             deleted = res.first() is not None
             if deleted:
+                await conn.execute(
+                    text("DELETE FROM memory_preferences WHERE tenant_id=:tid AND memory_id=:mid"),
+                    {"tid": tenant_id, "mid": memory_id},
+                )
                 await conn.execute(
                     text(
                         """

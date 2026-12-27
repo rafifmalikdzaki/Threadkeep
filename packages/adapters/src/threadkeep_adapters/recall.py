@@ -131,6 +131,7 @@ class MemoryRecall:
         query: str,
         shared_only: bool = False,
         limit: int = _CANDIDATES,
+        exclude_hidden: bool = False,
     ) -> RankedNotes:
         query = query.strip()[:512]
         base = await self.repo.search_memories(
@@ -138,6 +139,7 @@ class MemoryRecall:
             principal_id=principal_id,
             query=query,
             shared_only=shared_only,
+            exclude_hidden=exclude_hidden,
             limit=max(limit, _CANDIDATES) if self.ranker and query else limit,
             use_vector_rrf=self.vector,
         )
@@ -154,6 +156,7 @@ class MemoryRecall:
                 principal_id=principal_id,
                 query="",
                 shared_only=shared_only,
+                exclude_hidden=exclude_hidden,
                 limit=_CANDIDATES,
             )
             seen = {r.memory_id for r in candidates}
@@ -176,6 +179,7 @@ class MemoryRecall:
                 query="",
                 shared_only=shared_only,
                 memory_ids=ids,
+                exclude_hidden=exclude_hidden,
                 limit=len(ids),
             )
             if ids
@@ -219,10 +223,21 @@ class MemoryRecall:
         if not query.strip():
             return Matches([], "postgres")
         pool = await self.rankings(
-            tenant_id=tenant_id, principal_id=principal_id, query=query, shared_only=shared_only
+            tenant_id=tenant_id,
+            principal_id=principal_id,
+            query=query,
+            shared_only=shared_only,
+            exclude_hidden=not shared_only,
         )
         policy = self.policy if pool.backend == "mem0" else BASELINE
-        return Matches(pool.select(policy), pool.backend, policy.name)
+        prefs = None
+        if not shared_only and pool.notes:
+            # A hide/delete can race ranking. Omitted IDs no longer have access.
+            current = await self.repo.memory_preferences(
+                tenant_id=tenant_id, principal_id=principal_id, memory_ids=list(pool.notes)
+            )
+            prefs = {key: current.get(key, "hide") for key in pool.notes}
+        return Matches(pool.select(policy, prefs), pool.backend, policy.name)
 
     async def for_prompt(
         self,
