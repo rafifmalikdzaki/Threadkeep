@@ -11,6 +11,7 @@ from evals import memory_cases as v1
 from evals import memory_cases_v2 as v2
 from evals import memory_cases_v3 as v3
 from evals import memory_cases_v4 as v4
+from evals import memory_cases_v5 as v5
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -18,15 +19,16 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "f1e84ed68153b224b2453a459b9b6bad715e6a4110b27c54b47b3e14f891e116"
+        suite.validate_split() == "44bada975536bf242efa402952fbdcf375e2546f365baeb70e1b3e3f0348e435"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
     assert v4.TUNING == v3.TUNING + v3.HOLDOUT
-    assert suite.TUNING == v4.TUNING + v4.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 336
-    assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
-    assert sum(len(space.queries) for space in suite.STRESS) == 1344
+    assert v5.TUNING == v4.TUNING + v4.HOLDOUT
+    assert suite.TUNING == v5.TUNING + v5.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 456
+    assert sum(len(space.queries) for space in suite.HOLDOUT) == 160
+    assert sum(len(space.queries) for space in suite.STRESS) == 1824
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -129,11 +131,20 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v4.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v5.json").read_text())
     current = json.loads(REPORT.read_text())
     old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
     for before, after in zip(old, current["tuning"]["cases"], strict=True):
-        for field in ("case", "task", "gold", "sql_ranking", "mem0_ranking", "views", "active"):
+        for field in (
+            "case",
+            "task",
+            "gold",
+            "sql_ranking",
+            "mem0_ranking",
+            "views",
+            "active",
+            "answers",
+        ):
             assert before[field] == after[field]
 
 
@@ -186,3 +197,21 @@ def test_replay_requires_real_reader_evidence_for_exactly_the_shortlist(bad):
     row = {"sql_ranking": ["cue"], "views": [[["cue", 875]]], "answers": bad}
     with pytest.raises(ValueError, match="answerability"):
         _examples((workspace,), [row])
+
+
+def test_future_promotions_cannot_forget_the_original_hybrid_matches():
+    from evals.memory_benchmark import retrieval_gates
+    from threadkeep_runtime.memory import GROUNDED, PRECISE
+
+    passed = {"blocks": [], "references": {"challenger_regressions": []}}
+    lost_original = {
+        "blocks": [],
+        "references": {"challenger_regressions": ["probe:lost_relevant"]},
+    }
+    assert retrieval_gates(PRECISE, GROUNDED, passed, lost_original, passed) == [
+        "stress:hybrid:probe:lost_relevant"
+    ]
+    assert retrieval_gates(PRECISE, GROUNDED, passed, passed, lost_original) == [
+        "holdout:hybrid:probe:lost_relevant"
+    ]
+    assert not retrieval_gates(PRECISE, GROUNDED, passed, passed, passed)

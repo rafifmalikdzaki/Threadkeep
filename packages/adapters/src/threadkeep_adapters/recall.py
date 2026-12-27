@@ -17,8 +17,6 @@ from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.memory import (
     BASELINE,
-    FOCUSED,
-    PRECISE,
     Backend,
     RankedNotes,
     Support,
@@ -178,7 +176,7 @@ class MemoryRecall:
         self.vector = cfg.enable_pgvector
         self.policy = cfg.memory_policy
         self.ranker = (
-            LocalRanker(sentences=self.policy in (FOCUSED, PRECISE), answers=self.policy == PRECISE)
+            LocalRanker(sentences=self.policy.uses_scores, answers=self.policy.uses_reader)
             if cfg.enable_mem0
             else None
         )
@@ -323,7 +321,7 @@ class MemoryRecall:
         )
         keys = pool.order()[:limit]
         policy = pool.effective_policy(self.policy)
-        if policy in (FOCUSED, PRECISE) and pool.support is not None:
+        if policy.uses_scores and pool.support is not None:
             keys = [
                 key
                 for key in keys

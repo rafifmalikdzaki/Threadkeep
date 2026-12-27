@@ -14,7 +14,7 @@ from evals.memory_cases import Workspace
 from evals.preference_cases import CASES
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.recall import MemoryRecall
-from threadkeep_runtime.memory import PRECISE, Preference
+from threadkeep_runtime.memory import Preference
 
 READERS = (("alice", "a", "b"), ("bob", "b", "a"))
 
@@ -30,7 +30,7 @@ async def _open(settings: ThreadkeepSettings) -> AsyncIterator[MemoryRecall]:
     db = Database(settings.database_url)
     engine = MemoryRecall(ThreadkeepRepository(db), settings)
     if settings.enable_mem0:
-        engine.ranker = AuditedRanker(answers=settings.memory_policy == PRECISE)
+        engine.ranker = AuditedRanker(answers=settings.memory_policy.uses_reader)
     try:
         async with db.tenant_tx("probe") as conn:
             if not await conn.scalar(

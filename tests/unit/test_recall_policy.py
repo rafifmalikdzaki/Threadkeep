@@ -10,6 +10,7 @@ from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import (
     BASELINE,
     FOCUSED,
+    GROUNDED,
     POLICIES,
     PRECISE,
     RankedNotes,
@@ -156,3 +157,65 @@ def test_precise_can_veto_a_topical_match_but_preserves_a_readers_override():
     assert not assessable("ferry timetable")
     assert not assessable("Which pier and what time?")
     assert not assessable("What?")
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "keep"),
+    [
+        ("How many days are left?", "Find the calendar in the lounge.", False),
+        ("How much is a pass?", "Buy a pass at reception.", False),
+        ("How much does entry cost?", "Tickets are free for visitors.", True),
+        ("How often do inspections happen?", "Inspect the gate twice a week.", True),
+        ("How long is the break?", "The break lasts fifteen minutes.", True),
+        ("How many chairs are available?", "There are 12 folding chairs.", True),
+        ("How much is admission?", "Rates depend on the venue.", True),
+        ("Berapa harga tiket?", "Tiket masuk dibeli di loket.", False),
+        ("Berapa harga tiket?", "Tiket anak gratis.", True),
+        ("Which tea do I prefer?", "Tea is served in the lobby.", False),
+        ("Which tea do I prefer?", "The owner prefers white tea.", True),
+        ("I prefer tea. Where is it served?", "Tea is served in the lobby.", True),
+        ("How much is admission and where is it?", "Look for the east gate.", True),
+        ("How much is it? Where do visitors pay?", "Look for the east gate.", True),
+    ],
+)
+def test_grounded_checks_the_requested_fact_without_overruling_preferences(question, text, keep):
+    note = record("a").model_copy(update={"scope": "tenant", "content": text})
+    evidence = Support(question, ({"a": 780},), {"a": -3200})
+    pool = RankedNotes({"a": note}, ["a"], ["a"], "mem0", evidence)
+    assert bool(pool.select(GROUNDED)) == keep
+    assert pool.select(GROUNDED, {"a": "prefer"}) == [note]
+    assert not pool.select(GROUNDED, {"a": "hide"})
+    assert pool.select(PRECISE) == [note]
+    assert replace(pool, support=replace(evidence, answers=None)).select(GROUNDED) == [note]
+
+
+def test_grounded_keeps_terse_private_preferences_and_explicit_references():
+    tea = record("a").model_copy(update={"content": "White tea."})
+    ticket = record("b").model_copy(update={"scope": "tenant", "content": "Order A-39 is ready."})
+    assert Support("Which tea do I like?", ({"a": 750},), {"a": -5100}).keeps(tea, [], GROUNDED)
+    assert Support("What is A-39?", ({"b": 750},), {"b": -11000}).keeps(ticket, ["b"], GROUNDED)
+
+
+def test_grounded_preserves_contextual_matches_including_a_weak_near_tie():
+    # All three were returned by the whole prompt. Fragments alone miss both
+    # the strongest positive answer and an almost tied paraphrase.
+    support = Support(
+        "I have a suitcase. Where does it go?",
+        ({"a": 609, "b": 590, "c": 573}, {}, {"a": 669}),
+        {"a": -3100, "b": 800, "c": 2450},
+    )
+    for key in ("b", "c"):
+        assert not support.keeps(record(key), [], PRECISE)
+        assert support.keeps(record(key), [], GROUNDED)
+
+
+def test_grounded_can_discard_a_competing_topic_only_with_strong_contrary_evidence():
+    topic = record("a")
+    evidence = Support(
+        "Where are invoices archived?",
+        ({"a": 763, "b": 750},),
+        {"a": -1200, "b": 9000},
+    )
+    assert not evidence.keeps(topic, ["a"], GROUNDED)
+    assert replace(evidence, answers={"a": -1200, "b": 8999}).keeps(topic, ["a"], GROUNDED)
+    assert replace(evidence, answers={"a": -1200}).keeps(topic, ["a"], GROUNDED)

@@ -10,6 +10,7 @@ from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
+from threadkeep_runtime.answer_evidence import incompatible
 
 
 def filter_active_memories(
@@ -60,7 +61,15 @@ Preference = Literal["normal", "prefer", "hide"]
 
 
 Mode = Literal[
-    "hybrid", "semantic", "supported", "consensus", "anchored", "guarded", "focused", "precise"
+    "hybrid",
+    "semantic",
+    "supported",
+    "consensus",
+    "anchored",
+    "guarded",
+    "focused",
+    "precise",
+    "grounded",
 ]
 
 
@@ -74,6 +83,14 @@ class RecallPolicy:
     @property
     def name(self) -> str:
         return f"{self.mode}-{self.limit}"
+
+    @property
+    def uses_reader(self) -> bool:
+        return self.mode in ("precise", "grounded")
+
+    @property
+    def uses_scores(self) -> bool:
+        return self.mode == "focused" or self.uses_reader
 
 
 MODES: tuple[Mode, ...] = (
@@ -90,6 +107,8 @@ FOCUSED = RecallPolicy("focused", 3)
 POLICIES[FOCUSED.name] = FOCUSED
 PRECISE = RecallPolicy("precise", 3)
 POLICIES[PRECISE.name] = PRECISE
+GROUNDED = RecallPolicy("grounded", 3)
+POLICIES[GROUNDED.name] = GROUNDED
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -130,6 +149,35 @@ class Support:
     # None means the reader was unavailable, {} means no check was needed.
     answers: dict[str, int] | None = None
 
+    def _reader_verdict(self, note: MemoryRecord, policy: RecallPolicy) -> bool | None:
+        """Return None to defer to the lexical and semantic evidence."""
+        key = note.memory_id
+        if not self.answers or key not in self.answers:
+            return None
+        margin = self.answers[key]
+        # Negative margins favor the no-answer token. Require strong evidence
+        # to veto a leader or restore an otherwise unsupported candidate.
+        if margin < -10_000:
+            return False
+        if margin >= 5_000:
+            return True
+        if policy != GROUNDED:
+            return None
+        if incompatible(self.query, note, margin):
+            return False
+        best = max(self.answers.values())
+        # Only resolve competing answers when there is one direct request.
+        if self.query.count("?") == 1 and best >= 9_000 and margin < -1_000:
+            return False
+        # A follow-up can refer back to an earlier sentence. Protect a
+        # plausible answer if it wins the reader vote or nearly ties on
+        # whole-query similarity, even if the fragments miss the reference.
+        if margin > 0 and len(self.views) > 1:
+            whole = self.views[0]
+            if margin == best or (key in whole and max(whole.values()) - whole[key] <= 25):
+                return True
+        return None
+
     def keeps(self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy = FOCUSED) -> bool:
         key = note.memory_id
         # A single cutoff is unsafe for lists, independent topics and long prompts.
@@ -143,15 +191,10 @@ class Support:
             references = {word for word in terms if any(c.isdigit() for c in word)}
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
-        if policy == PRECISE:
-            # Negative margins favor the no-answer token. Only overwhelming
-            # evidence can veto a leader. Positive evidence can rescue a tail.
-            margin = (self.answers or {}).get(key)
-            if margin is not None:
-                if margin < -10_000:
-                    return False
-                if margin >= 5_000:
-                    return True
+        if policy.uses_reader:
+            verdict = self._reader_verdict(note, policy)
+            if verdict is not None:
+                return verdict
             # Preserve a leading paraphrase even when several weak results
             # tie closely. Do not demote the first corroborated keyword hit.
             return any(
@@ -198,7 +241,7 @@ class RankedNotes:
     def effective_policy(self, policy: RecallPolicy) -> RecallPolicy:
         if self.backend != "mem0":
             return BASELINE
-        if policy == PRECISE and (not self.support or self.support.answers is None):
+        if policy.uses_reader and (not self.support or self.support.answers is None):
             return BASELINE
         return policy
 
@@ -221,7 +264,7 @@ class RankedNotes:
             if len(self.lexical) == 1 and self.lexical == self.semantic[:1]:
                 return self.lexical
             return fused
-        if policy.mode in ("hybrid", "focused", "precise"):
+        if policy.mode == "hybrid" or policy.uses_scores:
             return fused
         common = set(self.lexical).intersection(self.semantic)
         if policy.mode == "consensus" or common:
@@ -254,7 +297,7 @@ class RankedNotes:
                 break
         # Filter the original shortlist. Backfilling a removed slot could bring in
         # a new distraction or undo a user's preference or deduplication.
-        if policy in (FOCUSED, PRECISE) and self.support is not None:
+        if policy.uses_scores and self.support is not None:
             return [
                 note
                 for note in result

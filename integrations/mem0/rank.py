@@ -86,7 +86,10 @@ def answer_margin(reader, question: str, snippet: str) -> int:
     if best is None:
         return 0
     null = Decimal(str(start[0, 0])) + Decimal(str(end[0, 0]))
-    return round((best - null) * 1000)
+    # Quantized inference can produce finite margins outside the wire range.
+    # Saturate only past +/-100 logits. All policy cutoffs are within +/-10.
+    margin = round((best - null) * 1000)
+    return max(-100_000, min(margin, 100_000))
 
 
 def assess(question: str, snippets: list[str]) -> list[int] | None:

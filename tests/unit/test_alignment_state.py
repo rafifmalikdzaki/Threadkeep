@@ -75,8 +75,7 @@ def test_corrupt_report_and_invalid_profile_fail_closed(tmp_path, monkeypatch):
 def _trial(*, lose_match: bool):
     """Simulate perfect agreement or a single held-out loss without editing measured data."""
     from evals.learning import fit
-    from evals.memory_benchmark import STRESS, _results, _stress_results
-    from evals.memory_cases_v5 import HOLDOUT, TUNING
+    from evals.memory_benchmark import HOLDOUT, STRESS, TUNING, _results, _stress_results
     from evals.memory_replay import _examples
     from threadkeep_runtime.memory import assessable, support_queries
 

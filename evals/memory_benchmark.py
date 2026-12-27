@@ -21,16 +21,16 @@ from psycopg import sql
 from sqlalchemy import text
 
 from evals.alignment import evaluate_alignment
-from evals.learning import Example, evaluate, fit, promotion_blocks, regressions
+from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v5 import HOLDOUT, TUNING
+from evals.memory_cases_v6 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, POLICIES, RecallPolicy
+from threadkeep_runtime.memory import BASELINE, POLICIES, PRECISE, RecallPolicy
 
-SUITE = "memory_alignment_v5"
+SUITE = "memory_alignment_v6"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated development controls. Never pool them with the held-out
@@ -135,7 +135,10 @@ class AuditedRanker(LocalRanker):
             raise ValueError("Unauthorized snippet before answerability check")
         scores = await super().assess(question, snippets)
         if scores is None:
-            raise RuntimeError("Missing answerability scores. Run ./scripts/setup-mem0 and retry.")
+            raise RuntimeError(
+                f"Answerability check failed after {self.calls} rankings. "
+                "Verify ./scripts/setup-mem0. No fallback scores accepted."
+            )
         self.checked_snippets += len(snippets)
         return scores
 
@@ -245,12 +248,27 @@ def _views(row: Example) -> list[list[list[str | int]]]:
     return [[[key, score] for key, score in view.items()] for view in support.views]
 
 
+def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
+    """Score earlier policies on the same candidates, including prior misses."""
+    if rows[0].ranks.backend != "mem0":
+        return {}
+    original = evaluate(rows, BASELINE)
+    prior = evaluate(rows, PRECISE)
+    return {
+        "hybrid": original.summary(),
+        "precise": prior.summary(),
+        "precise_regressions": regressions(original, prior),
+        "challenger_regressions": regressions(original, challenger),
+    }
+
+
 def _stress_results(
     rows: list[Example], active: RecallPolicy, chosen: RecallPolicy
 ) -> dict[str, Any]:
     previous, candidate = evaluate(rows, active), evaluate(rows, chosen)
     return {
         "frames": list(FRAMES),
+        "references": _references(rows, candidate),
         "active": previous.summary(),
         "challenger": candidate.summary(),
         "blocks": regressions(previous, candidate),
@@ -293,6 +311,7 @@ def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) ->
         )
     return {
         "postgres": lexical.summary(),
+        "references": _references(rows, challenger),
         "active": current.summary(),
         "challenger": challenger.summary(),
         "blocks": promotion_blocks(current, challenger),
@@ -305,6 +324,26 @@ def ranker_fingerprint() -> str:
     return hashlib.sha256(
         (package / "uv.lock").read_bytes() + (package / "rank.py").read_bytes()
     ).hexdigest()
+
+
+def retrieval_gates(
+    active: RecallPolicy,
+    chosen: RecallPolicy,
+    tuning: dict[str, Any],
+    stress: dict[str, Any] | None,
+    validation: dict[str, Any],
+) -> list[str]:
+    gates = ["no_tuning_winner"] if chosen == active else []
+    for prefix, checks in (("tuning", tuning), ("stress", stress), ("holdout", validation)):
+        if not checks:
+            continue
+        gates += [prefix + ":" + x for x in checks["blocks"]]
+        # Future promotions must preserve the original useful matches too.
+        if active != BASELINE and checks["references"]:
+            gates += [
+                prefix + ":hybrid:" + x for x in checks["references"]["challenger_regressions"]
+            ]
+    return gates
 
 
 async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> dict[str, Any]:
@@ -355,12 +394,7 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         gates = list(safety["gate_failures"])
         if not ranker:
             gates.append("postgres_only")
-        if chosen == active:
-            gates.append("no_tuning_winner")
-        gates += ["tuning:" + x for x in tuning["blocks"]]
-        if stress:
-            gates += ["stress:" + x for x in stress["blocks"]]
-        gates += ["holdout:" + x for x in validation["blocks"]]
+        gates += retrieval_gates(active, chosen, tuning, stress, validation)
         return {
             "suite": SUITE,
             "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
@@ -369,7 +403,7 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
             "semantic_engine": "mem0ai==2.2.1" if ranker else None,
             "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
             "dataset_sha256": fingerprint,
-            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Answers are per-snippet extractive span margins in thousandths of a logit, never generated text. Snippet bytes exclude prompt framing. No provider inference.",
+            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Answers are per-snippet extractive span margins in thousandths of a logit, saturated at +/-100 logits. No generated text. Snippet bytes exclude prompt framing. No provider inference.",
             "backend": "mem0" if ranker else "postgres",
             "mem0_calls": ranker.calls if ranker else 0,
             "mem0_searches": ranker.searches if ranker else 0,

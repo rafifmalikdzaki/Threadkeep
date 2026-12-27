@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
+from threadkeep_runtime.memory import GROUNDED, PRECISE
 
 
 @pytest.mark.integration
@@ -46,14 +47,14 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 
 
 @pytest.mark.integration
-async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase():
+@pytest.mark.parametrize("policy", [PRECISE, GROUNDED], ids=lambda p: p.name)
+async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):
     from datetime import UTC, datetime
     from decimal import Decimal
 
     from threadkeep_adapters import Database, ThreadkeepRepository
     from threadkeep_adapters.recall import LocalRanker, MemoryRecall
     from threadkeep_core.models import MemoryKind, MemoryRecord
-    from threadkeep_runtime.memory import PRECISE
 
     ranker = LocalRanker(answers=True)
     try:
@@ -67,7 +68,7 @@ async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_p
     finally:
         await ranker.close()
 
-    settings = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=PRECISE)
+    settings = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=policy)
     db = Database(settings.database_url)
     repo = ThreadkeepRepository(db)
     recall = MemoryRecall(repo, settings)
@@ -99,10 +100,10 @@ async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_p
         relevant = await recall.prompt(
             **reader, query="I missed the start. Can I still get in?", shared_only=True
         )
-        assert relevant.backend == "mem0" and relevant.policy == PRECISE.name
+        assert relevant.backend == "mem0" and relevant.policy == policy.name
         assert [n.memory_id for n in relevant.items] == ["entry"]
         negative = await recall.prompt(**reader, query=question, shared_only=False)
-        assert negative.backend == "mem0" and negative.policy == PRECISE.name
+        assert negative.backend == "mem0" and negative.policy == policy.name
         assert not negative.items
         assert await repo.set_memory_preference(**reader, memory_id="location", preference="prefer")
         preferred = await recall.prompt(**reader, query=question, shared_only=False)
@@ -111,3 +112,30 @@ async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_p
     finally:
         await recall.close()
         await db.close()
+
+
+@pytest.mark.parametrize(
+    ("logit", "expected"),
+    [(-128.884, -100_000), (102.5, 100_000), (2.75, 2750), (-9.999, -9999)],
+)
+def test_extreme_reader_margins_remain_in_the_wire_range(logit, expected):
+    from types import SimpleNamespace
+
+    import numpy as np
+    from integrations.mem0.rank import answer_margin
+
+    from threadkeep_adapters.recall import _parse_answers
+
+    # Large question-token scores must never be treated as answer spans.
+    pair = SimpleNamespace(
+        ids=[101, 22, 102, 53, 102],
+        type_ids=[0, 0, 0, 1, 1],
+        attention_mask=[1] * 5,
+        sequence_ids=[None, 0, None, 1, None],
+    )
+    tokenizer = SimpleNamespace(encode=lambda *_: pair)
+    start = np.array([[0, 500, 0, logit, 0]], dtype=np.float32)
+    model = SimpleNamespace(run=lambda *_: (start, np.zeros_like(start)))
+    value = answer_margin((model, tokenizer), "question", "answer")
+    assert value == expected
+    assert _parse_answers([value], 1) == [expected]

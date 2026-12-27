@@ -1,7 +1,7 @@
 {
   "suite": "personal_feedback_v1",
   "backend": "mem0",
-  "policy": "precise-3",
+  "policy": "hybrid-3",
   "method": "Synthetic opposing reader choices applied directly to three matched shared notes per workspace. Same probes before and after reopening storage and the ranker. No provider calls, fitted weights or private user data.",
   "workspaces": 8,
   "paired_queries": 32,

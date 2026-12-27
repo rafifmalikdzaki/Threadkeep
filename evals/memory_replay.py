@@ -19,10 +19,11 @@ from evals.memory_benchmark import (
     _results,
     _stress_results,
     ranker_fingerprint,
+    retrieval_gates,
     validate_split,
 )
 from evals.memory_cases import Workspace
-from evals.memory_cases_v5 import HOLDOUT, TUNING
+from evals.memory_cases_v6 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_core.policy import redact_secrets
@@ -130,10 +131,7 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
     held = _examples(HOLDOUT, report["holdout"]["cases"])
     tuning = _results(training, active, chosen)
     validation = _results(held, active, chosen)
-    gates = ["no_tuning_winner"] if chosen == active else []
-    gates += ["tuning:" + x for x in tuning["blocks"]]
-    gates += ["stress:" + x for x in stress["blocks"]]
-    gates += ["holdout:" + x for x in validation["blocks"]]
+    gates = retrieval_gates(active, chosen, tuning, stress, validation)
     measured = training + controls + held
     for field, expected in {
         "suite": SUITE,
