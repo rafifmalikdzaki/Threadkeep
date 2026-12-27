@@ -10,7 +10,7 @@ from typing import Literal
 
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
-from threadkeep_runtime.answer_evidence import incompatible, missing_fact
+from threadkeep_runtime.answer_evidence import incompatible, missing_fact, unsupported_request
 
 
 def filter_active_memories(
@@ -74,6 +74,7 @@ Mode = Literal[
     "careful",
     "balanced",
     "steady",
+    "specific",
 ]
 
 
@@ -90,11 +91,19 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in ("precise", "grounded", "selective", "careful", "balanced", "steady")
+        return self.mode in (
+            "precise",
+            "grounded",
+            "selective",
+            "careful",
+            "balanced",
+            "steady",
+            "specific",
+        )
 
     @property
     def recognizes_unmarked(self) -> bool:
-        return self.mode in ("balanced", "steady")
+        return self.mode in ("balanced", "steady", "specific")
 
     @property
     def uses_scores(self) -> bool:
@@ -125,6 +134,8 @@ BALANCED = RecallPolicy("balanced", 3)
 POLICIES[BALANCED.name] = BALANCED
 STEADY = RecallPolicy("steady", 3)
 POLICIES[STEADY.name] = STEADY
+SPECIFIC = RecallPolicy("specific", 3)
+POLICIES[SPECIFIC.name] = SPECIFIC
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -211,7 +222,15 @@ class Support:
             return False
         # SQL can identify the only answer even when the dense search has
         # no results. For Steady, either independent leader gets the same veto.
-        if policy == STEADY and (leads_keyword or leads_semantic):
+        if policy == SPECIFIC and unsupported_request(
+            question,
+            note.content,
+            margin,
+            best=max(self.answers.values()),
+            agreement=leads_keyword and leads_semantic,
+        ):
+            return False
+        if policy in (STEADY, SPECIFIC) and (leads_keyword or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
         if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
@@ -237,7 +256,7 @@ class Support:
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (policy in (SELECTIVE, CAREFUL, BALANCED, STEADY) or len(self.views) > 1)
+            and (policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC) or len(self.views) > 1)
             and (margin == best or close)
         ):
             return True
@@ -247,7 +266,7 @@ class Support:
         key = note.memory_id
         # A request that the reader could not evaluate supplies no evidence
         # of irrelevance. Preserve its original shortlist, including SQL-only hits.
-        if policy == STEADY and (not self.answers or key not in self.answers):
+        if policy in (STEADY, SPECIFIC) and (not self.answers or key not in self.answers):
             return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
@@ -262,7 +281,7 @@ class Support:
                 for word in terms
                 if any(c.isdigit() for c in word)
                 or (
-                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY)
+                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC)
                     and ("." in word or "_" in word)
                 )
             }

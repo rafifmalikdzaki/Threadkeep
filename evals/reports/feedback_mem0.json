@@ -3,14 +3,14 @@
     "hidden_present": 0,
     "preferred_first": 32,
     "preferred_present": 32,
-    "snippet_bytes": 3002
+    "snippet_bytes": 3094
   },
   "backend": "mem0",
   "before": {
-    "hidden_present": 31,
+    "hidden_present": 32,
     "preferred_first": 14,
-    "preferred_present": 31,
-    "snippet_bytes": 4412
+    "preferred_present": 32,
+    "snippet_bytes": 4572
   },
   "cases": [
     {
@@ -465,13 +465,16 @@
     },
     {
       "after": [
-        "a"
+        "a",
+        "extra"
       ],
-      "after_bytes": 34,
+      "after_bytes": 80,
       "before": [
+        "a",
+        "extra",
         "b"
       ],
-      "before_bytes": 35,
+      "before_bytes": 115,
       "hide": "b",
       "prefer": "a",
       "query": 2,
@@ -498,13 +501,16 @@
     },
     {
       "after": [
-        "b"
+        "b",
+        "extra"
       ],
-      "after_bytes": 35,
+      "after_bytes": 81,
       "before": [
+        "a",
+        "extra",
         "b"
       ],
-      "before_bytes": 35,
+      "before_bytes": 115,
       "hide": "a",
       "prefer": "b",
       "query": 2,
@@ -589,7 +595,7 @@
   "method": "Synthetic opposing reader choices applied directly to three matched shared notes per workspace. Same probes before and after reopening storage and the ranker. No provider calls, fitted weights or private user data.",
   "paired_queries": 32,
   "passed": true,
-  "policy": "steady-3",
+  "policy": "hybrid-3",
   "reset_checks": 32,
   "suite": "personal_feedback_v1",
   "unaffected_job_checks": 32,

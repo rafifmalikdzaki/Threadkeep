@@ -97,3 +97,74 @@ def incompatible(
     return (
         margin < 0 and _QUANTITY.search(request) is not None and not _MEASURE.search(note.content)
     )
+
+
+# A duration or opening hour is weak evidence of a price or count.
+# Only remove unambiguous time units when testing another type of fact.
+_TIME_WORDS = (
+    r"[ap]\.?m|seconds?|minutes?|hours?|days?|weeks?|months?|years?"
+    r"|jam|detik|menit|hari|minggu|bulan|tahun"
+)
+_TIME_UNIT = re.compile(rf"\b(?:pukul|{_TIME_WORDS})\b", re.I)
+_TIME_VALUE = re.compile(
+    rf"\b(?:\d+(?:[:.]\d+)?|{_CARDINALS}|nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan"
+    rf"|sembilan|sepuluh|sebelas)[ -]*(?:{_TIME_WORDS})\b",
+    re.I,
+)
+_COUNT_ASK = re.compile(r"\b(?:how many|berapa (?:jumlah|banyak))\b", re.I)
+_COST_ASK = re.compile(
+    r"\b(?:how much\b.*\b(?:cost\w*|pay\w*|charge\w*|spend|fee|price)|berapa (?:harga|biaya))\b",
+    re.I,
+)
+_COST_HINT = re.compile(
+    r"\b(?:cost\w*|pric\w*|fees?|pay\w*|charge\w*|expenses?|gift|complimentary|ceiling|rates?"
+    r"|euros?|dollars?|pounds?|cents?|usd|eur|gbp|idr|rupiah|rp|harga|bayar\w*|biaya)\b",
+    re.I,
+)
+# Protect implicit counts, lists, ranges, allowances and unbounded answers.
+_COUNT_HINT = re.compile(
+    r"[,;/&+]|\b(?:and|dan|any|either|neither|nobody|everyone|limited|variable|unbounded"
+    r"|uncapped|multiple|flexible|individual|up to|more|less|fewer|other|different|empty|full"
+    r"|setiap|seluruh|semua|bebas|terbatas|masing|seorang|sebuah|sepasang)\b",
+    re.I,
+)
+# A historical date needs independent timing evidence. This check excludes
+# questions about relative timing, validity and the duration of an event.
+_HISTORICAL_DATE = re.compile(
+    r"^(?:when (?:did|was|were)|what year|which year|kapan terakhir)\b", re.I
+)
+_DIRECT_FACT = re.compile(r"^(?:where|di mana|who|whose|siapa|which|what time)\b", re.I)
+_DATE_HINT = re.compile(
+    r"\d|\b(?:[a-z]*day\w*|morning|afternoon|evening|week\w*|months?|years?|ago|previous\w*|last|at"
+    r"|night|until|earlier|before|after\w*|in|on|since|when|following|upon|during|immediate\w*|once"
+    r"|today|yesterday|recent\w*|this|then|now|never|not|unknown|date\w*|spring|summer|autumn|winter"
+    r"|january|february|march|april|may|june|july|august|september|october|november|december"
+    r"|sejak|setelah|sebelum|ketika|saat|sampai|lalu|tanggal|bulan|tahun|hari|kemarin|pada|belum|tidak)\b",
+    re.I,
+)
+
+
+def unsupported_request(
+    question: str, text: str, margin: int, *, best: int, agreement: bool
+) -> bool:
+    """A single direct question can require a different fact from the one in the note."""
+    request = _request(question)
+    if not request or margin >= 1_000:
+        return False
+    # A clear competing answer is insufficient to override two independent leaders.
+    if margin < -4_000 and best >= 6_000 and not agreement:
+        return True
+    if margin < -9_000 and _DIRECT_FACT.search(request):
+        return True
+    if (
+        _COUNT_ASK.search(request)
+        and not _TIME_UNIT.search(request)
+        and not _COUNT_HINT.search(text)
+        and not _AMOUNT.search(_TIME_VALUE.sub(" ", text))
+    ):
+        return True
+    if margin < 0 and _COST_ASK.search(request) and not _COST_HINT.search(text):
+        return not _AMOUNT.search(_TIME_VALUE.sub(" ", text))
+    return (
+        margin < -6_000 and bool(_HISTORICAL_DATE.search(request)) and not _DATE_HINT.search(text)
+    )

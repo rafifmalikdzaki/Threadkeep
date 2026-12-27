@@ -16,6 +16,7 @@ from threadkeep_runtime.memory import (
     POLICIES,
     PRECISE,
     SELECTIVE,
+    SPECIFIC,
     STEADY,
     RankedNotes,
     Support,
@@ -377,3 +378,49 @@ def test_steady_leaves_unscored_prompts_alone_and_does_not_refill():
     assert not checked.select(STEADY)
     assert checked.select(STEADY, {"b": "prefer"}) == [notes["b"]]
     assert replace(pool, support=replace(rated, answers=None)).effective_policy(STEADY) == BASELINE
+
+
+@pytest.mark.parametrize(
+    ("question", "statement", "margin", "expected"),
+    [
+        ("How many lockers are there?", "Clipboards go in locker D.", 76, False),
+        ("How many rooms can we hire?", "Room hire ends at 9 pm.", -20, False),
+        ("How many people may attend?", "A radio check lasts forty minutes.", -20, False),
+        ("How many minutes may I park?", "The meter allows forty minutes.", -20, True),
+        ("How many guides will attend?", "Anya and Luca are our guides.", 990, True),
+        ("How many copies do we get?", "A pair of copies is included.", -300, True),
+        ("How many people fit?", "There is no limit.", -700, True),
+        ("How many days can I book?", "You can book up to 14 days.", -2000, True),
+        ("How much does parking cost?", "Parking opens at 6:30 am.", -50, False),
+        ("How much does parking cost?", "Parking is free until 9 am.", -50, True),
+        ("How much does parking cost?", "Bring £3 for two hours.", -50, True),
+        ("How much does parking cost?", "Pay 25 at the desk.", -50, True),
+        ("berapa biaya masuk", "Pintu masuk ditutup dua jam setelah acara dimulai.", -20, False),
+        ("berapa biaya masuk", "Masuk gratis sampai jam 9 pagi.", -20, True),
+        ("berapa banyak meja", "Ada enam meja di sini.", -20, True),
+        ("When was the centre built?", "Pick up a map from the centre.", -14000, False),
+        ("When was the centre built?", "Construction finished in June.", -14000, True),
+        ("When can I get in?", "Doors open with the first bell.", -14000, True),
+        ("When will I get a warning?", "Warn me halfway through my allowance.", -8300, True),
+        ("How many copies?", "The store has a back room.", 1000, True),
+    ],
+)
+def test_specific_requires_evidence_of_the_requested_fact(question, statement, margin, expected):
+    note = record("doc").model_copy(update={"content": statement})
+    evidence = Support(question, ({"doc": 818},), {"doc": margin})
+    pool = RankedNotes({"doc": note}, ["doc"], ["doc"], "mem0", evidence)
+    assert bool(pool.select(SPECIFIC)) == expected
+    assert pool.select(SPECIFIC, {"doc": "prefer"}) == [note]
+    assert pool.select(SPECIFIC, {"doc": "hide"}) == []
+
+
+def test_competing_answers_do_not_displace_independent_agreement_or_a_second_question():
+    source = record("x").model_copy(update={"content": "Bring a spare badge."})
+    support = Support("Where do I park?", ({"lot": 730, "x": 711},), {"lot": 6100, "x": -4100})
+    assert support.keeps(source, ["x"], STEADY)
+    assert not support.keeps(source, ["x"], SPECIFIC)
+    assert replace(support, views=({"x": 759, "lot": 755},)).keeps(source, ["x"], SPECIFIC)
+    assert replace(support, query="Where do I park? What do I bring?").keeps(
+        source, ["x"], SPECIFIC
+    )
+    assert replace(support, answers=None).keeps(source, ["x"], SPECIFIC)
