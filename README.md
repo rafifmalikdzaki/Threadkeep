@@ -164,7 +164,7 @@ erDiagram
 
 ## API & Operator CLI Examples
 
-OpenAPI schema is exported to [docs/architecture/openapi.json](file:///home/dzakirm/Research/Threadkeep/docs/architecture/openapi.json) and strict Decision JSON Schemas to [docs/architecture/decision-schemas.json](file:///home/dzakirm/Research/Threadkeep/docs/architecture/decision-schemas.json).
+OpenAPI schema is exported to [docs/architecture/openapi.json](docs/architecture/openapi.json) and strict Decision JSON Schemas to [docs/architecture/decision-schemas.json](docs/architecture/decision-schemas.json).
 
 ```bash
 # Inspect CLI commands
@@ -187,13 +187,13 @@ threadkeep reconcile op_... --status confirmed --receipt-id rcpt_...
 
 ## Documentation, ADRs, Benchmarks & Runbooks
 
-- **ADR & Verified Dependency Matrix:** [docs/decisions/0001-stack-and-versions.md](file:///home/dzakirm/Research/Threadkeep/docs/decisions/0001-stack-and-versions.md)
-- **Local Benchmarks & Provisional SLOs:** [docs/architecture/benchmarks.md](file:///home/dzakirm/Research/Threadkeep/docs/architecture/benchmarks.md)
-- **Deterministic Eval Report:** [evals/reports/latest_deterministic_eval.json](file:///home/dzakirm/Research/Threadkeep/evals/reports/latest_deterministic_eval.json)
-- **Future Multi-Agent Child-Workflow Design:** [docs/architecture/multi-agent-future.md](file:///home/dzakirm/Research/Threadkeep/docs/architecture/multi-agent-future.md)
-- **Incident Runbooks (Prometheus Alerts):** [docs/runbooks/incidents.md](file:///home/dzakirm/Research/Threadkeep/docs/runbooks/incidents.md)
-- **Disaster Recovery & Restore Reconciliation:** [docs/runbooks/disaster-recovery.md](file:///home/dzakirm/Research/Threadkeep/docs/runbooks/disaster-recovery.md)
-- **Milestone Progress & Verification Record:** [docs/progress.md](file:///home/dzakirm/Research/Threadkeep/docs/progress.md)
+- **ADR & Verified Dependency Matrix:** [docs/decisions/0001-stack-and-versions.md](docs/decisions/0001-stack-and-versions.md)
+- **Local Benchmarks & Provisional SLOs:** [docs/architecture/benchmarks.md](docs/architecture/benchmarks.md)
+- **Deterministic Eval Report:** [evals/reports/latest_deterministic_eval.json](evals/reports/latest_deterministic_eval.json)
+- **Future Multi-Agent Child-Workflow Design:** [docs/architecture/multi-agent-future.md](docs/architecture/multi-agent-future.md)
+- **Incident Runbooks (Prometheus Alerts):** [docs/runbooks/incidents.md](docs/runbooks/incidents.md)
+- **Disaster Recovery & Restore Reconciliation:** [docs/runbooks/disaster-recovery.md](docs/runbooks/disaster-recovery.md)
+- **Milestone Progress & Verification Record:** [docs/progress.md](docs/progress.md)
 
 ---
 

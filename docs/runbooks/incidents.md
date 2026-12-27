@@ -1,6 +1,6 @@
 # Threadkeep Incident Runbooks
 
-Every actionable Prometheus alert in [alerts.yml](file:///home/dzakirm/Research/Threadkeep/deploy/observability/alerts.yml) maps to a procedure below.
+Every actionable Prometheus alert in [alerts.yml](../../deploy/observability/alerts.yml) maps to a procedure below.
 
 ## 1. Outbox Lag (`ThreadkeepOutboxLagHigh`) {#outbox-lag}
 - **Trigger:** `threadkeep_outbox_lag_seconds > 30` for 2m.
