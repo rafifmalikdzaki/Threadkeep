@@ -6,12 +6,12 @@ import {
   Cable,
   Database,
   Inbox,
-  Search,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { type ChatModel, type ThreadkeepClient } from "./api";
 import { rates, targetLabel } from "./Routing";
+import { Memory } from "./Memory";
 import { type Connection, ConnectionForm } from "./Connection";
 import {
   Button,
@@ -20,7 +20,6 @@ import {
   Input,
   Modal,
   Notice,
-  Textarea,
   timestamp,
   useAction,
 } from "./ui";
@@ -160,118 +159,6 @@ function InboxView({ client, job }: ToolProps) {
           </details>
         ))}
     </>
-  );
-}
-
-function Memory({ client }: { client: ThreadkeepClient }) {
-  const [term, setTerm] = useState(""),
-    [query, setQuery] = useState(""),
-    [value, setValue] = useState("");
-  const [remove, setRemove] = useState("");
-  const records = useQuery({
-    queryKey: ["memory", query],
-    queryFn: () => client.searchMemory(query),
-    enabled: !!query,
-  });
-  const action = useAction();
-  return (
-    <div className="form-stack">
-      <form
-        className="search-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (term.trim() === query) void records.refetch();
-          else setQuery(term.trim());
-        }}
-      >
-        <Input
-          aria-label="Search memory"
-          placeholder="Search tenant memory"
-          value={term}
-          required
-          onChange={(e) => setTerm(e.target.value)}
-        />
-        <Button variant="secondary" type="submit" disabled={!term.trim()}>
-          <Search size={16} />
-          Search
-        </Button>
-      </form>
-      <Notice error={records.error || action.error} />
-      {query && records.isPending && <Busy />}
-      {query && records.data?.length === 0 && (
-        <p className="caption">No matches for “{query}”.</p>
-      )}
-      {records.data?.map((r) => (
-        <div className="tool-record" key={r.memory_id}>
-          <p>{r.content}</p>
-          <p className="caption">
-            {r.kind} · {r.scope} · {timestamp(r.created_at)}
-          </p>
-          {remove === r.memory_id ? (
-            <div className="actions">
-              <Button
-                variant="ghost"
-                size="compact"
-                onClick={() => setRemove("")}
-              >
-                Keep
-              </Button>
-              <Button
-                variant="destructive"
-                size="compact"
-                disabled={action.pending}
-                onClick={() =>
-                  void action.run(async () => {
-                    await client.deleteMemory(r.memory_id);
-                    setRemove("");
-                    await records.refetch();
-                  })
-                }
-              >
-                Confirm deletion
-              </Button>
-            </div>
-          ) : (
-            <button
-              className="inline-link"
-              onClick={() => setRemove(r.memory_id)}
-            >
-              Delete
-            </button>
-          )}
-        </div>
-      ))}
-      <form
-        className="form-stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void action.run(async () => {
-            const result = await client.addMemory(value.trim());
-            setValue("");
-            const q = result.content.split(/\s+/)[0];
-            setTerm(q);
-            setQuery(q);
-            if (q === query) await records.refetch();
-          });
-        }}
-      >
-        <label>
-          New shared memory
-          <Textarea
-            maxLength={4000}
-            placeholder="Record a verified fact for this tenant"
-            value={value}
-            required
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </label>
-        <footer className="actions">
-          <Button type="submit" disabled={action.pending || !value.trim()}>
-            Save memory
-          </Button>
-        </footer>
-      </form>
-    </div>
   );
 }
 

@@ -286,6 +286,9 @@ export function Evidence({
               job.decision_route.economy && (
                 <span className="route-tag">Economy</span>
               )}
+            {job.decision_route.use_memory && (
+              <span className="route-tag">Shared memory</span>
+            )}
           </div>
         )}
         {usage && (
@@ -293,6 +296,11 @@ export function Evidence({
             {usage.decision_count} decisions · {usage.total_input_tokens} input
             / {usage.total_output_tokens} output tokens · $
             {usage.total_cost_usd}
+          </p>
+        )}
+        {usage && Number(usage.unknown_usd) > 0 && (
+          <p className="inline-hint">
+            ${usage.unknown_usd} reserved for requests with unknown charges.
           </p>
         )}
         {!!usage?.local_decisions && (
@@ -320,7 +328,12 @@ export function Evidence({
         {decisions?.map((d) => (
           <details className="advanced" key={d.decision_id}>
             <summary>
-              {d.step_index}. {words(d.decision_kind)} · {d.model_version}
+              {d.step_index}. {words(d.decision_kind)} ·{" "}
+              {d.source === "local"
+                ? "Local rules"
+                : d.source === "fixture"
+                  ? "Offline"
+                  : d.model_version}
             </summary>
             <dl className="data">
               <DataRow label="Decision ID" value={d.decision_id} copy />

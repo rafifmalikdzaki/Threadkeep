@@ -2176,3 +2176,133 @@ body.tahoeui .tk-modal:has(.job-form) .modal-title {
     margin: 0;
   }
 }
+
+.note-editor label > textarea {
+  resize: vertical;
+  min-height: 112px;
+}
+.note-scope,
+.note-scope button,
+.recall-hint,
+.notes-heading .caption,
+.memory-used,
+.note-item .section-heading .caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.note-scope {
+  padding: 4px;
+  gap: 3px;
+  margin-bottom: 9px;
+  width: fit-content;
+  background: var(--well);
+  border-radius: 13px;
+}
+.note-scope button {
+  color: var(--soft);
+  border-radius: 9px;
+  padding: 5px 14px;
+  font-weight: 540;
+  font-size: 13px;
+}
+.note-scope button[aria-pressed="true"] {
+  background: var(--panel);
+  box-shadow: var(--shadow-low);
+  color: var(--ink);
+}
+.note-editor .caption {
+  line-height: 1.55;
+}
+.notebook .section-heading {
+  gap: 12px;
+  margin-bottom: 0;
+  align-items: center;
+}
+.notes-heading {
+  flex-wrap: wrap;
+}
+.notes-heading strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.notebook .search-form input {
+  min-width: 0;
+  flex: 1;
+}
+.notebook .search-form button {
+  flex: none;
+}
+.note-item .section-heading {
+  margin-bottom: 7px;
+}
+.note-item > p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.note-removal {
+  background: var(--well);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.recall-hint,
+.saved-note {
+  color: var(--brand-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.prompt-dock .recall-hint,
+.prompt-dock .saved-note {
+  margin: 0 4px 10px;
+}
+.recall-hint svg,
+.note-item svg {
+  flex: none;
+}
+.saved-note .inline-link {
+  margin-left: 5px;
+}
+@media (max-width: 870px) {
+  .recall-toggle span {
+    display: none;
+  }
+  .recall-toggle {
+    min-width: 31px;
+  }
+}
+@media (max-width: 450px) {
+  .prompt-actions .model-picker {
+    max-width: 30%;
+    min-width: 0;
+  }
+  .prompt-actions .model-picker svg,
+  .prompt-actions .model-picker i {
+    flex: none;
+  }
+  .notebook .section-heading:first-child {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .notebook .search-form {
+    gap: 5px;
+  }
+}
+@media (max-width: 355px) {
+  .prompt-actions .draft-toggle:not(.recall-toggle) svg,
+  .prompt-actions .model-picker i {
+    display: none;
+  }
+}
+
+.note-reply .answer pre,
+.note-reply .answer pre code {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-reply .code-block pre {
+  padding-block: 12px;
+  border-left: 3px solid var(--brand);
+  border-radius: 4px 12px 12px 4px;
+}

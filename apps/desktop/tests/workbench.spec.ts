@@ -338,3 +338,85 @@ test("a paused job switches to Gemini and falls back once to Mistral with fresh 
   await expect(page.locator(".nav-item")).toHaveCount(2);
   await expect(button(page, "Add input")).toBeVisible();
 });
+
+test("private notes persist across chats and recall requires a fresh opt-in", async ({
+  page,
+}) => {
+  const entry = "My favourite colour is blue.";
+  const note = dialog(page).getByRole("textbox", { name: "Note", exact: true });
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const memory = button(page, "Use memory");
+  await button(page, "New chat").click();
+  await composer.fill(entry);
+  await composer.press("Enter");
+  await expect(page.locator(".answer")).toBeVisible();
+  await page.locator(".user-message").hover();
+  await button(page, "Save message to memory").click();
+  await expect(note).toHaveValue(entry);
+  await expect(button(page, "Private")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Save memory").click();
+  await expect(page.getByText(/Private note saved/)).toBeVisible();
+  await page.reload();
+  await button(page, "New chat").click();
+  await expect(memory).toHaveAttribute("aria-pressed", "false");
+  await memory.click();
+  await composer.fill("Which colour do I prefer?");
+  await composer.press("Enter");
+  await expect(page.locator(".answer").last()).toContainText(entry);
+  await expect(page.locator(".memory-used").last()).toContainText(
+    "1 saved note",
+  );
+  await expect(memory).toHaveAttribute("aria-pressed", "false");
+  await composer.fill("Which colour do I prefer?");
+  await composer.press("Enter");
+  await expect(page.locator(".answer")).toHaveCount(2);
+  await expect(page.locator(".answer").last()).not.toContainText(entry);
+
+  await button(page, "Workspace").click();
+  await dialog(page)
+    .getByRole("button", { name: "Memory", exact: true })
+    .click();
+  await expect(dialog(page).locator(".note-item")).toContainText("Private");
+  await button(page, "New note").click();
+  await button(page, "Shared").click();
+  await note.fill("Project reports should include the dataset revision.");
+  await button(page, "Save memory").click();
+  await expect(dialog(page).locator(".note-item")).toHaveCount(2);
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await viewportCheck(page);
+  await dialog(page).getByLabel("Search memory").fill("colour");
+  await dialog(page)
+    .getByRole("button", { name: "Search", exact: true })
+    .click();
+  await expect(dialog(page).locator(".note-item")).toHaveCount(1);
+  await dialog(page)
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await button(page, "Confirm deletion").click();
+  await expect(dialog(page).getByText(/No matching notes/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await memory.click();
+  await viewportCheck(page);
+  await composer.fill("Which colour do I prefer?");
+  await composer.press("Enter");
+  await expect(page.locator(".answer").nth(2)).toContainText(
+    "No matching saved notes",
+  );
+  await page.getByLabel("Chat model").selectOption("openai-compatible");
+  await memory.click();
+  await composer.fill("Which reports do I have?");
+  await composer.press("Enter");
+  await expect(dialog(page)).toContainText(
+    "up to three matching private or shared notes",
+  );
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await button(page, "Draft job").click();
+  await expect(memory).toHaveCount(0);
+});

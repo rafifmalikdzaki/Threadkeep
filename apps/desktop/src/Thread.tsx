@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-query";
 import {
   ArrowRight,
+  BookmarkPlus,
+  Database,
   FileText,
   FlaskConical,
   Pencil,
@@ -33,6 +35,7 @@ import {
   useRequestKey,
 } from "./ui";
 import { ChatContainer, PromptInput, modelLabel } from "./Prompt";
+import { NoteEditor } from "./Memory";
 import { Result } from "./Result";
 import { useUpdates } from "./streams";
 import type { Suggestion } from "./JobForm";
@@ -108,6 +111,13 @@ function Discussion({
   const pending = latest?.status === "queued" || latest?.status === "running";
   const [text, setText] = useState(""),
     [intent, setIntent] = useState<Intent>("chat");
+  const permissions = useQuery({
+    queryKey: ["decision-models"],
+    queryFn: () => client.decisionCatalog(),
+  });
+  const [recall, setRecall] = useState(false);
+  const [note, setNote] = useState<string>();
+  const [saved, setSaved] = useState("");
   const [modelId, setModelId] = useState<string>();
   const [focus, setFocus] = useState(0);
   const [snapshot, setSnapshot] = useState<EvidenceSnapshot>();
@@ -115,6 +125,8 @@ function Discussion({
   const [livePrompt, setLivePrompt] = useState<{
     message: string;
     intent: Intent;
+    recall: boolean;
+    modelId: string;
   }>();
   const action = useAction(),
     request = useRequestKey();
@@ -129,14 +141,16 @@ function Discussion({
   }, [pending, latest?.turn_id, cache]);
   function prefill(message: string, mode: Intent = "chat") {
     setText(message);
+    setRecall(false);
     setIntent(mode);
     setFocus((v) => v + 1);
   }
-  async function deliver(message: string, mode: Intent) {
+  async function deliver(message: string, mode: Intent, withNotes: boolean) {
     const payload = {
       message,
       intent: mode,
       model_id: selected.id,
+      use_memory: withNotes,
       ...(!id && jobId ? { job_id: jobId } : {}),
     };
     const result = await client.sendTurn(
@@ -145,6 +159,8 @@ function Discussion({
       request.forValue([id, payload]),
     );
     request.reset();
+    setRecall(false);
+    setSaved("");
     setText("");
     setIntent("chat");
     setLivePrompt(undefined);
@@ -168,11 +184,18 @@ function Discussion({
       )
     )
       mode = "draft";
-    if (selected.live && confirmed !== selected.id) {
-      setLivePrompt({ message, intent: mode });
+    const withNotes =
+      recall && mode === "chat" && !!permissions.data?.memory_available;
+    if (selected.live && (confirmed !== selected.id || withNotes)) {
+      setLivePrompt({
+        message,
+        intent: mode,
+        recall: withNotes,
+        modelId: selected.id,
+      });
       return;
     }
-    void action.run(() => deliver(message, mode));
+    void action.run(() => deliver(message, mode, withNotes));
   }
   function stop() {
     if (!latest || !id) return;
@@ -235,8 +258,24 @@ function Discussion({
           ))}
         </div>
       )}
+      {saved && (
+        <p role="status" className="saved-note">
+          {saved}{" "}
+          <button className="inline-link" onClick={() => setSaved("")}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {recall && intent === "chat" && (
+        <p className="recall-hint">
+          <Database size={14} /> Up to three matching private or shared notes
+          for this message.
+        </p>
+      )}
       <PromptInput
         value={text}
+        recall={recall}
+        onRecall={permissions.data?.memory_available ? setRecall : undefined}
         change={setText}
         models={models}
         selected={selected}
@@ -249,7 +288,10 @@ function Discussion({
         submit={() => submit()}
         job={!!jobId}
         intent={intent}
-        setIntent={setIntent}
+        setIntent={(next) => {
+          setIntent(next);
+          setRecall(false);
+        }}
         focus={focus}
       />
       {(empty || selected.live) && (
@@ -299,6 +341,7 @@ function Discussion({
             <Exchange
               key={turn.turn_id}
               turn={turn}
+              save={permissions.data?.memory_writable ? setNote : undefined}
               snapshot={setSnapshot}
               draft={() =>
                 create({ objective: turn.message, draft: turn.draft! })
@@ -324,6 +367,23 @@ function Discussion({
           }}
         />
       )}
+      {note !== undefined && (
+        <Modal title="Save to memory" close={() => setNote(undefined)}>
+          <NoteEditor
+            client={client}
+            initial={note}
+            close={() => setNote(undefined)}
+            saved={(item) => {
+              setNote(undefined);
+              setSaved(
+                item.scope === "private"
+                  ? "Private note saved."
+                  : "Note shared with this workspace.",
+              );
+            }}
+          />
+        </Modal>
+      )}
       {livePrompt && (
         <Modal
           title="Send to a live model?"
@@ -336,22 +396,30 @@ function Discussion({
               {jobId
                 ? ", and the job status, scores, and delivery evidence"
                 : ""}
+              {livePrompt.recall
+                ? ", and up to three matching private or shared notes"
+                : ""}
               . This may incur provider charges.
             </p>
             <p className="caption">
-              This allows subsequent messages to this model in the open
-              conversation. Sending a message never approves a job.
+              {livePrompt.recall
+                ? "This permission to include saved notes applies to this message only."
+                : "This allows subsequent messages to this model in the open conversation."}{" "}
+              Sending a message never approves a job.
             </p>
             <footer className="actions">
               <Button variant="ghost" onClick={() => setLivePrompt(undefined)}>
                 Cancel
               </Button>
               <Button
+                disabled={livePrompt.modelId !== selected.id}
                 onClick={() => {
-                  setConfirmed(selected.id);
+                  if (!livePrompt.recall) setConfirmed(selected.id);
                   const next = livePrompt;
                   setLivePrompt(undefined);
-                  void action.run(() => deliver(next.message, next.intent));
+                  void action.run(() =>
+                    deliver(next.message, next.intent, next.recall),
+                  );
                 }}
               >
                 Send message <ArrowRight size={15} />
@@ -366,12 +434,14 @@ function Discussion({
 
 function Exchange({
   turn,
+  save,
   draft,
   snapshot,
   edit,
   retry,
 }: {
   turn: Turn;
+  save?: (text: string) => void;
   draft: () => void;
   snapshot: (e: EvidenceSnapshot) => void;
   edit: () => void;
@@ -384,6 +454,16 @@ function Exchange({
         <div className="user-message">{turn.message}</div>
         <div className="user-tools">
           <CopyButton value={turn.message} label="Copy message" />
+          {save && (
+            <button
+              className="icon-action"
+              title="Save message to memory"
+              aria-label="Save message to memory"
+              onClick={() => save(turn.message)}
+            >
+              <BookmarkPlus size={14} />
+            </button>
+          )}
           <button
             className="icon-action"
             title="Edit as a new message"
@@ -394,7 +474,13 @@ function Exchange({
           </button>
         </div>
       </div>
-      <section className="reply">
+      <section
+        className={
+          turn.model_id === "fixture" && turn.memory_count
+            ? "reply note-reply"
+            : "reply"
+        }
+      >
         <Mark />
         <div>
           <div className="reply-label">
@@ -403,6 +489,16 @@ function Exchange({
             </strong>
             {turn.model_id === "fixture" && (
               <span className="caption">Offline</span>
+            )}
+            {turn.use_memory && turn.status === "completed" && (
+              <span className="caption memory-used">
+                <Database size={13} />
+                {turn.memory_count === 0
+                  ? "No matching notes"
+                  : turn.memory_count === 1
+                    ? "1 saved note"
+                    : turn.memory_count + " saved notes"}
+              </span>
             )}
             {turn.evidence && (
               <button
@@ -450,6 +546,16 @@ function Exchange({
             <div className="message-tools">
               {turn.answer && (
                 <CopyButton value={turn.answer} label="Copy reply" />
+              )}
+              {save && turn.answer && (
+                <button
+                  className="icon-action"
+                  title="Save reply to memory"
+                  aria-label="Save reply to memory"
+                  onClick={() => save(turn.answer!)}
+                >
+                  <BookmarkPlus size={14} />
+                </button>
               )}
               {retry && (
                 <button

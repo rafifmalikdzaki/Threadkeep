@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
+  Database,
   Paperclip,
   Square,
   SquareDashedKanban,
@@ -62,6 +63,8 @@ type Props = {
   job: boolean;
   intent: Intent;
   setIntent: (intent: Intent) => void;
+  recall: boolean;
+  onRecall?: (enabled: boolean) => void;
   focus: number;
 };
 
@@ -82,6 +85,8 @@ export function PromptInput({
   job,
   intent,
   setIntent,
+  recall,
+  onRecall,
   focus,
 }: Props) {
   const input = useRef<HTMLTextAreaElement>(null),
@@ -186,6 +191,23 @@ export function PromptInput({
           >
             <SquareDashedKanban size={15} /> Draft job
           </button>
+          {onRecall && !draft && (
+            <button
+              type="button"
+              className="draft-toggle recall-toggle"
+              aria-label="Use memory"
+              aria-pressed={recall}
+              disabled={pending || !!stop}
+              onClick={() => {
+                onRecall(!recall);
+                input.current?.focus();
+              }}
+              title="Include up to three matching notes in this message"
+            >
+              <Database size={15} />
+              <span>Memory</span>
+            </button>
+          )}
           <span className="grow" />
           {value.length > 10500 && (
             <span className="caption">{value.length}/12000</span>

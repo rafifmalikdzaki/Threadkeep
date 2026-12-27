@@ -42,6 +42,7 @@ export interface DecisionCatalog {
   models: DecisionModel[];
   economy_available: boolean;
   memory_available: boolean;
+  memory_writable: boolean;
 }
 export interface DecisionAttempt {
   decision_id: string;
@@ -163,7 +164,8 @@ export interface InboxItem {
 export interface MemoryItem {
   memory_id: string;
   kind: string;
-  scope: string;
+  scope: "private" | "tenant";
+  can_delete?: boolean;
   content: string;
   source_event_id: string;
   confidence: string;
@@ -256,6 +258,8 @@ export interface Turn {
   turn_id: string;
   thread_seq: number;
   intent: Intent;
+  use_memory: boolean;
+  memory_count: number;
   message: string;
   status: TurnStatus;
   model_id: string;
@@ -284,6 +288,7 @@ export interface Conversation extends ChatSummary {
 
 export type SendTurn = {
   message: string;
+  use_memory: boolean;
   intent: Intent;
   model_id: string;
   job_id?: string;
@@ -651,25 +656,30 @@ export class ThreadkeepClient {
     return res.items;
   }
 
-  async searchMemory(query: string): Promise<MemoryItem[]> {
-    const res = await this.request<{ items: MemoryItem[] }>(
-      `/v1/memory?q=${encodeURIComponent(query)}`,
-      { headers: this.headers() },
-    );
-    return res.items;
+  async searchMemory(query: string) {
+    return this.request<{
+      items: MemoryItem[];
+      backend: "postgres" | "postgres-fallback" | "mem0";
+      semantic_enabled: boolean;
+      can_write: boolean;
+    }>("/v1/memory/search", {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({ q: query, limit: 50 }),
+    });
   }
 
   async addMemory(
     content: string,
-    kind: string = "semantic",
+    scope: MemoryItem["scope"],
   ): Promise<MemoryItem> {
     return this.request<MemoryItem>("/v1/memory", {
       method: "POST",
       headers: this.headers(),
       body: JSON.stringify({
         content,
-        kind,
-        scope: "tenant",
+        kind: "semantic",
+        scope,
         corroborated: true,
       }),
     });

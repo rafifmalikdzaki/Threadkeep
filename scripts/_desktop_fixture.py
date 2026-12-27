@@ -123,6 +123,7 @@ def main() -> None:
             privileged_tools_task_queue=f"{name}-tools",
             artifact_dir=Path(workdir),
             enable_live_chat=True,
+            enable_mem0=os.environ.get("THREADKEEP_TEST_MEM0") == "1",
             enable_live_decisions=True,
             gemini_api_key="loopback",
             mistral_api_key="loopback",
