@@ -365,7 +365,16 @@ class ThreadWorkflow:
                     )
                     return
 
-            # 2. Model decision on dedicated model task queue (cache-checked + 3-tier routed)
+            # A replay of an older job retains its original activity inputs.
+            facts = {}
+            if workflow.patched("v3-typed-comparison"):
+                facts = {
+                    "comparison": comp,
+                    "draft_ref": prep.get("draft_ref"),
+                    "destination": prep["destination"],
+                }
+
+            # 2. A single bounded decision on the dedicated model task queue.
             dec_resp = await workflow.execute_activity(
                 "decide_step",
                 {
@@ -375,6 +384,7 @@ class ThreadWorkflow:
                     "decision_id": f"{job_id}:step{step}",
                     "step_index": step,
                     "evidence_summary": evidence_summary,
+                    **facts,
                 },
                 task_queue=model_queue,
                 start_to_close_timeout=timedelta(seconds=60),
@@ -825,6 +835,7 @@ class ThreadWorkflow:
                         "decision_id": f"{job_id}:step{step}_confirm",
                         "step_index": step + 1,
                         "evidence_summary": evidence_summary,
+                        **facts,
                     },
                     task_queue=model_queue,
                     start_to_close_timeout=timedelta(seconds=60),

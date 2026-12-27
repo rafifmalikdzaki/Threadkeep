@@ -9,7 +9,6 @@ from temporalio.testing import ActivityEnvironment
 
 from threadkeep_adapters import (
     Database,
-    DeterministicFixtureModelAdapter,
     MockIdempotentInboxProvider,
     MockNonIdempotentInboxProvider,
     ThreadkeepRepository,
@@ -37,7 +36,6 @@ async def test_privileged_worker_never_posts_unapproved_or_ambiguous_writes(
             settings=cfg,
             repo=repo,
             artifacts=store,
-            model=DeterministicFixtureModelAdapter(),
             idempotent_inbox=inbox,
             non_idempotent_inbox=MockNonIdempotentInboxProvider(db),
         )

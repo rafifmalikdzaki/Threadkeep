@@ -18,7 +18,7 @@ from threadkeep_core.models import (
     ProposeToolDecision,
     ReconcileDecision,
 )
-from threadkeep_core.ports import ModelPort, ModelTurnRequest, ModelTurnResponse
+from threadkeep_core.ports import ModelPort, ModelTurnRequest, ModelTurnResponse, ReportReview
 from threadkeep_runtime.context import estimate_tokens
 
 
@@ -152,6 +152,58 @@ class DeterministicFixtureModelAdapter:
         )
 
 
+async def _typed_decision(
+    request: ModelTurnRequest, name: str, model: Any, settings: Any, repairs: int
+) -> ModelTurnResponse:
+    from pydantic_ai import Agent
+    from pydantic_ai.usage import UsageLimits
+
+    output_schema: Any = ReportReview if request.pending_report else Decision
+    agent: Agent[None, Any] = Agent(
+        model=model,
+        output_type=output_schema,
+        system_prompt=request.system_prompt,
+        retries=repairs,
+        tools=[],
+    )
+    result = await agent.run(
+        request.user_context,
+        model_settings=settings,
+        usage_limits=UsageLimits(request_limit=1 + repairs),
+    )
+    validated = (
+        ReportReview.model_validate(result.output).bind(request.pending_report)
+        if request.pending_report
+        else DECISION_ADAPTER.validate_python(result.output)
+    )
+    if any(tag in validated.model_dump_json().casefold() for tag in ("<think>", "<analysis>")):
+        raise MalformedModelOutputError("Unexpected private reasoning.")
+    inputs, outputs = int(result.usage.input_tokens), int(result.usage.output_tokens)
+    return ModelTurnResponse(
+        decision=validated,
+        input_tokens=inputs,
+        output_tokens=outputs,
+        estimated_cost_usd=estimate_model_cost(name, inputs, outputs),
+        model_version=name,
+        raw_repair_attempts=max(0, result.usage.requests - 1),
+        usage_known=bool(inputs and outputs),
+    )
+
+
+async def _openai_decision(
+    request: ModelTurnRequest, name: str, url: str, key: str, repairs: int
+) -> ModelTurnResponse:
+    from openai import AsyncOpenAI
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    async with AsyncOpenAI(base_url=url, api_key=key, max_retries=0) as client:
+        model = OpenAIChatModel(name, provider=OpenAIProvider(openai_client=client))
+        return await _typed_decision(
+            request, name, model, {"max_tokens": request.max_output_tokens}, repairs
+        )
+
+
 class PydanticAIOpenAIModelAdapter:
     """Narrow typed Pydantic AI adapter for OpenAI-compatible / LiteLLM / local vLLM endpoints.
 
@@ -164,7 +216,7 @@ class PydanticAIOpenAIModelAdapter:
         model_name: str,
         base_url: str,
         api_key: str,
-        max_repair_attempts: int = 2,
+        max_repair_attempts: int = 0,
     ) -> None:
         self.model_name = model_name
         self.base_url = base_url
@@ -190,36 +242,12 @@ class PydanticAIOpenAIModelAdapter:
             return False
 
     async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
-        from pydantic_ai import Agent
-        from pydantic_ai.models.openai import OpenAIChatModel
-        from pydantic_ai.providers.openai import OpenAIProvider
-
-        provider = OpenAIProvider(base_url=self.base_url or None, api_key=self.api_key or "local")
-        model = OpenAIChatModel(self.model_name, provider=provider)
-        # Autonomous tool execution strictly disabled (no tools registered)
-        output_schema: Any = Decision
-        agent: Agent[None, Any] = Agent(
-            model=model,
-            output_type=output_schema,
-            system_prompt=request.system_prompt,
-            retries=self.max_repair_attempts,
-            tools=[],
-        )
-        result = await agent.run(
-            request.user_context,
-            model_settings={"max_tokens": request.max_output_tokens},
-        )
-        validated = DECISION_ADAPTER.validate_python(result.output)
-        usage = result.usage
-        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
-        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
-        return ModelTurnResponse(
-            decision=validated,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            estimated_cost_usd=Decimal("0.000500"),
-            model_version=self.model_name,
-            raw_repair_attempts=0,
+        return await _openai_decision(
+            request,
+            self.model_name,
+            self.base_url,
+            self.api_key or "local",
+            self.max_repair_attempts,
         )
 
 
@@ -240,7 +268,7 @@ class PydanticAIGeminiModelAdapter:
         api_key: str,
         model_name: str = "gemini-3-flash-preview",
         thinking_level: str = "low",
-        max_repair_attempts: int = 2,
+        max_repair_attempts: int = 0,
     ) -> None:
         if not api_key or not api_key.strip():
             raise ValueError("GEMINI_API_KEY is required for PydanticAIGeminiModelAdapter")
@@ -274,49 +302,21 @@ class PydanticAIGeminiModelAdapter:
             return False, "Provider probe failed. Check model settings."
 
     async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
-        from pydantic_ai import Agent
-        from pydantic_ai.models.google import GoogleModel, GoogleModelSettings
+        from google.genai.types import HttpRetryOptions
+        from pydantic_ai.models.google import GoogleModel
         from pydantic_ai.providers.google import GoogleProvider
 
-        provider = GoogleProvider(api_key=self._api_key)
+        provider = GoogleProvider(api_key=self._api_key, retry_options=HttpRetryOptions(attempts=1))
         model = GoogleModel(self.model_name, provider=provider)
-        output_schema: Any = Decision
-
-        agent: Agent[None, Any] = Agent(
-            model=model,
-            output_type=output_schema,
-            system_prompt=request.system_prompt,
-            retries=self.max_repair_attempts,
-            tools=[],
-        )
-
+        settings: dict[str, Any] = {"max_tokens": request.max_output_tokens}
         if self.thinking_level in {"minimal", "low", "medium", "high"}:
-            model_settings: GoogleModelSettings = GoogleModelSettings(
-                max_tokens=request.max_output_tokens,
-                google_thinking_config={"thinking_level": self.thinking_level},  # type: ignore[typeddict-item]
+            settings["google_thinking_config"] = {"thinking_level": self.thinking_level}
+        try:
+            return await _typed_decision(
+                request, self.model_name, model, settings, self.max_repair_attempts
             )
-        else:
-            model_settings = GoogleModelSettings(max_tokens=request.max_output_tokens)
-
-        result = await agent.run(
-            request.user_context,
-            model_settings=model_settings,
-        )
-        validated = DECISION_ADAPTER.validate_python(result.output)
-        usage = result.usage
-        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
-        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
-
-        cost = estimate_model_cost(self.model_name, in_tok, out_tok)
-
-        return ModelTurnResponse(
-            decision=validated,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            estimated_cost_usd=cost,
-            model_version=self.model_name,
-            raw_repair_attempts=0,
-        )
+        finally:
+            await provider.client.aio.aclose()
 
 
 class PydanticAIMistralModelAdapter:
@@ -332,7 +332,7 @@ class PydanticAIMistralModelAdapter:
         api_key: str,
         model_name: str = "mistral-5-flash",
         base_url: str = "https://api.mistral.ai/v1",
-        max_repair_attempts: int = 2,
+        max_repair_attempts: int = 0,
     ) -> None:
         if not api_key or not api_key.strip():
             raise ValueError(
@@ -368,39 +368,8 @@ class PydanticAIMistralModelAdapter:
             return False, "Provider probe failed. Check model settings."
 
     async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
-        from pydantic_ai import Agent
-        from pydantic_ai.models.openai import OpenAIChatModel
-        from pydantic_ai.providers.openai import OpenAIProvider
-
-        provider = OpenAIProvider(base_url=self.base_url, api_key=self._api_key)
-        model = OpenAIChatModel(self.model_name, provider=provider)
-        output_schema: Any = Decision
-
-        agent: Agent[None, Any] = Agent(
-            model=model,
-            output_type=output_schema,
-            system_prompt=request.system_prompt,
-            retries=self.max_repair_attempts,
-            tools=[],
-        )
-        result = await agent.run(
-            request.user_context,
-            model_settings={"max_tokens": request.max_output_tokens},
-        )
-        validated = DECISION_ADAPTER.validate_python(result.output)
-        usage = result.usage
-        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
-        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
-
-        cost = estimate_model_cost(self.model_name, in_tok, out_tok)
-
-        return ModelTurnResponse(
-            decision=validated,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            estimated_cost_usd=cost,
-            model_version=self.model_name,
-            raw_repair_attempts=0,
+        return await _openai_decision(
+            request, self.model_name, self.base_url, self._api_key, self.max_repair_attempts
         )
 
 

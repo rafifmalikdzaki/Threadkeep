@@ -20,7 +20,7 @@ from threadkeep_adapters.providers import (
 )
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.telemetry import configure_telemetry
-from threadkeep_worker.activities import ActivityDeps, ThreadkeepActivities, build_model_adapter
+from threadkeep_worker.activities import ActivityDeps, ThreadkeepActivities
 from threadkeep_worker.chat import ChatActivities
 from threadkeep_worker.workflows import ModelProbe, ThreadWorkflow
 
@@ -37,7 +37,6 @@ async def serve_worker(
     db = Database(cfg.database_url)
     repo = ThreadkeepRepository(db)
     artifacts = LocalArtifactStore(cfg.artifact_dir, cfg.artifact_signing_secret)
-    model = build_model_adapter(cfg)
 
     drop_once = os.environ.get("THREADKEEP_FAULT_DROP_RESPONSE_ONCE", "").lower() in {"1", "true"}
     effective_faults = faults or ProviderFaultConfig(drop_response_after_commit_once=drop_once)
@@ -46,7 +45,6 @@ async def serve_worker(
         settings=cfg,
         repo=repo,
         artifacts=artifacts,
-        model=model,
         idempotent_inbox=MockIdempotentInboxProvider(db, faults=effective_faults),
         non_idempotent_inbox=MockNonIdempotentInboxProvider(db, faults=effective_faults),
     )

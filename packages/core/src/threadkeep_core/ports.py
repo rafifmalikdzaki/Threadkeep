@@ -5,18 +5,60 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
+
+from pydantic import Field
 
 from threadkeep_core.models import (
     ApprovalRecord,
+    AskUserDecision,
     Checkpoint,
     Decision,
+    FailDecision,
     JobRecord,
     MemoryKind,
     MemoryRecord,
     OperationRecord,
     OperationStatus,
+    ProposeToolDecision,
+    StrictModel,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class PendingReport:
+    """Only the worker can bind an action to the verified draft and destination."""
+
+    draft_ref: str
+    destination: str
+
+
+class ReportReview(StrictModel):
+    """One small structured output for comparisons already known to cross the threshold."""
+
+    action: Literal["request_review", "ask_user", "fail"]
+    reason: str = Field(min_length=1, max_length=360)
+
+    def bind(self, report: PendingReport) -> Decision:
+        if self.action == "request_review":
+            return ProposeToolDecision(
+                tool="inbox.post",
+                args={"destination": report.destination, "draft_ref": report.draft_ref},
+                evidence_refs=["comparison", report.draft_ref],
+                reason=self.reason,
+            )
+        if self.action == "ask_user":
+            return AskUserDecision(
+                question=self.reason,
+                reason="The reviewer needs clarification.",
+                evidence_refs=["comparison"],
+            )
+        return FailDecision(
+            error_code="REVIEW_FAILED",
+            summary=self.reason,
+            reason=self.reason,
+            evidence_refs=["comparison"],
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +71,7 @@ class ModelTurnRequest:
     max_output_tokens: int
     model_name: str
     prompt_version: str
+    pending_report: PendingReport | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +82,7 @@ class ModelTurnResponse:
     estimated_cost_usd: Decimal
     model_version: str
     raw_repair_attempts: int = 0
+    usage_known: bool = True
 
 
 @dataclass(frozen=True, slots=True)

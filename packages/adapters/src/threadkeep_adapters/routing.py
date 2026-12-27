@@ -5,7 +5,35 @@ from __future__ import annotations
 from typing import Literal, cast
 
 from threadkeep_adapters.config import ThreadkeepSettings
+from threadkeep_adapters.model import (
+    DeterministicFixtureModelAdapter,
+    PydanticAIGeminiModelAdapter,
+    PydanticAIMistralModelAdapter,
+    PydanticAIOpenAIModelAdapter,
+)
+from threadkeep_core.ports import ModelPort
 from threadkeep_core.routing import DecisionChoice, DecisionRoute, DecisionTarget, ModelId
+
+
+def target_model(cfg: ThreadkeepSettings, target: DecisionTarget) -> ModelPort:
+    """Construct exactly one adapter, with no implicit provider substitution."""
+    if decision_targets(cfg).get(target.id) != target:
+        raise ValueError("The pinned model is unavailable.")
+    if target.provider == "gemini":
+        return PydanticAIGeminiModelAdapter(
+            api_key=cfg.gemini_api_key,
+            model_name=target.name,
+            thinking_level=target.thinking or "low",
+        )
+    if target.provider == "mistral":
+        return PydanticAIMistralModelAdapter(
+            api_key=cfg.mistral_api_key, model_name=target.name, base_url=cfg.mistral_base_url
+        )
+    if target.provider == "openai_compatible":
+        return PydanticAIOpenAIModelAdapter(
+            api_key=cfg.openai_api_key, model_name=target.name, base_url=cfg.openai_base_url
+        )
+    return DeterministicFixtureModelAdapter()
 
 
 def decision_targets(cfg: ThreadkeepSettings) -> dict[ModelId, DecisionTarget]:

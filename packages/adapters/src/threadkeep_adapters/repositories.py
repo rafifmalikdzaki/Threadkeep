@@ -107,6 +107,38 @@ class ThreadkeepRepository:
     def __init__(self, db: Database) -> None:
         self._db = db
 
+    @property
+    def database(self) -> Database:
+        return self._db
+
+    async def decision_state(
+        self, *, tenant_id: str, job_id: str
+    ) -> tuple[Checkpoint, DecisionRoute | None, str, list[OperationRecord]]:
+        """Read the latest committed pins, context and trusted receipts in one snapshot."""
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("""
+                SELECT j.created_by,j.decision_route,c.payload,
+                    (SELECT jsonb_agg(to_jsonb(o) - 'args_payload' ORDER BY o.created_at)
+                     FROM operations o WHERE o.tenant_id=j.tenant_id AND o.job_id=j.job_id) AS ops
+                FROM jobs j JOIN checkpoints c USING (tenant_id,job_id,revision)
+                WHERE j.tenant_id=:tid AND j.job_id=:jid
+            """),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        return (
+            migrate_checkpoint(dict(row["payload"])),
+            DecisionRoute.model_validate(row["decision_route"]) if row["decision_route"] else None,
+            str(row["created_by"]),
+            [OperationRecord.model_validate(op) for op in row["ops"] or []],
+        )
+
     async def ensure_tenant(self, tenant_id: str, name: str | None = None) -> None:
         async with self._db.admin_tx() as conn:
             await conn.execute(
@@ -2146,12 +2178,28 @@ class ThreadkeepRepository:
                         text(
                             """
                             SELECT decision_id, step_index, model_version, prompt_version,
-                                   decision_kind, input_tokens, output_tokens, cost_usd, created_at
+                                   decision_kind, input_tokens, output_tokens, cost_usd, created_at,
+                                   decision_source, memory_count
                             FROM decisions
                             WHERE tenant_id = :tid AND job_id = :jid
                             ORDER BY step_index ASC, created_at ASC
                             """
                         ),
+                        {"tid": tenant_id, "jid": job_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            attempts = (
+                (
+                    await conn.execute(
+                        text("""
+                SELECT decision_ref,attempt_number,decision_target,attempt_outcome,status,
+                    reserved_usd,actual_usd FROM budget_reservations
+                WHERE tenant_id=:tid AND job_id=:jid AND decision_ref IS NOT NULL
+                ORDER BY created_at,attempt_number
+            """),
                         {"tid": tenant_id, "jid": job_id},
                     )
                 )
@@ -2205,6 +2253,8 @@ class ThreadkeepRepository:
                     "model_version": str(d["model_version"]),
                     "prompt_version": str(d["prompt_version"]),
                     "decision_kind": str(d["decision_kind"]),
+                    "source": str(d["decision_source"]),
+                    "memory_count": int(d["memory_count"]),
                     "input_tokens": int(d["input_tokens"]),
                     "output_tokens": int(d["output_tokens"]),
                     "cost_usd": str(d["cost_usd"]),
@@ -2212,10 +2262,40 @@ class ThreadkeepRepository:
                 }
                 for d in dec_rows
             ],
+            "decision_attempts": [
+                {
+                    "decision_id": a["decision_ref"],
+                    "number": a["attempt_number"],
+                    "target": a["decision_target"],
+                    "outcome": a["attempt_outcome"],
+                    "status": a["status"],
+                    "reserved_usd": str(a["reserved_usd"]),
+                    "actual_usd": str(a["actual_usd"]) if a["actual_usd"] is not None else None,
+                }
+                for a in attempts
+            ],
             "usage_summary": {
                 "total_input_tokens": total_in,
                 "total_output_tokens": total_out,
-                "total_cost_usd": str(total_cost),
+                "total_cost_usd": str(
+                    total_cost
+                    + sum(
+                        (
+                            a["actual_usd"]
+                            for a in attempts
+                            if a["actual_usd"] is not None and a["attempt_outcome"] != "accepted"
+                        ),
+                        Decimal(0),
+                    )
+                ),
+                "unknown_usd": str(
+                    sum(
+                        (a["reserved_usd"] for a in attempts if a["status"] == "unknown"),
+                        Decimal(0),
+                    )
+                ),
+                "local_decisions": sum(1 for d in dec_rows if d["decision_source"] == "local"),
+                "provider_attempts": len(attempts),
                 "decision_count": len(dec_rows),
             },
             "timeline": [
