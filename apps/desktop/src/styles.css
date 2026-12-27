@@ -2237,6 +2237,7 @@ body.tahoeui .tk-modal:has(.job-form) .modal-title {
   margin-bottom: 7px;
 }
 .note-item > p {
+  color: var(--ink);
   white-space: pre-wrap;
   line-height: 1.55;
 }
@@ -2305,4 +2306,93 @@ body.tahoeui .tk-modal:has(.job-form) .modal-title {
   padding-block: 12px;
   border-left: 3px solid var(--brand);
   border-radius: 4px 12px 12px 4px;
+}
+
+button.memory-used {
+  color: var(--brand-ink);
+  font-weight: 570;
+  border-radius: 8px;
+  background: var(--sel);
+  padding: 4px 7px 4px 9px;
+  gap: 5px;
+}
+button.memory-used:hover {
+  background: color-mix(in srgb, var(--brand) 8%, var(--sel));
+}
+body.tahoeui .tk-modal:has(.reply-sources) {
+  max-width: 540px;
+}
+.source-engine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 13px;
+  background: var(--well);
+  border-radius: 12px;
+}
+.source-engine strong {
+  color: var(--ink);
+  font-weight: 610;
+  margin-right: auto;
+}
+.source-engine svg {
+  color: var(--brand-ink);
+}
+.reply-sources .note-item > p {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.reply-sources .note-item {
+  padding: 3px 0 15px;
+}
+.recall-choice {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.recall-choice[data-choice="prefer"] .caption {
+  color: var(--brand-ink);
+}
+.recall-choice[data-choice="hide"] .caption {
+  color: var(--warn);
+}
+.note-scope.preference-control {
+  padding: 3px;
+  margin: 0;
+  gap: 2px;
+}
+.preference-control button {
+  min-height: 28px;
+  justify-content: center;
+  min-width: 56px;
+  padding: 4px 11px;
+  font-size: 12px;
+}
+.preference-control button:not([aria-pressed="true"]):hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.recall-choice[data-choice="prefer"] button[aria-pressed="true"] {
+  color: var(--brand-ink);
+}
+.recall-choice[data-choice="hide"] button[aria-pressed="true"] {
+  color: var(--warn);
+}
+@media (max-width: 450px) {
+  .recall-choice,
+  .source-engine {
+    gap: 6px;
+  }
+  .preference-control {
+    width: 100%;
+  }
+  .preference-control button {
+    min-height: 34px;
+    flex: 1;
+    padding-inline: 5px;
+  }
 }

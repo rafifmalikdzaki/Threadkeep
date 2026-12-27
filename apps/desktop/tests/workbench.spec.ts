@@ -488,3 +488,90 @@ test("a review clarification follows the job across models and sees only shared 
   await decision.locator("summary").click();
   await expect(decision).toContainText(/Saved notes used\s*1/);
 });
+
+test("reply sources teach private preferences across chats and respect deletion", async ({
+  page,
+}) => {
+  const openMemory = async () => {
+    await button(page, "Workspace").click();
+    await dialog(page)
+      .getByRole("button", { name: "Memory", exact: true })
+      .click();
+  };
+  const ask = async () => {
+    await button(page, "Use memory").click();
+    const input = page.getByRole("textbox", { name: "Message", exact: true });
+    await input.fill("What should the release report include?");
+    await input.press("Enter");
+  };
+  const sources = dialog(page).locator(".reply-sources .note-item");
+  const state = async (name: string) =>
+    await expect(
+      dialog(page).getByRole("button", { name, exact: true }).first(),
+    ).toHaveAttribute("aria-pressed", "true");
+  await openMemory();
+  for (const [index, body] of [
+    "Include the dataset revision in every release report.",
+    "Show the baseline score beside the latest score in the release report.",
+  ].entries()) {
+    await button(page, "New note").click();
+    if (index === 1) await button(page, "Shared").click();
+    await dialog(page)
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill(body);
+    await button(page, "Save memory").click();
+    await expect(dialog(page).locator(".note-item")).toHaveCount(index + 1);
+  }
+  await page.keyboard.press("Escape");
+  await button(page, "New chat").click();
+  await ask();
+  await button(page, "2 saved notes").click();
+  await expect(sources).toHaveCount(2);
+  const second = await sources.nth(1).locator(":scope > p").innerText();
+  await sources
+    .nth(1)
+    .getByRole("button", { name: "Prefer", exact: true })
+    .click();
+  await expect(sources.nth(1)).toContainText("Preferred in my chats");
+  const axe = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    axe.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
+  await button(page, "Done").click();
+  await page.reload();
+  await button(page, "New chat").click();
+  await ask();
+  await button(page, "2 saved notes").click();
+  await expect(sources.first().locator(":scope > p")).toHaveText(second);
+  await state("Prefer");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveAttribute("data-theme", "dark");
+  await page.setViewportSize({ width: 390, height: 780 });
+  await viewportCheck(page);
+  await sources
+    .first()
+    .getByRole("button", { name: "Hide", exact: true })
+    .click();
+  await expect(sources.first()).toContainText("Hidden from my chats");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await ask();
+  await expect(button(page, "1 saved note")).toBeVisible();
+  await expect(page.locator(".answer").last()).not.toContainText(second);
+  await page.setViewportSize({ width: 1260, height: 800 });
+  await openMemory();
+  const hidden = dialog(page).locator(".note-item").filter({ hasText: second });
+  await expect(hidden).toContainText("Hidden from my chats");
+  await hidden.getByRole("button", { name: "Auto", exact: true }).click();
+  await expect(hidden).toContainText("Use when relevant");
+  await hidden.getByRole("button", { name: "Delete", exact: true }).click();
+  await button(page, "Confirm deletion").click();
+  await expect(hidden).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await button(page, "2 saved notes").click();
+  await expect(sources).toHaveCount(1);
+  await expect(dialog(page)).toContainText("One note is no longer available");
+  await expect(dialog(page)).not.toContainText(second);
+});

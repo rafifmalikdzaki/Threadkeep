@@ -8,11 +8,17 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import type { MemoryItem, ThreadkeepClient } from "./api";
+import type {
+  MemoryItem,
+  MemorySource,
+  MemoryPreference,
+  ThreadkeepClient,
+} from "./api";
 import {
   Button,
   Busy,
   Input,
+  Modal,
   Notice,
   Textarea,
   timestamp,
@@ -161,8 +167,8 @@ export function Memory({ client }: Props) {
         <>
           <div className="section-heading">
             <p className="caption">
-              Choose when to use saved notes. Chats can use private and shared
-              notes. Jobs only use shared notes.
+              Choose which notes to prefer or hide when you use memory in chat.
+              Your choices are private. Jobs only use shared notes.
             </p>
             {data?.can_write && (
               <Button
@@ -217,8 +223,8 @@ export function Memory({ client }: Props) {
               {status}
             </p>
           )}
-          {records.isFetching && <Busy>Looking up notes…</Busy>}
-          {data && (
+          {records.isPending && <Busy>Looking up notes…</Busy>}
+          {data && !records.error && (
             <>
               <div className="section-heading notes-heading">
                 <strong>{query ? "Matches" : "Recent notes"}</strong>
@@ -229,8 +235,11 @@ export function Memory({ client }: Props) {
                     : data.backend === "postgres-fallback"
                       ? "PostgreSQL · Mem0 unavailable"
                       : data.semantic_enabled
-                        ? "Mem0 search enabled"
+                        ? "Mem0 enabled"
                         : "PostgreSQL"}
+                  {data.prompt_policy &&
+                    data.backend !== "postgres-fallback" &&
+                    " · " + profileLabel(data.prompt_policy)}
                 </span>
               </div>
               {data.items.length === 0 && (
@@ -265,6 +274,15 @@ export function Memory({ client }: Props) {
                       )}
                     </div>
                     <p>{note.content}</p>
+                    {remove !== note.memory_id &&
+                      data.can_write &&
+                      note.preference && (
+                        <RecallChoice
+                          key={note.memory_id}
+                          client={client}
+                          note={note}
+                        />
+                      )}
                     {remove === note.memory_id && (
                       <div className="note-removal">
                         <p className="caption">
@@ -312,5 +330,150 @@ export function Memory({ client }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+function profileLabel(policy: string) {
+  const [mode, limit] = policy.split("-");
+  return (
+    mode.charAt(0).toUpperCase() +
+    mode.slice(1) +
+    " · Up to " +
+    limit +
+    " per prompt"
+  );
+}
+
+const preferenceOptions = [
+  ["normal", "Auto", "Use this note when it matches"],
+  ["prefer", "Prefer", "Move this note ahead of other matches"],
+  ["hide", "Hide", "Leave this note out of future chats"],
+] as const;
+
+function RecallChoice({ client, note }: Props & { note: MemorySource }) {
+  const action = useAction();
+  const cache = useQueryClient();
+  const current = note.preference ?? "normal";
+  const change = (value: MemoryPreference) => {
+    if (action.pending || current === value) return;
+    void action.run(async () => {
+      await client.setMemoryPreference(note.memory_id, value);
+      await cache.invalidateQueries({ queryKey: ["memory"] });
+    });
+  };
+  return (
+    <>
+      <div className="recall-choice" data-choice={current}>
+        <span className="caption" role="status">
+          {action.pending
+            ? "Saving…"
+            : current === "hide"
+              ? "Hidden from my chats"
+              : current === "prefer"
+                ? "Preferred in my chats"
+                : "Use when relevant"}
+        </span>
+        <div
+          className="note-scope preference-control"
+          role="group"
+          aria-label="Use in my chats"
+          aria-busy={action.pending}
+        >
+          {preferenceOptions.map(([value, label, description]) => (
+            <button
+              type="button"
+              key={value}
+              title={description}
+              aria-pressed={current === value}
+              aria-disabled={action.pending}
+              onClick={() => change(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Notice error={action.error} />
+    </>
+  );
+}
+
+export function MemoryDialog({
+  client,
+  threadId,
+  turnId,
+  close,
+}: Props & { threadId: string; turnId: string; close: () => void }) {
+  const sources = useQuery({
+    queryKey: ["memory", "sources", threadId, turnId],
+    queryFn: () => client.memorySources(threadId, turnId),
+    retry: false,
+    gcTime: 0,
+  });
+  const data = sources.data;
+  return (
+    <Modal title="Notes used for this reply" close={close}>
+      <div className="form-stack notebook reply-sources">
+        <Notice error={sources.error} retry={() => void sources.refetch()} />
+        {sources.isPending && <Busy>Checking saved notes…</Busy>}
+        {data && !sources.error && (
+          <>
+            {data.backend && (
+              <div className="source-engine caption">
+                <Database size={15} />
+                <strong>
+                  {data.backend === "mem0"
+                    ? "Mem0 · Local"
+                    : data.backend === "postgres-fallback"
+                      ? "PostgreSQL · Mem0 unavailable"
+                      : "PostgreSQL"}
+                </strong>
+                {data.backend === "mem0" && data.policy
+                  ? profileLabel(data.policy)
+                  : "Keyword search"}
+              </div>
+            )}
+            {data.items.length > 0 && (
+              <p className="caption">
+                {data.can_write
+                  ? "Prefer a note to move it up when it matches, or hide it from future chats. Only you see these choices."
+                  : "These excerpts were included with your message."}
+              </p>
+            )}
+            {data.items.map((note) => {
+              const privateNote = note.scope === "private";
+              const Scope = privateNote ? LockKeyhole : UsersRound;
+              return (
+                <article className="tool-record note-item" key={note.memory_id}>
+                  <div className="section-heading">
+                    <span className="caption">
+                      <Scope size={14} />
+                      {privateNote ? "Private" : "Shared"}
+                    </span>
+                  </div>
+                  <p>{note.content}</p>
+                  {data.can_write && (
+                    <RecallChoice note={note} client={client} />
+                  )}
+                </article>
+              );
+            })}
+            {data.count > data.items.length && (
+              <p className="caption unavailable-notes">
+                {data.count - data.items.length === 1
+                  ? "One note is no longer available."
+                  : "Some notes are no longer available."}{" "}
+                The original reply stays in your history.
+              </p>
+            )}
+          </>
+        )}
+        <footer className="actions">
+          <Button variant="secondary" onClick={close}>
+            Done
+          </Button>
+        </footer>
+      </div>
+    </Modal>
   );
 }

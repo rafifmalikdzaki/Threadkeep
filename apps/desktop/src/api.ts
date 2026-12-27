@@ -163,6 +163,14 @@ export interface InboxItem {
   created_at: string;
 }
 
+export type MemoryPreference = "normal" | "prefer" | "hide";
+export type RecallBackend = "postgres" | "postgres-fallback" | "mem0";
+export interface MemorySource {
+  memory_id: string;
+  content: string;
+  scope: "private" | "tenant";
+  preference: MemoryPreference;
+}
 export interface MemoryItem {
   memory_id: string;
   kind: string;
@@ -660,8 +668,9 @@ export class ThreadkeepClient {
 
   async searchMemory(query: string) {
     return this.request<{
-      items: MemoryItem[];
-      backend: "postgres" | "postgres-fallback" | "mem0";
+      items: (MemoryItem & MemorySource)[];
+      backend: RecallBackend;
+      prompt_policy: string | null;
       semantic_enabled: boolean;
       can_write: boolean;
     }>("/v1/memory/search", {
@@ -685,6 +694,33 @@ export class ThreadkeepClient {
         corroborated: true,
       }),
     });
+  }
+
+  async setMemoryPreference(memoryId: string, preference: MemoryPreference) {
+    return this.request<{ preference: MemoryPreference }>(
+      `/v1/memory/${encodeURIComponent(memoryId)}/preference`,
+      {
+        method: "PUT",
+        headers: this.headers(),
+        body: JSON.stringify({ preference }),
+      },
+    );
+  }
+
+  async memorySources(threadId: string, turnId: string) {
+    return this.request<{
+      items: MemorySource[];
+      count: number;
+      backend: RecallBackend | null;
+      policy: string | null;
+      can_write: boolean;
+    }>(
+      `/v1/conversations/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/memory`,
+      {
+        headers: this.headers(),
+        cache: "no-store",
+      },
+    );
   }
 
   async deleteMemory(memoryId: string): Promise<void> {

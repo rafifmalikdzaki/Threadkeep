@@ -7,6 +7,7 @@ import {
 import {
   ArrowRight,
   BookmarkPlus,
+  ChevronRight,
   Database,
   FileText,
   FlaskConical,
@@ -35,7 +36,7 @@ import {
   useRequestKey,
 } from "./ui";
 import { ChatContainer, PromptInput, modelLabel } from "./Prompt";
-import { NoteEditor } from "./Memory";
+import { NoteEditor, MemoryDialog } from "./Memory";
 import { Result } from "./Result";
 import { useUpdates } from "./streams";
 import type { Suggestion } from "./JobForm";
@@ -117,6 +118,7 @@ function Discussion({
   });
   const [recall, setRecall] = useState(false);
   const [note, setNote] = useState<string>();
+  const [sourceTurn, setSourceTurn] = useState<string>();
   const [saved, setSaved] = useState("");
   const [modelId, setModelId] = useState<string>();
   const [focus, setFocus] = useState(0);
@@ -342,6 +344,13 @@ function Discussion({
               key={turn.turn_id}
               turn={turn}
               save={permissions.data?.memory_writable ? setNote : undefined}
+              sources={
+                id &&
+                permissions.data?.memory_available &&
+                turn.memory_count > 0
+                  ? () => setSourceTurn(turn.turn_id)
+                  : undefined
+              }
               snapshot={setSnapshot}
               draft={() =>
                 create({ objective: turn.message, draft: turn.draft! })
@@ -365,6 +374,14 @@ function Discussion({
             setSnapshot(undefined);
             openEvidence();
           }}
+        />
+      )}
+      {sourceTurn && id && (
+        <MemoryDialog
+          client={client}
+          threadId={id}
+          turnId={sourceTurn}
+          close={() => setSourceTurn(undefined)}
         />
       )}
       {note !== undefined && (
@@ -434,6 +451,7 @@ function Discussion({
 
 function Exchange({
   turn,
+  sources,
   save,
   draft,
   snapshot,
@@ -441,6 +459,7 @@ function Exchange({
   retry,
 }: {
   turn: Turn;
+  sources?: () => void;
   save?: (text: string) => void;
   draft: () => void;
   snapshot: (e: EvidenceSnapshot) => void;
@@ -448,6 +467,13 @@ function Exchange({
   retry?: () => void;
 }) {
   const loading = turn.status === "queued" || turn.status === "running";
+  const count = turn.memory_count;
+  const sourceText =
+    count === 0
+      ? "No matching notes"
+      : count === 1
+        ? "1 saved note"
+        : count + " saved notes";
   return (
     <>
       <div className="user-wrap">
@@ -490,16 +516,25 @@ function Exchange({
             {turn.model_id === "fixture" && (
               <span className="caption">Offline</span>
             )}
-            {turn.use_memory && turn.status === "completed" && (
-              <span className="caption memory-used">
-                <Database size={13} />
-                {turn.memory_count === 0
-                  ? "No matching notes"
-                  : turn.memory_count === 1
-                    ? "1 saved note"
-                    : turn.memory_count + " saved notes"}
-              </span>
-            )}
+            {turn.use_memory &&
+              turn.status === "completed" &&
+              (sources ? (
+                <button
+                  className="caption memory-used"
+                  title="Review notes used for this reply"
+                  aria-haspopup="dialog"
+                  onClick={sources}
+                >
+                  <Database size={13} />
+                  {sourceText}
+                  <ChevronRight size={13} />
+                </button>
+              ) : (
+                <span className="caption memory-used">
+                  <Database size={13} />
+                  {sourceText}
+                </span>
+              ))}
             {turn.evidence && (
               <button
                 className="inline-link"
