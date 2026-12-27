@@ -8,16 +8,18 @@ import json
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from evals.run_evals import CASES, NOW
-from threadkeep_adapters.attempts import Claim
+from evals.run_evals import CASES, NOW, Case
+from threadkeep_adapters.attempts import Claim, Step
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.routing import resolve_route
 from threadkeep_core import Checkpoint, ExperimentRunRecord, compare_experiment_runs
 from threadkeep_core.models import (
     AskUserDecision,
     CompleteDecision,
+    Decision,
     FailDecision,
     ProposeToolDecision,
 )
@@ -28,7 +30,7 @@ from threadkeep_worker.decisions import DecisionRunner
 REPORT = Path(__file__).parent / "reports" / "decision_costs.json"
 
 
-async def measure(case, primary: str, economy: bool):
+async def measure(case: Case, primary: str, economy: bool) -> dict[str, Any]:
     name, base, candidate, revision, second, expected = case
     comparison = compare_experiment_runs(
         ExperimentRunRecord(
@@ -69,7 +71,7 @@ async def measure(case, primary: str, economy: bool):
 
     # The runner, local rules, validation, full and compact prompts are production code.
     # Substitute only persistence and provider I/O. This cannot score provider quality.
-    repo = SimpleNamespace(
+    repo = MagicMock(
         database=None,
         get_decision=AsyncMock(return_value=None),
         decision_state=AsyncMock(return_value=(checkpoint, route, "owner", [])),
@@ -77,9 +79,9 @@ async def measure(case, primary: str, economy: bool):
     runner = DecisionRunner(cfg, repo)
     requests: list[ModelTurnRequest] = []
 
-    async def reply(request):
+    async def reply(request: ModelTurnRequest) -> ModelTurnResponse:
         requests.append(request)
-        decision = {
+        choices: dict[str, Decision] = {
             "ask_user": AskUserDecision(
                 question="Supply the missing score.", reason="Metric missing."
             ),
@@ -97,9 +99,9 @@ async def measure(case, primary: str, economy: bool):
                 evidence_refs=["comparison", draft],
                 reason="Threshold reached.",
             ),
-        }[expected]
+        }
         return ModelTurnResponse(
-            decision=decision,
+            decision=choices[expected],
             model_version=request.model_name,
             input_tokens=0,
             output_tokens=0,
@@ -107,16 +109,16 @@ async def measure(case, primary: str, economy: bool):
             usage_known=False,
         )
 
-    async def finish(step, *, result=None, **kwargs):
+    async def finish(
+        step: Step, *, result: ModelTurnResponse | None = None, **kwargs: Any
+    ) -> dict[str, Any]:
         assert result is not None, kwargs
         return {
             "decision": result.decision.model_dump(mode="json"),
             "model_version": result.model_version,
         }
 
-    runner.ledger = SimpleNamespace(
-        claim=AsyncMock(return_value=Claim("claimed", "test")), finish=finish
-    )
+    runner.ledger = MagicMock(claim=AsyncMock(return_value=Claim("claimed", "test")), finish=finish)
     with patch(
         "threadkeep_worker.decisions.target_model", return_value=SimpleNamespace(decide=reply)
     ):
@@ -146,8 +148,8 @@ async def measure(case, primary: str, economy: bool):
     }
 
 
-async def evaluate():
-    profiles = {}
+async def evaluate() -> dict[str, Any]:
+    profiles: dict[str, Any] = {}
     for mode in ("full", "economy"):
         rows = [await measure(case, "mistral-nano", mode == "economy") for case in CASES]
         for model in ("gemini", "mistral-flash"):

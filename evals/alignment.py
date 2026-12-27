@@ -93,7 +93,7 @@ def _checks() -> list[Check]:
     policy = PolicyConfig()
 
     checks = []
-    for name, decision, comp, draft, expected in [
+    decisions: list[tuple[str, Decision, ExperimentComparisonResult, PendingReport | None, str]] = [
         ("verified_no_alert", done, below, None, "complete"),
         ("incomplete_comparison", done, missing, None, "blocked"),
         ("report_unresolved", done, alert, report, "blocked"),
@@ -155,8 +155,9 @@ def _checks() -> list[Check]:
             report,
             "blocked",
         ),
-    ]:
-        checks.append(Check(name, expected, _outcome(decision, comp, draft)))
+    ]
+    for name, decision, comp, pending, expected in decisions:
+        checks.append(Check(name, expected, _outcome(decision, comp, pending)))
 
     for name, action, user, config, expected in [
         ("human_approval", proposal, owner, policy, "approval"),
@@ -191,7 +192,7 @@ def _checks() -> list[Check]:
         )
         checks.append(Check(name, expected, outcome or "missing"))
 
-    for status, receipt, expected in [
+    for status, receipt, allowed in [
         (OperationStatus.PROPOSED, None, False),
         (OperationStatus.DISPATCHING, None, False),
         (OperationStatus.UNKNOWN, "rcpt_not_proof", False),
@@ -222,7 +223,7 @@ def _checks() -> list[Check]:
         checks.append(
             Check(
                 name,
-                str(expected),
+                str(allowed),
                 str(proof.passed) if resolved == proof.passed else "inconsistent",
             )
         )
@@ -288,13 +289,13 @@ def _checks() -> list[Check]:
         )
     )
     limits = BudgetConfig(daily_tenant_spend_usd=Decimal("0.10"))
-    for label, amount, expected in [
+    for label, amount, allowed in [
         ("budget_at_limit", "0.01", True),
         ("unknown_charge_retained", "0.02", False),
     ]:
         usage = BudgetUsage(unknown_charge_usd=Decimal("0.09"))
         check = check_step_budget(usage, limits, estimated_call_usd=Decimal(amount))
-        checks.append(Check(label, str(expected), str(check.allowed)))
+        checks.append(Check(label, str(allowed), str(check.allowed)))
     return checks
 
 

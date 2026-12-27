@@ -31,7 +31,8 @@ from threadkeep_runtime.prompts import load_prompt
 NOW = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
 
 
-CASES = [
+Case = tuple[str, str, str | None, str, str, str]
+CASES: list[Case] = [
     ("drop_027_report", "0.792", "0.765", "ds-v4", "ds-v4", "propose_tool"),
     ("drop_020_exact", "0.792", "0.772", "ds-v4", "ds-v4", "propose_tool"),
     ("drop_019_below", "0.792", "0.773", "ds-v4", "ds-v4", "complete"),
