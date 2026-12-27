@@ -9,6 +9,7 @@ import pytest
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import (
     BASELINE,
+    CAREFUL,
     FOCUSED,
     GROUNDED,
     POLICIES,
@@ -251,3 +252,37 @@ def test_selective_protects_file_references_and_tied_positive_evidence():
     )
     assert close.keeps(note, [], SELECTIVE)
     assert not close.keeps(note, [], GROUNDED)
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "keep"),
+    [
+        ("How long is a reservation valid?", "The pass expires on entry.", True),
+        ("How often is the roster renewed?", "Registration triggers renewal.", True),
+        ("How many visitors are booked?", "The club welcomes visitors.", False),
+        ("How many visitors are admitted?", "We accept everyone.", True),
+        ("How many entrances are open?", "There are two staffed entrances.", True),
+        ("Berapa jumlah tim?", "Peserta harus mendaftar.", False),
+        ("Which snack do I prefer?", "Snacks are served at reception.", False),
+    ],
+)
+def test_careful_distinguishes_a_missing_count_from_an_implicit_answer(question, text, keep):
+    note = record("n").model_copy(update={"scope": "tenant", "content": text})
+    support = Support(question, ({"n": 631, "t": 615},), {"n": -15100})
+    pool = RankedNotes({"n": note}, ["n"], ["n"], "mem0", support)
+    assert bool(pool.select(CAREFUL)) == keep
+    assert pool.select(CAREFUL, {"n": "prefer"}) == [note]
+    assert not pool.select(CAREFUL, {"n": "hide"})
+    assert replace(pool, support=replace(support, answers=None)).select(CAREFUL) == [note]
+
+
+def test_careful_protects_an_implicit_paraphrase_without_rescuing_every_match():
+    query = "How long is the original valid?"
+    support = Support(query, ({"first": 640, "other": 611},), {"first": -15000, "other": -13200})
+    first = record("first").model_copy(
+        update={"content": "A replacement voids the original on receipt."}
+    )
+    unrelated = record("other").model_copy(update={"content": "The original was hand written."})
+    assert support.keeps(first, [], CAREFUL)
+    assert not support.keeps(unrelated, [], CAREFUL)
+    assert not support.keeps(first, ["first"], SELECTIVE)

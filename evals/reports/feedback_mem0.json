@@ -1,604 +1,598 @@
 {
-  "suite": "personal_feedback_v1",
-  "backend": "mem0",
-  "policy": "hybrid-3",
-  "method": "Synthetic opposing reader choices applied directly to three matched shared notes per workspace. Same probes before and after reopening storage and the ranker. No provider calls, fitted weights or private user data.",
-  "workspaces": 8,
-  "paired_queries": 32,
-  "mem0_calls": 160,
-  "before": {
-    "preferred_first": 14,
-    "preferred_present": 32,
-    "hidden_present": 32,
-    "snippet_bytes": 4572
-  },
   "after": {
+    "hidden_present": 0,
     "preferred_first": 32,
     "preferred_present": 32,
-    "hidden_present": 0,
-    "snippet_bytes": 3094
+    "snippet_bytes": 3002
   },
-  "unaffected_job_checks": 32,
-  "unaffected_other_reader_checks": 32,
-  "reset_checks": 32,
-  "gate_failures": [],
-  "passed": true,
+  "backend": "mem0",
+  "before": {
+    "hidden_present": 31,
+    "preferred_first": 14,
+    "preferred_present": 31,
+    "snippet_bytes": 4412
+  },
   "cases": [
     {
-      "workspace": "prefs_briefing",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 98,
       "before": [
         "extra",
         "a",
         "b"
       ],
+      "before_bytes": 155,
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_briefing"
+    },
+    {
       "after": [
         "a",
         "extra"
       ],
+      "after_bytes": 98,
+      "before": [
+        "a",
+        "extra",
+        "b"
+      ],
       "before_bytes": 155,
-      "after_bytes": 98
-    },
-    {
-      "workspace": "prefs_briefing",
-      "reader": "alice",
+      "hide": "b",
+      "prefer": "a",
       "query": 2,
-      "prefer": "a",
-      "hide": "b",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
-      "after": [
-        "a",
-        "extra"
-      ],
-      "before_bytes": 155,
-      "after_bytes": 98
-    },
-    {
-      "workspace": "prefs_briefing",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
-      "before": [
-        "extra",
-        "a",
-        "b"
-      ],
-      "after": [
-        "b",
-        "extra"
-      ],
-      "before_bytes": 155,
-      "after_bytes": 105
-    },
-    {
-      "workspace": "prefs_briefing",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
-      "after": [
-        "b",
-        "extra"
-      ],
-      "before_bytes": 155,
-      "after_bytes": 105
-    },
-    {
-      "workspace": "prefs_chart",
       "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
-      "before": [
-        "b",
-        "a",
-        "extra"
-      ],
-      "after": [
-        "a",
-        "extra"
-      ],
-      "before_bytes": 155,
-      "after_bytes": 104
+      "workspace": "prefs_briefing"
     },
     {
-      "workspace": "prefs_chart",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 105,
       "before": [
-        "a",
         "extra",
+        "a",
         "b"
       ],
-      "after": [
-        "a",
-        "extra"
-      ],
       "before_bytes": 155,
-      "after_bytes": 104
-    },
-    {
-      "workspace": "prefs_chart",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
       "hide": "a",
-      "before": [
-        "b",
-        "a",
-        "extra"
-      ],
-      "after": [
-        "b",
-        "extra"
-      ],
-      "before_bytes": 155,
-      "after_bytes": 104
-    },
-    {
-      "workspace": "prefs_chart",
-      "reader": "bob",
-      "query": 2,
       "prefer": "b",
-      "hide": "a",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_briefing"
+    },
+    {
       "after": [
         "b",
         "extra"
       ],
-      "before_bytes": 155,
-      "after_bytes": 104
-    },
-    {
-      "workspace": "prefs_handoff",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
+      "after_bytes": 105,
       "before": [
         "a",
         "extra",
         "b"
       ],
+      "before_bytes": 155,
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_briefing"
+    },
+    {
       "after": [
         "a",
         "extra"
+      ],
+      "after_bytes": 104,
+      "before": [
+        "b",
+        "a",
+        "extra"
+      ],
+      "before_bytes": 155,
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_chart"
+    },
+    {
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 104,
+      "before": [
+        "a",
+        "extra",
+        "b"
+      ],
+      "before_bytes": 155,
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_chart"
+    },
+    {
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 104,
+      "before": [
+        "b",
+        "a",
+        "extra"
+      ],
+      "before_bytes": 155,
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_chart"
+    },
+    {
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 104,
+      "before": [
+        "a",
+        "extra",
+        "b"
+      ],
+      "before_bytes": 155,
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_chart"
+    },
+    {
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 104,
+      "before": [
+        "a",
+        "extra",
+        "b"
       ],
       "before_bytes": 157,
-      "after_bytes": 104
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_handoff"
     },
     {
-      "workspace": "prefs_handoff",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 104,
       "before": [
         "extra",
         "b",
         "a"
       ],
-      "after": [
-        "a",
-        "extra"
-      ],
       "before_bytes": 157,
-      "after_bytes": 104
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_handoff"
     },
     {
-      "workspace": "prefs_handoff",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 106,
       "before": [
         "a",
         "extra",
         "b"
       ],
+      "before_bytes": 157,
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_handoff"
+    },
+    {
       "after": [
         "b",
         "extra"
       ],
-      "before_bytes": 157,
-      "after_bytes": 106
-    },
-    {
-      "workspace": "prefs_handoff",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
+      "after_bytes": 106,
       "before": [
         "extra",
         "b",
         "a"
       ],
-      "after": [
-        "b",
-        "extra"
-      ],
       "before_bytes": 157,
-      "after_bytes": 106
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_handoff"
     },
     {
-      "workspace": "prefs_meetings",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 97,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "a",
-        "extra"
       ],
       "before_bytes": 133,
-      "after_bytes": 97
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_meetings"
     },
     {
-      "workspace": "prefs_meetings",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 97,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "a",
-        "extra"
       ],
       "before_bytes": 133,
-      "after_bytes": 97
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_meetings"
     },
     {
-      "workspace": "prefs_meetings",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 90,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "b",
-        "extra"
       ],
       "before_bytes": 133,
-      "after_bytes": 90
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_meetings"
     },
     {
-      "workspace": "prefs_meetings",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 90,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "b",
-        "extra"
       ],
       "before_bytes": 133,
-      "after_bytes": 90
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_meetings"
     },
     {
-      "workspace": "prefs_export",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
-      "before": [
-        "b",
-        "extra",
-        "a"
-      ],
       "after": [
         "a",
         "extra"
       ],
-      "before_bytes": 157,
-      "after_bytes": 107
-    },
-    {
-      "workspace": "prefs_export",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
+      "after_bytes": 107,
       "before": [
         "b",
         "extra",
         "a"
       ],
+      "before_bytes": 157,
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_export"
+    },
+    {
       "after": [
         "a",
         "extra"
       ],
-      "before_bytes": 157,
-      "after_bytes": 107
-    },
-    {
-      "workspace": "prefs_export",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
+      "after_bytes": 107,
       "before": [
         "b",
         "extra",
         "a"
       ],
-      "after": [
-        "b",
-        "extra"
-      ],
       "before_bytes": 157,
-      "after_bytes": 108
-    },
-    {
-      "workspace": "prefs_export",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
-      "before": [
-        "b",
-        "extra",
-        "a"
-      ],
-      "after": [
-        "b",
-        "extra"
-      ],
-      "before_bytes": 157,
-      "after_bytes": 108
-    },
-    {
-      "workspace": "prefs_notes",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
       "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_export"
+    },
+    {
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 108,
+      "before": [
+        "b",
+        "extra",
+        "a"
+      ],
+      "before_bytes": 157,
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_export"
+    },
+    {
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 108,
+      "before": [
+        "b",
+        "extra",
+        "a"
+      ],
+      "before_bytes": 157,
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_export"
+    },
+    {
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 77,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "a",
-        "extra"
       ],
       "before_bytes": 119,
-      "after_bytes": 77
-    },
-    {
-      "workspace": "prefs_notes",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
       "hide": "b",
-      "before": [
-        "a",
-        "b",
-        "extra"
-      ],
-      "after": [
-        "a",
-        "extra"
-      ],
-      "before_bytes": 119,
-      "after_bytes": 77
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_notes"
     },
     {
-      "workspace": "prefs_notes",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 77,
       "before": [
         "a",
-        "extra",
-        "b"
-      ],
-      "after": [
         "b",
         "extra"
       ],
       "before_bytes": 119,
-      "after_bytes": 78
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_notes"
     },
     {
-      "workspace": "prefs_notes",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
-      "before": [
-        "a",
+      "after": [
         "b",
         "extra"
       ],
+      "after_bytes": 78,
+      "before": [
+        "a",
+        "extra",
+        "b"
+      ],
+      "before_bytes": 119,
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_notes"
+    },
+    {
       "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 78,
+      "before": [
+        "a",
         "b",
         "extra"
       ],
       "before_bytes": 119,
-      "after_bytes": 78
-    },
-    {
-      "workspace": "prefs_language",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
-      "after": [
-        "a",
-        "extra"
-      ],
-      "before_bytes": 115,
-      "after_bytes": 80
-    },
-    {
-      "workspace": "prefs_language",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
-      "after": [
-        "a",
-        "extra"
-      ],
-      "before_bytes": 115,
-      "after_bytes": 80
-    },
-    {
-      "workspace": "prefs_language",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
       "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_notes"
+    },
+    {
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 80,
       "before": [
         "a",
         "extra",
         "b"
       ],
+      "before_bytes": 115,
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_language"
+    },
+    {
+      "after": [
+        "a"
+      ],
+      "after_bytes": 34,
+      "before": [
+        "b"
+      ],
+      "before_bytes": 35,
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_language"
+    },
+    {
       "after": [
         "b",
         "extra"
       ],
+      "after_bytes": 81,
+      "before": [
+        "a",
+        "extra",
+        "b"
+      ],
       "before_bytes": 115,
-      "after_bytes": 81
-    },
-    {
-      "workspace": "prefs_language",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
       "hide": "a",
-      "before": [
-        "a",
-        "extra",
-        "b"
-      ],
-      "after": [
-        "b",
-        "extra"
-      ],
-      "before_bytes": 115,
-      "after_bytes": 81
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_language"
     },
     {
-      "workspace": "prefs_review",
-      "reader": "alice",
-      "query": 1,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "b"
+      ],
+      "after_bytes": 35,
+      "before": [
+        "b"
+      ],
+      "before_bytes": 35,
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_language"
+    },
+    {
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 103,
       "before": [
         "a",
         "extra",
         "b"
-      ],
-      "after": [
-        "a",
-        "extra"
       ],
       "before_bytes": 152,
-      "after_bytes": 103
+      "hide": "b",
+      "prefer": "a",
+      "query": 1,
+      "reader": "alice",
+      "workspace": "prefs_review"
     },
     {
-      "workspace": "prefs_review",
-      "reader": "alice",
-      "query": 2,
-      "prefer": "a",
-      "hide": "b",
+      "after": [
+        "a",
+        "extra"
+      ],
+      "after_bytes": 103,
       "before": [
         "b",
         "extra",
         "a"
       ],
-      "after": [
-        "a",
-        "extra"
-      ],
       "before_bytes": 152,
-      "after_bytes": 103
+      "hide": "b",
+      "prefer": "a",
+      "query": 2,
+      "reader": "alice",
+      "workspace": "prefs_review"
     },
     {
-      "workspace": "prefs_review",
-      "reader": "bob",
-      "query": 1,
-      "prefer": "b",
-      "hide": "a",
+      "after": [
+        "b",
+        "extra"
+      ],
+      "after_bytes": 105,
       "before": [
         "a",
         "extra",
         "b"
       ],
+      "before_bytes": 152,
+      "hide": "a",
+      "prefer": "b",
+      "query": 1,
+      "reader": "bob",
+      "workspace": "prefs_review"
+    },
+    {
       "after": [
         "b",
         "extra"
       ],
-      "before_bytes": 152,
-      "after_bytes": 105
-    },
-    {
-      "workspace": "prefs_review",
-      "reader": "bob",
-      "query": 2,
-      "prefer": "b",
-      "hide": "a",
+      "after_bytes": 105,
       "before": [
         "b",
         "extra",
         "a"
       ],
-      "after": [
-        "b",
-        "extra"
-      ],
       "before_bytes": 152,
-      "after_bytes": 105
+      "hide": "a",
+      "prefer": "b",
+      "query": 2,
+      "reader": "bob",
+      "workspace": "prefs_review"
     }
-  ]
+  ],
+  "gate_failures": [],
+  "mem0_calls": 160,
+  "method": "Synthetic opposing reader choices applied directly to three matched shared notes per workspace. Same probes before and after reopening storage and the ranker. No provider calls, fitted weights or private user data.",
+  "paired_queries": 32,
+  "passed": true,
+  "policy": "careful-3",
+  "reset_checks": 32,
+  "suite": "personal_feedback_v1",
+  "unaffected_job_checks": 32,
+  "unaffected_other_reader_checks": 32,
+  "workspaces": 8
 }

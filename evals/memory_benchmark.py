@@ -23,14 +23,14 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v7 import HOLDOUT, TUNING
+from evals.memory_cases_v8 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, GROUNDED, POLICIES, PRECISE, RecallPolicy
+from threadkeep_runtime.memory import BASELINE, GROUNDED, POLICIES, PRECISE, SELECTIVE, RecallPolicy
 
-SUITE = "memory_alignment_v7"
+SUITE = "memory_alignment_v8"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated phrasing controls. Never pool them with the held-out
@@ -266,12 +266,15 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
     original = evaluate(rows, BASELINE)
     prior = evaluate(rows, PRECISE)
     grounded = evaluate(rows, GROUNDED)
+    selective = evaluate(rows, SELECTIVE)
     return {
         "hybrid": original.summary(),
         "precise": prior.summary(),
         "precise_regressions": regressions(original, prior),
         "grounded": grounded.summary(),
         "grounded_regressions": regressions(original, grounded),
+        "selective": selective.summary(),
+        "selective_regressions": regressions(original, selective),
         "challenger_regressions": regressions(original, challenger),
     }
 

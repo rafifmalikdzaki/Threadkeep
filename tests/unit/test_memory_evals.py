@@ -13,6 +13,7 @@ from evals import memory_cases_v3 as v3
 from evals import memory_cases_v4 as v4
 from evals import memory_cases_v5 as v5
 from evals import memory_cases_v6 as v6
+from evals import memory_cases_v7 as v7
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -20,17 +21,18 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "d401b6b6895d1779dd216f2718a0d0d04b24da05bc0d7f862f5484461ae610d0"
+        suite.validate_split() == "7cadd48ef36d0b0bb259f4444d2d381b45072210b207e4ddfde05bcef31de71b"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
     assert v4.TUNING == v3.TUNING + v3.HOLDOUT
     assert v5.TUNING == v4.TUNING + v4.HOLDOUT
     assert v6.TUNING == v5.TUNING + v5.HOLDOUT
-    assert suite.TUNING == v6.TUNING + v6.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 616
+    assert v7.TUNING == v6.TUNING + v6.HOLDOUT
+    assert suite.TUNING == v7.TUNING + v7.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 760
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 144
-    assert sum(len(space.queries) for space in suite.STRESS) == 2464
+    assert sum(len(space.queries) for space in suite.STRESS) == 3040
     assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 576
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
@@ -134,7 +136,7 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v6.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v7.json").read_text())
     current = json.loads(REPORT.read_text())
     old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
     for before, after in zip(old, current["tuning"]["cases"], strict=True):

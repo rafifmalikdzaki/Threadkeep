@@ -39,7 +39,19 @@ _MEASURE = re.compile(
 )
 
 
-def incompatible(question: str, note: MemoryRecord, margin: int) -> bool:
+# An elapsed interval may be defined by an event alone ("on receipt").
+# Counts are different, but even a count can be qualitative or unbounded.
+_COUNT = re.compile(r"\b(?:how many|berapa jumlah)\b", re.I)
+_OPEN_COUNT = re.compile(
+    r"\b(?:any|either|neither|each|everyone|nobody|limited|variable|unbounded|uncapped"
+    r"|multiple|flexible|seluruh|semua|bebas|terbatas)\b",
+    re.I,
+)
+
+
+def incompatible(
+    question: str, note: MemoryRecord, margin: int, *, protect_implicit: bool = False
+) -> bool:
     """A veto only. Never let an intent match add a result or change its scope."""
     if question.count("?") != 1:
         return False
@@ -47,6 +59,10 @@ def incompatible(question: str, note: MemoryRecord, margin: int) -> bool:
     request = re.split(r"[.!]\s+|[\r\n]+", question.split("?")[0])[-1]
     if _PERSONAL.search(request):
         return note.scope == "tenant" and not _PREFERENCE.search(note.content)
+    # Don't overrule strong retrieval evidence on the basis of a missing
+    # number alone for duration, frequency, price, or distance questions.
+    if protect_implicit and (not _COUNT.search(request) or _OPEN_COUNT.search(note.content)):
+        return False
     return (
         margin < 0 and _QUANTITY.search(request) is not None and not _MEASURE.search(note.content)
     )

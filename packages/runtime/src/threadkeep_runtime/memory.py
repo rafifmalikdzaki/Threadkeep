@@ -71,6 +71,7 @@ Mode = Literal[
     "precise",
     "grounded",
     "selective",
+    "careful",
 ]
 
 
@@ -87,7 +88,7 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in ("precise", "grounded", "selective")
+        return self.mode in ("precise", "grounded", "selective", "careful")
 
     @property
     def uses_scores(self) -> bool:
@@ -112,6 +113,8 @@ GROUNDED = RecallPolicy("grounded", 3)
 POLICIES[GROUNDED.name] = GROUNDED
 SELECTIVE = RecallPolicy("selective", 3)
 POLICIES[SELECTIVE.name] = SELECTIVE
+CAREFUL = RecallPolicy("careful", 3)
+POLICIES[CAREFUL.name] = CAREFUL
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -164,19 +167,20 @@ class Support:
         # to veto a leader or restore an otherwise unsupported candidate.
         if margin >= 5_000:
             return True
-        if policy in (GROUNDED, SELECTIVE) and incompatible(self.query, note, margin):
-            return False
         whole = self.views[0]
-        if policy == SELECTIVE:
-            # An extractive reader can mistake an implicit or conditional
-            # answer for no answer. Preserve independently corroborated
-            # leaders unless there was a concrete mismatch above.
-            leads_keyword = lexical[:1] == [key]
-            leads_semantic = next(iter(whole), None) == key
-            if (leads_keyword and leads_semantic) or (
-                (leads_keyword or leads_semantic) and whole.get(key, 0) >= 700
-            ):
-                return True
+        leads_keyword = lexical[:1] == [key]
+        leads_semantic = next(iter(whole), None) == key
+        strong = (leads_keyword and leads_semantic) or (
+            (leads_keyword or leads_semantic) and whole.get(key, 0) >= 700
+        )
+        # Implicit answers may have no extractable span. Preserve independent
+        # agreement and leading paraphrases unless a specific fact is missing.
+        if policy == CAREFUL and (strong or leads_semantic):
+            return not incompatible(self.query, note, margin, protect_implicit=True)
+        if policy != PRECISE and incompatible(self.query, note, margin):
+            return False
+        if policy == SELECTIVE and strong:
+            return True
         if margin < -10_000:
             return False
         if policy == PRECISE:
@@ -190,7 +194,7 @@ class Support:
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (policy == SELECTIVE or len(self.views) > 1)
+            and (policy in (SELECTIVE, CAREFUL) or len(self.views) > 1)
             and (margin == best or (key in whole and max(whole.values()) - whole[key] <= 25))
         ):
             return True
@@ -210,7 +214,7 @@ class Support:
                 word
                 for word in terms
                 if any(c.isdigit() for c in word)
-                or (policy == SELECTIVE and ("." in word or "_" in word))
+                or (policy in (SELECTIVE, CAREFUL) and ("." in word or "_" in word))
             }
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
