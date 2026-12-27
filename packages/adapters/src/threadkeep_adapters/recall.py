@@ -67,6 +67,23 @@ def _parse_answers(raw: object, count: int) -> list[int] | None:
     return raw
 
 
+def ranker_environment(state: Path) -> dict[str, str]:
+    """Identical isolated environment for live lookup and offline cost measurements."""
+    return {
+        "HOME": str(state),
+        "MEM0_DIR": str(state),
+        "MEM0_TELEMETRY": "false",
+        "HF_HOME": str(state / "huggingface"),
+        "FASTEMBED_CACHE_PATH": str(state / "models"),
+        "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
+        "HF_HUB_DISABLE_TELEMETRY": "1",
+        "HF_HUB_OFFLINE": "1",
+        "TOKENIZERS_PARALLELISM": "false",
+        "OMP_NUM_THREADS": "2",
+        "OPENBLAS_NUM_THREADS": "1",
+    }
+
+
 class LocalRanker:
     """A lazily started local child. No listener, inherited API keys, or persistent index."""
 
@@ -94,19 +111,7 @@ class LocalRanker:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             cwd=state,
-            env={
-                "HOME": str(state),
-                "MEM0_DIR": str(state),
-                "MEM0_TELEMETRY": "false",
-                "HF_HOME": str(state / "huggingface"),
-                "FASTEMBED_CACHE_PATH": str(state / "models"),
-                "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
-                "HF_HUB_DISABLE_TELEMETRY": "1",
-                "HF_HUB_OFFLINE": "1",
-                "TOKENIZERS_PARALLELISM": "false",
-                "OMP_NUM_THREADS": "2",
-                "OPENBLAS_NUM_THREADS": "1",
-            },
+            env=ranker_environment(state),
         )
 
     async def close(self) -> None:

@@ -458,3 +458,24 @@ async def test_reader_only_sees_short_redacted_candidates_and_deletion_wins(monk
         latest = await recall.prompt(**args)
         assert latest.policy == "hybrid-3"
         assert len(latest.items) == 3 and deleted_id not in {n.memory_id for n in latest.items}
+
+
+def test_ranker_environment_never_inherits_service_configuration(monkeypatch, tmp_path):
+    from threadkeep_adapters.recall import ranker_environment
+
+    for variable in (
+        "THREADKEEP_DATABASE_URL",
+        "THREADKEEP_MEMORY_POLICY",
+        "HF_TOKEN",
+        "GEMINI_API_KEY",
+        "MISTRAL_API_KEY",
+        "OPENAI_API_KEY",
+        "MEM0_API_KEY",
+        "PYTHONPATH",
+    ):
+        monkeypatch.setenv(variable, "parent-only")
+    env = ranker_environment(tmp_path)
+    assert "parent-only" not in env.values()
+    assert env["MEM0_TELEMETRY"] == "false"
+    assert env["HF_HUB_OFFLINE"] == env["HF_HUB_DISABLE_IMPLICIT_TOKEN"] == "1"
+    assert env["MEM0_DIR"] == env["HOME"] == str(tmp_path)
