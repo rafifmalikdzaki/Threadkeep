@@ -5,6 +5,8 @@ export interface RuntimeInfo {
   auth_mode: string;
   model_provider: string;
   model_name: string;
+  mistral_configured: boolean;
+  mistral_model: string;
   gemini_configured: boolean;
   gemini_model: string;
   gemini_thinking_level: string;
@@ -126,8 +128,15 @@ export class ThreadkeepClient {
     return this.request<{ token: string }>(`/v1/dev/token?${q.toString()}`, { method: "POST" });
   }
 
-  async probeGemini(): Promise<{ ok: boolean; model: string; detail: string }> {
-    return this.request("/v1/runtime/probe-model", {
+  async probeModel(
+    provider?: "mistral" | "gemini",
+    model?: string,
+  ): Promise<{ ok: boolean; provider: string; model: string; detail: string }> {
+    const q = new URLSearchParams();
+    if (provider) q.set("provider", provider);
+    if (model) q.set("model", model);
+    const suffix = q.toString() ? `?${q.toString()}` : "";
+    return this.request(`/v1/runtime/probe-model${suffix}`, {
       method: "POST",
       headers: this.headers(),
     });

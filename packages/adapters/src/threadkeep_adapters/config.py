@@ -45,6 +45,9 @@ class ThreadkeepSettings:
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3-flash-preview"
     gemini_thinking_level: str = "low"
+    mistral_api_key: str = ""
+    mistral_model: str = "mistral-5-flash"
+    mistral_base_url: str = "https://api.mistral.ai/v1"
 
     artifact_backend: str = "local"
     artifact_dir: Path = Path(".threadkeep-data/artifacts")
@@ -84,7 +87,13 @@ class ThreadkeepSettings:
         dests = frozenset(d.strip() for d in dests_raw.split(",") if d.strip())
         provider = os.environ.get("THREADKEEP_MODEL_PROVIDER", "fixture")
         gemini_model = os.environ.get("THREADKEEP_GEMINI_MODEL", "gemini-3-flash-preview")
-        default_model = gemini_model if provider == "gemini" else "fixture-deterministic-v1"
+        mistral_model = os.environ.get("THREADKEEP_MISTRAL_MODEL", "mistral-5-flash")
+        if provider == "mistral":
+            default_model = mistral_model
+        elif provider == "gemini":
+            default_model = gemini_model
+        else:
+            default_model = "fixture-deterministic-v1"
         settings = cls(
             env=os.environ.get("THREADKEEP_ENV", "development"),
             auth_mode=os.environ.get("THREADKEEP_AUTH_MODE", "local_dev"),
@@ -111,6 +120,11 @@ class ThreadkeepSettings:
             gemini_api_key=os.environ.get("GEMINI_API_KEY", ""),
             gemini_model=gemini_model,
             gemini_thinking_level=os.environ.get("THREADKEEP_GEMINI_THINKING_LEVEL", "low"),
+            mistral_api_key=os.environ.get("MISTRAL_API_KEY") or os.environ.get("MISTRAL_API", ""),
+            mistral_model=mistral_model,
+            mistral_base_url=os.environ.get(
+                "THREADKEEP_MISTRAL_BASE_URL", "https://api.mistral.ai/v1"
+            ),
             artifact_backend=os.environ.get("THREADKEEP_ARTIFACT_BACKEND", "local"),
             artifact_dir=Path(
                 os.environ.get("THREADKEEP_ARTIFACT_DIR", ".threadkeep-data/artifacts")

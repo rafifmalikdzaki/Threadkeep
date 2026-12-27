@@ -322,6 +322,97 @@ class PydanticAIGeminiModelAdapter:
         )
 
 
+class PydanticAIMistralModelAdapter:
+    """Narrow typed Pydantic AI adapter for Mistral API (`mistral-5-flash`, `mistral-5-nano`).
+
+    Uses Mistral's OpenAI-compatible API endpoint with `MISTRAL_API_KEY` or `MISTRAL_API` from `.env`.
+    Autonomous tool execution is strictly disabled (`tools=[]`).
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model_name: str = "mistral-5-flash",
+        base_url: str = "https://api.mistral.ai/v1",
+        max_repair_attempts: int = 2,
+    ) -> None:
+        if not api_key or not api_key.strip():
+            raise ValueError(
+                "MISTRAL_API_KEY (or MISTRAL_API) is required for PydanticAIMistralModelAdapter"
+            )
+        self._api_key = api_key
+        self.model_name = model_name
+        self.base_url = base_url
+        self.max_repair_attempts = max_repair_attempts
+
+    async def probe_structured_output(self) -> tuple[bool, str]:
+        """Verify live Mistral structured-output support before enabling for jobs."""
+        probe_req = ModelTurnRequest(
+            tenant_id="probe",
+            job_id="probe",
+            decision_id="probe",
+            system_prompt=(
+                "Return a schema-valid CompleteDecision JSON with summary='ok', "
+                "evidence_refs=['probe'], reason='structured output probe'."
+            ),
+            user_context="Structured output capability probe.",
+            max_output_tokens=256,
+            model_name=self.model_name,
+            prompt_version="probe",
+        )
+        try:
+            resp = await self.decide(probe_req)
+            return (
+                True,
+                f"Verified {resp.model_version} -> {resp.decision.kind} (tokens={resp.input_tokens}+{resp.output_tokens})",
+            )
+        except Exception as exc:
+            return False, f"Probe failed: {exc}"
+
+    async def decide(self, request: ModelTurnRequest) -> ModelTurnResponse:
+        from pydantic_ai import Agent
+        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.providers.openai import OpenAIProvider
+
+        provider = OpenAIProvider(base_url=self.base_url, api_key=self._api_key)
+        model = OpenAIChatModel(self.model_name, provider=provider)
+        output_schema: Any = Decision
+
+        agent: Agent[None, Any] = Agent(
+            model=model,
+            output_type=output_schema,
+            system_prompt=request.system_prompt,
+            retries=self.max_repair_attempts,
+            tools=[],
+        )
+        result = await agent.run(
+            request.user_context,
+            model_settings={"max_tokens": request.max_output_tokens},
+        )
+        validated = DECISION_ADAPTER.validate_python(result.output)
+        usage = result.usage
+        in_tok = int(usage.input_tokens or estimate_tokens(request.user_context))
+        out_tok = int(usage.output_tokens or estimate_tokens(validated.model_dump_json()))
+
+        # Conservative low-cost Flash/Nano estimate
+        in_rate = Decimal("0.15") if "nano" in self.model_name else Decimal("0.30")
+        out_rate = Decimal("0.60") if "nano" in self.model_name else Decimal("1.20")
+        cost = (
+            (Decimal(in_tok) / Decimal(1_000_000)) * in_rate
+            + (Decimal(out_tok) / Decimal(1_000_000)) * out_rate
+        ).quantize(Decimal("0.000001"))
+
+        return ModelTurnResponse(
+            decision=validated,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            estimated_cost_usd=cost,
+            model_version=self.model_name,
+            raw_repair_attempts=0,
+        )
+
+
 def validate_or_repair_raw_decision(raw_json: str) -> Decision:
     """Validate raw model JSON against the strict discriminated Decision union."""
     try:

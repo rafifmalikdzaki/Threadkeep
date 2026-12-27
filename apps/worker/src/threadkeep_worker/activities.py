@@ -15,6 +15,7 @@ from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.model import (
     DeterministicFixtureModelAdapter,
     PydanticAIGeminiModelAdapter,
+    PydanticAIMistralModelAdapter,
     PydanticAIOpenAIModelAdapter,
 )
 from threadkeep_adapters.providers import (
@@ -519,6 +520,12 @@ class ThreadkeepActivities:
 
 
 def build_model_adapter(settings: ThreadkeepSettings) -> ModelPort:
+    if settings.model_provider == "mistral" and settings.mistral_api_key:
+        return PydanticAIMistralModelAdapter(
+            api_key=settings.mistral_api_key,
+            model_name=settings.mistral_model,
+            base_url=settings.mistral_base_url,
+        )
     if settings.model_provider == "gemini" and settings.gemini_api_key:
         return PydanticAIGeminiModelAdapter(
             api_key=settings.gemini_api_key,

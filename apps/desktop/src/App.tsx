@@ -217,12 +217,15 @@ export function App() {
     }
   };
 
-  const handleProbeGemini = async () => {
+  const [probeTarget, setProbeTarget] = useState<string>("mistral:mistral-5-flash");
+
+  const handleProbeModel = async () => {
     if (!token) return;
+    const [prov, mod] = probeTarget.split(":") as ["mistral" | "gemini", string];
     setBusy(true);
-    setProbeMsg("Testing Gemini structured-output probe...");
+    setProbeMsg(`Testing ${mod} structured-output probe...`);
     try {
-      const res = await client.probeGemini();
+      const res = await client.probeModel(prov, mod);
       setProbeMsg(res.ok ? `OK: ${res.detail}` : `Failed: ${res.detail}`);
     } catch (err) {
       setProbeMsg(`Error: ${err instanceof Error ? err.message : String(err)}`);
@@ -239,9 +242,7 @@ export function App() {
         <div className="brand">
           <h1>Threadkeep</h1>
           <span>
-            {runtime
-              ? `${runtime.model_provider} · ${runtime.model_name} (thinking=${runtime.gemini_thinking_level})`
-              : "Operator Workbench"}
+            {runtime ? `${runtime.model_provider} · ${runtime.model_name}` : "Operator Workbench"}
           </span>
         </div>
         <div className="controls">
@@ -260,13 +261,23 @@ export function App() {
           <button className="btn btn-primary" onClick={connectLocalDev} disabled={busy}>
             {token ? "Reconnect" : "Connect"}
           </button>
+          <select
+            aria-label="Model Probe Target"
+            value={probeTarget}
+            onChange={(e) => setProbeTarget(e.target.value)}
+            className="btn"
+          >
+            <option value="mistral:mistral-5-flash">mistral-5-flash</option>
+            <option value="mistral:mistral-5-nano">mistral-5-nano</option>
+            <option value="gemini:gemini-3-flash-preview">gemini-3-flash-preview</option>
+          </select>
           <button
             className="btn"
-            onClick={handleProbeGemini}
+            onClick={handleProbeModel}
             disabled={busy || !token}
-            title="Verify Gemini API structured-output capability using GEMINI_API_KEY in .env"
+            title="Verify live structured-output capability using API key in .env"
           >
-            Probe Gemini
+            Probe Model
           </button>
         </div>
       </header>

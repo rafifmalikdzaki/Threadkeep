@@ -8,6 +8,7 @@ from threadkeep_adapters.model import (
     DeterministicFixtureModelAdapter,
     MalformedModelOutputError,
     PydanticAIGeminiModelAdapter,
+    PydanticAIMistralModelAdapter,
     PydanticAIOpenAIModelAdapter,
     validate_or_repair_raw_decision,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "OptimisticConcurrencyError",
     "ProviderFaultConfig",
     "PydanticAIGeminiModelAdapter",
+    "PydanticAIMistralModelAdapter",
     "PydanticAIOpenAIModelAdapter",
     "S3ArtifactStore",
     "SimulatedLostResponseError",

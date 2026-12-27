@@ -21,7 +21,10 @@ from threadkeep_adapters.artifacts import LocalArtifactStore
 from threadkeep_adapters.auth import Authenticator, AuthError
 from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.db import Database
-from threadkeep_adapters.model import PydanticAIGeminiModelAdapter
+from threadkeep_adapters.model import (
+    PydanticAIGeminiModelAdapter,
+    PydanticAIMistralModelAdapter,
+)
 from threadkeep_adapters.providers import MockIdempotentInboxProvider
 from threadkeep_adapters.repositories import (
     ApprovalConflictError,
@@ -158,11 +161,18 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
     @app.get("/v1/runtime/info")
     async def runtime_info() -> dict[str, Any]:
+        active_model = cfg.model_name
+        if cfg.model_provider == "mistral":
+            active_model = cfg.mistral_model
+        elif cfg.model_provider == "gemini":
+            active_model = cfg.gemini_model
         return {
             "env": cfg.env,
             "auth_mode": cfg.auth_mode,
             "model_provider": cfg.model_provider,
-            "model_name": cfg.gemini_model if cfg.model_provider == "gemini" else cfg.model_name,
+            "model_name": active_model,
+            "mistral_configured": bool(cfg.mistral_api_key),
+            "mistral_model": cfg.mistral_model,
             "gemini_configured": bool(cfg.gemini_api_key),
             "gemini_model": cfg.gemini_model,
             "gemini_thinking_level": cfg.gemini_thinking_level,
@@ -172,25 +182,51 @@ def create_app(settings: ThreadkeepSettings | None = None) -> FastAPI:
 
     @app.post("/v1/runtime/probe-model")
     async def probe_model(
+        provider: str | None = Query(default=None),
+        model: str | None = Query(default=None),
         _: Principal = Depends(require_scope("jobs:read")),
     ) -> dict[str, Any]:
+        target_provider = (
+            provider
+            or (cfg.model_provider if cfg.model_provider in {"mistral", "gemini"} else None)
+            or ("mistral" if cfg.mistral_api_key else "gemini")
+        )
+
+        if target_provider == "mistral":
+            target_model = model or cfg.mistral_model
+            if not cfg.mistral_api_key:
+                return {
+                    "ok": False,
+                    "provider": "mistral",
+                    "model": target_model,
+                    "detail": "MISTRAL_API_KEY / MISTRAL_API is not configured in .env",
+                }
+            m_adapter = PydanticAIMistralModelAdapter(
+                api_key=cfg.mistral_api_key,
+                model_name=target_model,
+                base_url=cfg.mistral_base_url,
+            )
+            ok, detail = await m_adapter.probe_structured_output()
+            return {"ok": ok, "provider": "mistral", "model": target_model, "detail": detail}
+
+        target_model = model or cfg.gemini_model
         if not cfg.gemini_api_key:
             return {
                 "ok": False,
                 "provider": "gemini",
-                "model": cfg.gemini_model,
+                "model": target_model,
                 "detail": "GEMINI_API_KEY is not configured in .env",
             }
-        adapter = PydanticAIGeminiModelAdapter(
+        g_adapter = PydanticAIGeminiModelAdapter(
             api_key=cfg.gemini_api_key,
-            model_name=cfg.gemini_model,
+            model_name=target_model,
             thinking_level=cfg.gemini_thinking_level,
         )
-        ok, detail = await adapter.probe_structured_output()
+        ok, detail = await g_adapter.probe_structured_output()
         return {
             "ok": ok,
             "provider": "gemini",
-            "model": cfg.gemini_model,
+            "model": target_model,
             "thinking_level": cfg.gemini_thinking_level,
             "detail": detail,
         }
