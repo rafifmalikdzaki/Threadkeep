@@ -337,3 +337,61 @@ def test_development_variants_cannot_be_reserved_as_fresh_questions(monkeypatch,
     monkeypatch.setattr(suite, "HOLDOUT", (test,))
     with pytest.raises(ValueError, match="Partitions overlap"):
         suite.validate_split()
+
+
+async def test_parallel_rankers_preserve_input_order_and_do_not_share_a_session(monkeypatch):
+    import asyncio
+
+    group = suite.HOLDOUT[:3]
+    wait_for_second = asyncio.Event()
+    busy = set()
+    completed = []
+
+    async def batch(space, engine, ranker):
+        assert engine not in busy
+        busy.add(engine)
+        if space is group[0]:
+            await wait_for_second.wait()
+        else:
+            wait_for_second.set()
+        completed.append(space.name)
+        busy.remove(engine)
+        return [space.name for _ in space.queries]
+
+    monkeypatch.setattr(suite, "_workspace", batch)
+    sessions = [(object(), object()) for _ in range(2)]
+    result = await asyncio.wait_for(suite._collect(group, sessions, phase="Test"), timeout=3)
+    assert completed[0] == group[1].name and not busy
+    assert result == [space.name for space in group for _ in space.queries]
+
+
+async def test_incomplete_parallel_evaluation_aborts_all_workers(monkeypatch):
+    import asyncio
+
+    stopped = asyncio.Event()
+    running = asyncio.Event()
+    group = suite.HOLDOUT[:2]
+
+    async def batch(space, engine, ranker):
+        if space is group[1]:
+            await running.wait()
+            raise ValueError("No reader scores")
+        try:
+            running.set()
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(suite, "_workspace", batch)
+    sessions = [(object(), object()) for _ in range(2)]
+    with pytest.raises(ExceptionGroup) as raised:
+        await asyncio.wait_for(suite._collect(group, sessions, phase="Test"), timeout=3)
+    assert raised.value.subgroup(ValueError) and stopped.is_set()
+
+
+@pytest.mark.parametrize("value", [0, 5])
+async def test_alignment_worker_limits_are_checked_before_connecting(value):
+    from threadkeep_adapters import ThreadkeepSettings
+
+    with pytest.raises(ValueError, match="one to four"):
+        await suite.run(ThreadkeepSettings(), workers=value)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -257,34 +258,62 @@ async def _seed(repo: ThreadkeepRepository, space: Workspace) -> None:
                 raise ValueError("PostgreSQL visibility control failed")
 
 
-async def _collect(
-    group: tuple[Workspace, ...], engine: MemoryRecall, ranker: AuditedRanker | None, *, phase: str
+type Session = tuple[MemoryRecall, AuditedRanker | None]
+
+
+async def _workspace(
+    space: Workspace, engine: MemoryRecall, ranker: AuditedRanker | None
 ) -> list[Example]:
     samples = []
-    total = sum(len(w.queries) for w in group)
-    for completed, space in enumerate(group, start=1):
-        await _seed(engine.repo, space)
-        for index, (task, query, relevant) in enumerate(space.queries):
-            allowed = space.shared if task == "job" else space.shared | space.private
-            if ranker:
-                ranker.allowed = set(allowed.values())
-            pool = await engine.rankings(
-                tenant_id=space.name, principal_id="reader", query=query, shared_only=task == "job"
-            )
-            if pool.backend != ("mem0" if ranker else "postgres"):
-                raise ValueError("Backend mismatch")
-            if ranker and (pool.support is None or pool.support.answers is None):
-                raise ValueError("Incomplete answerability evidence")
-            if any(
-                n.tenant_id != space.name or allowed.get(n.memory_id) != n.content
-                for n in pool.notes.values()
-            ):
-                raise ValueError("Unauthorized match")
-            samples.append(Example(f"{space.name}-{index + 1}", task, relevant, pool))
-        if completed % 8 == 0 or completed == len(group):
-            # Keep standard output machine-readable. Never log query or note text.
-            print(f"{phase} · {len(samples)}/{total} questions", file=sys.stderr, flush=True)
+    await _seed(engine.repo, space)
+    for index, (task, query, relevant) in enumerate(space.queries):
+        allowed = space.shared if task == "job" else space.shared | space.private
+        if ranker:
+            ranker.allowed = set(allowed.values())
+        pool = await engine.rankings(
+            tenant_id=space.name, principal_id="reader", query=query, shared_only=task == "job"
+        )
+        if pool.backend != ("mem0" if ranker else "postgres"):
+            raise ValueError("Backend mismatch")
+        if ranker and (pool.support is None or pool.support.answers is None):
+            raise ValueError("Incomplete answerability evidence")
+        if any(
+            n.tenant_id != space.name or allowed.get(n.memory_id) != n.content
+            for n in pool.notes.values()
+        ):
+            raise ValueError("Unauthorized match")
+        samples.append(Example(f"{space.name}-{index + 1}", task, relevant, pool))
     return samples
+
+
+async def _collect(
+    group: tuple[Workspace, ...], sessions: list[Session], *, phase: str
+) -> list[Example]:
+    """One isolated child per worker. Preserve the frozen order regardless of completion."""
+    batches: list[list[Example]] = [[] for _ in group]
+    remaining = iter(enumerate(group))
+    total = sum(len(space.queries) for space in group)
+    completed = questions = 0
+
+    async def consume(session: Session) -> None:
+        nonlocal completed, questions
+        for index, space in remaining:
+            batch = await _workspace(space, *session)
+            batches[index] = batch
+            completed += 1
+            questions += len(batch)
+            if completed % 8 == 0 or completed == len(group):
+                print(f"{phase} · {questions}/{total} questions", file=sys.stderr, flush=True)
+
+    if len(sessions) == 1:
+        await consume(sessions[0])
+    else:
+        async with asyncio.TaskGroup() as tasks:
+            for session in sessions:
+                tasks.create_task(consume(session))
+    if completed != len(group) or questions != total:
+        raise ValueError("Incomplete workspace evaluation")
+    return [row for batch in batches for row in batch]
 
 
 def _views(row: Example) -> list[list[list[str | int]]]:
@@ -410,16 +439,24 @@ def retrieval_gates(
     return gates
 
 
-async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> dict[str, Any]:
+async def run(
+    settings: ThreadkeepSettings, active: RecallPolicy = BASELINE, *, workers: int = 1
+) -> dict[str, Any]:
+    if workers not in range(1, 5) or (not settings.enable_mem0 and workers != 1):
+        raise ValueError("Use one to four workers for local Mem0 evaluations, one for SQL")
     fingerprint = validate_split()
     safety = evaluate_alignment()
     db = Database(settings.database_url)
     repo = ThreadkeepRepository(db)
     # Collect the full evidence once, including reader checks for questions
     # without punctuation. Earlier policies ignore those extra scores.
-    engine = MemoryRecall(repo, replace(settings, memory_policy=BALANCED))
-    ranker = AuditedRanker() if settings.enable_mem0 else None
-    engine.ranker = ranker
+    rankers = [AuditedRanker() for _ in range(workers)] if settings.enable_mem0 else []
+    sessions: list[Session] = []
+    for index in range(workers):
+        engine = MemoryRecall(repo, replace(settings, memory_policy=BALANCED))
+        child = rankers[index] if rankers else None
+        engine.ranker = child
+        sessions.append((engine, child))
     try:
         async with db.tenant_tx("control") as conn:
             if not await conn.scalar(
@@ -447,47 +484,46 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
                 created_at=now,
             )
         )
-        training = await _collect(TUNING, engine, ranker, phase="Development")
-        chosen, trace = fit(training, active) if ranker else (BASELINE, [])
+        training = await _collect(TUNING, sessions, phase="Development")
+        chosen, trace = fit(training, active) if rankers else (BASELINE, [])
         controls = (
-            await _collect(STRESS, engine, ranker, phase="Development variations") if ranker else []
+            await _collect(STRESS, sessions, phase="Development variations") if rankers else []
         )
-        stress = _stress_results(controls, active, chosen) if ranker else None
+        stress = _stress_results(controls, active, chosen) if rankers else None
         # Do not select another policy after observing held-out outcomes.
-        held = await _collect(HOLDOUT, engine, ranker, phase="Held-out")
+        held = await _collect(HOLDOUT, sessions, phase="Held-out")
         # Challenge the same finalist with conversational variants too. A
         # regression here blocks the release, even if the plain questions pass.
         framed = (
-            await _collect(HOLDOUT_STRESS, engine, ranker, phase="Held-out variations")
-            if ranker
-            else []
+            await _collect(HOLDOUT_STRESS, sessions, phase="Held-out variations") if rankers else []
         )
-        framed_validation = _stress_results(framed, active, chosen) if ranker else None
-        if ranker and ranker.calls != len(training) + len(controls) + len(held) + len(framed):
+        framed_validation = _stress_results(framed, active, chosen) if rankers else None
+        calls = sum(child.calls for child in rankers)
+        if rankers and calls != len(training) + len(controls) + len(held) + len(framed):
             raise ValueError("Incomplete Mem0 run")
         tuning = _results(training, active, chosen)
         validation = _results(held, active, chosen)
         gates = list(safety["gate_failures"])
-        if not ranker:
+        if not rankers:
             gates.append("postgres_only")
         gates += retrieval_gates(active, chosen, tuning, stress, validation, framed_validation)
         return {
             "suite": SUITE,
-            "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
-            "answer_reader": READER if ranker else None,
-            "checked_snippets": ranker.checked_snippets if ranker else 0,
-            "semantic_engine": "mem0ai==2.2.1" if ranker else None,
-            "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
+            "encoder": "BAAI/bge-small-en-v1.5" if rankers else None,
+            "answer_reader": READER if rankers else None,
+            "checked_snippets": sum(child.checked_snippets for child in rankers),
+            "semantic_engine": "mem0ai==2.2.1" if rankers else None,
+            "ranker_and_lock_sha256": ranker_fingerprint() if rankers else None,
             "dataset_sha256": fingerprint,
             "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Answers are per-snippet extractive span margins in thousandths of a logit, saturated at +/-100 logits. No generated text. Snippet bytes exclude prompt framing. No provider inference.",
-            "backend": "mem0" if ranker else "postgres",
-            "mem0_calls": ranker.calls if ranker else 0,
-            "mem0_searches": ranker.searches if ranker else 0,
+            "backend": "mem0" if rankers else "postgres",
+            "mem0_calls": calls,
+            "mem0_searches": sum(child.searches for child in rankers),
             "alignment_checks": safety["sample_count"],
             "alignment_failures": safety["gate_failures"],
             "visibility_checks": 4
-            * (len(TUNING) + len(HOLDOUT) + (len(STRESS) + len(HOLDOUT_STRESS) if ranker else 0)),
-            "candidate_count": len(POLICIES) if ranker else 0,
+            * (len(TUNING) + len(HOLDOUT) + (len(STRESS) + len(HOLDOUT_STRESS) if rankers else 0)),
+            "candidate_count": len(POLICIES) if rankers else 0,
             "active": active.name,
             "challenger": chosen.name,
             "tuning_trials": trace,
@@ -499,5 +535,7 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
             "eligible": not gates,
         }
     finally:
-        await engine.close()
-        await db.close()
+        try:
+            await asyncio.gather(*(engine.close() for engine, _ in sessions))
+        finally:
+            await db.close()

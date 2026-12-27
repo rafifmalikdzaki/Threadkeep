@@ -96,14 +96,16 @@ def _persist(report: dict[str, Any], directory: Path) -> str:
     return digest
 
 
-def cycle(directory: Path, *, apply: bool = False, semantic: bool = True) -> dict[str, Any]:
+def cycle(
+    directory: Path, *, apply: bool = False, semantic: bool = True, workers: int = 1
+) -> dict[str, Any]:
     """Never read an input report for promotion. Re-evaluate the complete frozen suite."""
     if apply and not semantic:
         raise ValueError("Activation requires Mem0.")
     before = read_state(directory)
     with sandbox(semantic=semantic) as settings:
         current = before.active if semantic else BASELINE
-        report = asyncio.run(run(settings, current))
+        report = asyncio.run(run(settings, current, workers=workers))
         if semantic and not report["alignment_failures"]:
             check_record(report, before.active)
         elif not semantic:
@@ -180,7 +182,18 @@ def main() -> int:
         action="store_true",
         help="Include per-case IDs and the tuning trace on standard output.",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        choices=range(1, 5),
+        default=1,
+        help="One to four isolated local rankers for the main experiment. Defaults to one.",
+    )
     args = parser.parse_args()
+    if args.workers != 1 and (
+        args.feedback or args.replay or args.status or args.rollback or args.postgres_only
+    ):
+        parser.error("--workers only applies to full Mem0 runs")
     if args.replay:
         output = replay(include_ids=args.full)
     elif args.feedback:
@@ -198,7 +211,9 @@ def main() -> int:
         latest = read_evaluation(DIRECTORY)
         output["last_evaluation"] = latest.model_dump() if latest else None
     else:
-        output = cycle(DIRECTORY, apply=args.apply, semantic=not args.postgres_only)
+        output = cycle(
+            DIRECTORY, apply=args.apply, semantic=not args.postgres_only, workers=args.workers
+        )
         if not args.postgres_only:
             output["holdout_changes"] = paired_changes(
                 output["result"]["holdout"]["cases"], include_ids=args.full

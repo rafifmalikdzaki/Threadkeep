@@ -135,7 +135,7 @@ def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
 
     monkeypatch.setattr(align, "measure_feedback", feedback)
 
-    async def fresh(*_):
+    async def fresh(*_, **kwargs):
         return record
 
     monkeypatch.setattr(align, "run", fresh)
@@ -152,7 +152,7 @@ def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
 
 
 def test_only_a_fresh_winner_with_passing_feedback_can_activate(tmp_path, monkeypatch):
-    async def wins(settings, active):
+    async def wins(settings, active, *, workers):
         return _trial(lose_match=False)
 
     passed = False
@@ -253,7 +253,7 @@ def test_graceful_termination_unwinds_the_sandbox_without_promoting(tmp_path, mo
         finally:
             closed.append(True)
 
-    async def interrupted(*_):
+    async def interrupted(*_, **kwargs):
         align._terminate(signal.SIGTERM, None)
 
     monkeypatch.setattr(align, "sandbox", sandbox)
