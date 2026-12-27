@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 
 from evals import memory_benchmark as suite
+from evals import memory_cases as v1
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -14,10 +15,11 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "f5b05ec096bb9898d20b9797d7b12e41e89e203a6f41f705935ccc6a299d579c"
+        suite.validate_split() == "064cc4d5fb6b7df1c5fb248b87b1a795872e39167cac561526fff07571bae9b5"
     )
-    for group in [suite.TUNING, suite.HOLDOUT]:
-        assert sum(len(space.queries) for space in group) == 24
+    assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 72
+    assert sum(len(space.queries) for space in suite.HOLDOUT) == 64
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()

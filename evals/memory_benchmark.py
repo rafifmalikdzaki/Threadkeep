@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -21,7 +22,8 @@ from sqlalchemy import text
 
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, evaluate, fit, promotion_blocks
-from evals.memory_cases import HOLDOUT, TUNING, Workspace
+from evals.memory_cases import Workspace
+from evals.memory_cases_v2 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall
@@ -228,6 +230,13 @@ def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) ->
     }
 
 
+def ranker_fingerprint() -> str:
+    package = Path(__file__).resolve().parents[1] / "integrations/mem0"
+    return hashlib.sha256(
+        (package / "uv.lock").read_bytes() + (package / "rank.py").read_bytes()
+    ).hexdigest()
+
+
 async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> dict[str, Any]:
     fingerprint = validate_split()
     safety = evaluate_alignment()
@@ -279,7 +288,10 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         gates += ["tuning:" + x for x in tuning["blocks"]]
         gates += ["holdout:" + x for x in validation["blocks"]]
         return {
-            "suite": "memory_alignment_v1",
+            "suite": "memory_alignment_v2",
+            "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
+            "semantic_engine": "mem0ai==2.2.1" if ranker else None,
+            "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
             "dataset_sha256": fingerprint,
             "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One ranking per query. Snippet bytes exclude prompt framing. No provider inference.",
             "backend": "mem0" if ranker else "postgres",
