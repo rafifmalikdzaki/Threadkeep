@@ -65,3 +65,11 @@ Three sequential [harness](../../tests/load/run_benchmark.py) runs on 2026-12-27
 | 3 | 2.786 | 7.18 | 213.02 / 421.19 / 425.29 | 1253.72 / 1578.82 / 1621.97 | 222.32 |
 
 Only the first run met the provisional 250 ms ingress p95 target. The [raw reports](../../evals/reports/routing_local.json) also preserve a separate exploratory series (2.29, 7.15 and 7.32 jobs/s). Its first run picked up a backlog of unrelated synthetic requests in the test database, including already-closed jobs. The routing tests now remove their own pending outbox entries during teardown. The isolated series uses a separate database to avoid that confound.
+
+## Memory retrieval and alignment
+
+See the [benchmark protocol, raw results and promotion criteria](alignment.md). The release evaluation used PostgreSQL 16 with forced row security and local Mem0 OSS. On 80 held-out synthetic questions the built-in hybrid policy returned 87 of 89 relevant notes and 120 irrelevant ones. A guarded candidate trimmed 24 irrelevant hits but lost three useful notes. It failed promotion.
+
+The [paired reader test](../../evals/reports/feedback_mem0.json) made 160 local Mem0 calls. Explicit preferences put the preferred note first in 32 of 32 searches, up from 14. Snippet bytes dropped by 32.33% in that controlled experiment. The local SQL-only run also honored all reader preferences. Both use the same personal feedback rules.
+
+`./scripts/eval` runs the behavior checks and replays recorded rankings. `./scripts/align --postgres-only` measures SQL retrieval in a fresh database. `./scripts/align` repeats semantic ranking, policy search and feedback controls with the installed local encoder.

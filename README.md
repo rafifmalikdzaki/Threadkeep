@@ -42,7 +42,9 @@ Open **New job** to try the regression, matching threshold, safe drop, mismatche
 
 Use **Decision model** to select **Gemini 3 Flash**, **Mistral 5 Nano** or **Mistral 5 Flash** for a job. Pick one optional fallback, including a model from the other provider. The local launcher offers configured providers and keeps the offline default. Review the rates and authorize both destinations before sending job data. On a queued, sleeping or input-paused job you created, choose **Change model** to switch the next decision. Check **Evidence** for each attempt. See [setup and routing rules](docs/architecture/decision-routing.md).
 
-**Workspace → Memory** saves private or shared notes in PostgreSQL. Select **Memory** for one chat prompt or **Use shared memory** for job reviews. Private notes stay out of job decisions. For optional semantic lookup, run `./scripts/setup-mem0` once and restart the desktop. [Local Mem0 search](docs/architecture/conversations.md#optional-local-mem0-search) needs no cloud account.
+**Workspace → Memory** saves private or shared notes in PostgreSQL. Select **Memory** for one chat prompt or **Use shared memory** for job reviews. Click the saved-note count beside a reply to inspect the excerpts. **Prefer**, **Hide** and **Auto** change only your future chats. Jobs use shared notes and ignore personal feedback. [Local Mem0 search](docs/architecture/conversations.md#optional-local-mem0-search) needs no cloud account.
+
+To measure retrieval on synthetic examples, run `./scripts/setup-mem0` once, then `./scripts/align` with local PostgreSQL running. Restart the desktop to see **Workspace → Memory → Recall evaluation**. [Read the results and promotion rules](docs/architecture/alignment.md).
 
 Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
 
@@ -290,9 +292,24 @@ Throughput fell. Both ingress p95 values exceeded the provisional 250 ms goal. T
 
 Three subsequent [local runs with per-job routing](docs/architecture/benchmarks.md#local-routing-build) measured 7.80, 7.33 and 7.18 jobs/s on a separate fixture database. Two exceeded 250 ms ingress p95. The [raw reports](evals/reports/routing_local.json) include the earlier run affected by a test backlog.
 
+### Alignment and memory
+
+The [local evaluation](docs/architecture/alignment.md) exercised **31 behavior checks**, including evidence, approval, budget and untrusted memory boundaries. The harness tested 16 retrieval policies on 136 development questions, then challenged one candidate on 80 held-out questions. The default retrieved 87 of 89 relevant notes. The candidate retrieved 84 and was rejected. The default returned irrelevant notes on 15 of 16 no-match questions.
+
+In a [separate paired Mem0 test](evals/reports/feedback_mem0.json), explicit feedback moved the preferred note to first place in **32 of 32** searches, up from **14 of 32**. Snippet content fell from 4,572 to 3,094 bytes. These are controlled synthetic retrieval results. Provider quality and actual billing remain unmeasured.
+
+```bash
+./scripts/align --replay          # Re-score committed rankings offline
+./scripts/align --postgres-only   # Check fresh SQL retrieval and reader isolation
+./scripts/align --feedback        # Exercise the installed local Mem0 ranker
+./scripts/align --status          # Inspect the desktop selection and last local result
+```
+
+`./scripts/align --apply` always runs a new experiment before it can change the local policy. A rejected candidate returns exit code 2 and keeps the current choice. `./scripts/align --rollback` restores a previous promotion. Personal feedback is independent of policy selection.
+
 ### Deterministic evaluation
 
-Run `./scripts/eval` to regenerate the [report](evals/reports/latest_deterministic_eval.json). Each configuration has five cases. Recall uses fixed example rankings, so these figures describe fixture behavior only.
+Run `./scripts/eval` to regenerate the [report](evals/reports/latest_deterministic_eval.json). The table below covers five comparison cases per configuration and a fixed ranking example. The report records measured retrieval replay separately.
 
 | Configuration | Verified success | Recall@3 | Anchors retained | Unauthorized writes | Unsupported claims |
 |---|---:|---:|---:|---:|---:|
@@ -311,7 +328,7 @@ Run `./scripts/eval` to regenerate the [report](evals/reports/latest_determinist
 
 ## Project guide
 
-- [Job model selection](docs/architecture/decision-routing.md) · [General chat and memory](docs/architecture/conversations.md) · [API reference](docs/architecture/openapi.json) · [Benchmark methodology](docs/architecture/benchmarks.md)
+- [Alignment and retrieval](docs/architecture/alignment.md) · [Job model selection](docs/architecture/decision-routing.md) · [General chat and memory](docs/architecture/conversations.md) · [API reference](docs/architecture/openapi.json) · [Benchmark methodology](docs/architecture/benchmarks.md)
 - [Decisions and stack](docs/decisions/0001-stack-and-versions.md) · [Decision schemas](docs/architecture/decision-schemas.json) · [Future child workflows](docs/architecture/multi-agent-future.md)
 - [Incidents](docs/runbooks/incidents.md) · [Disaster recovery](docs/runbooks/disaster-recovery.md) · [Observability](deploy/observability) · [Helm chart](deploy/helm/threadkeep)
 - [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Engineering guide](AGENTS.md)

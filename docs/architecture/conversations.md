@@ -36,15 +36,28 @@ Save a message or reply with the bookmark control, or open **Workspace → Memor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../site/assets/memory-dark.png" />
-  <img src="../../site/assets/memory-light.png" alt="Workspace memory with one shared reporting note and one private preference for tables." width="100%" />
+  <img src="../../site/assets/memory-light.png" alt="Workspace memory shows per-reader feedback on private and shared release notes." width="100%" />
 </picture>
 
-- For a chat, choose **Memory** before sending. The control resets after each prompt. Matching private and shared snippets can go to the selected model. The answer shows how many notes it used. Exchanges that included notes stay visible to you and are omitted from subsequent provider history. The offline fixture can show matching snippets without using a provider.
+- For a chat, choose **Memory** before sending. The control resets after each prompt. Matching private and shared snippets can go to the selected model. Select the saved-note count beside a reply to inspect the excerpts and the retrieval backend. Exchanges that included notes stay visible to you and are omitted from subsequent provider history. The offline fixture can show matching snippets without using a provider.
 - For a job, enable **Use shared memory** in the [decision model picker](decision-routing.md). Only shared notes are eligible, including completion summaries saved by the workflow. The primary and any fallback may see them. A locally resolved decision skips retrieval.
 - A draft uses measurements you supply directly. The API rejects memory use for drafts. A note cannot grant approval, change the measured scores or prove that a report was delivered.
-- To forget a note you own, find it in **Workspace → Memory** and choose **Delete**. PostgreSQL clears the content and embedding and keeps an audit marker. Deletion removes it from future lookups. Earlier chat answers, provider requests, audit records and backups have separate lifetimes. Deleting a conversation also leaves independently saved notes in place.
+- To forget a note you own, find it in **Workspace → Memory** and choose **Delete**. PostgreSQL clears the content, embedding and associated preferences and keeps an audit marker. Deletion removes it from future lookups. Earlier chat answers, provider requests, audit records and backups have separate lifetimes. Deleting a conversation also leaves independently saved notes in place.
 
 Search uses PostgreSQL full-text ranking by default. Send searches to `POST /v1/memory/search` with a JSON body such as `{"q":"report format","limit":10}` to keep the query out of URLs. Notes require `memory:write` to create, `memory:read` to find or include in prompts and `memory:delete` plus ownership to remove. A prompt contains at most three distinct snippets of up to 320 characters each, labeled as untrusted context. Keep credentials out of notes.
+
+### Teach recall from a reply
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../site/assets/feedback-dark.png" />
+  <img src="../../site/assets/feedback-light.png" alt="A saved-note review shows the shared and private excerpts used for one reply. The reader can prefer, hide or restore each note." width="100%" />
+</picture>
+
+**Prefer** moves an eligible match ahead of others. **Hide** excludes the note from your future chat prompts. **Auto** removes the override. Choices persist across restarts in `memory_preferences` and apply only to your own chat recall. They cannot force an unmatched note into a prompt. You can find hidden notes and reset them in **Workspace → Memory**. Deleting a chat leaves the choices on independently saved notes intact.
+
+The worker records up to three source IDs in prompt order, the backend and policy with each memory-enabled turn. The source list never repeats a semantic search. `GET /v1/conversations/{thread_id}/turns/{turn_id}/memory` requires the conversation owner with both `jobs:read` and `memory:read`. It checks current access, expiry and deletion before returning redacted excerpts. Older turns can have counts without source IDs. The original reply can still contain copied information from a removed note.
+
+`PUT /v1/memory/{memory_id}/preference` accepts `{"preference":"prefer"}`, `"hide"` or `"normal"` as the preference value. It requires both `memory:read` and `memory:write`. Private notes owned by another user and inactive notes are unavailable. The [local evaluation](alignment.md) tests opposing preferences, reopening, isolation, reset and the ranking release gate.
 
 ### Optional local Mem0 search
 
@@ -59,7 +72,7 @@ The development launcher recognizes a successful setup. For separately started p
 
 [Mem0 OSS](../../integrations/mem0/pyproject.toml) runs as a local child using FastEmbed and the English `BAAI/bge-small-en-v1.5` encoder. A local Qdrant index and SQLite history live in memory for the lookup. Mem0 runs with `infer=False`, telemetry off, offline model loading and no inherited provider credentials. It requires no Mem0 cloud account or paid extraction call.
 
-1. PostgreSQL filters by tenant, principal, visibility, validity, corroboration and deletion. Up to 24 candidates come from lexical matches and recent notes. An older note with no lexical match can fall outside this set.
+1. PostgreSQL filters by tenant, principal, visibility, validity, corroboration and deletion. For chat prompts it excludes the reader's hidden notes before ranking and rechecks them afterward. Up to 24 candidates come from lexical matches and recent notes. An older note with no lexical match can fall outside this set.
 2. The child ranks up to 512 characters per candidate against the query, returns positions and clears its temporary stores. Threadkeep combines the ranks with the SQL matches. It rechecks visibility and deletion in PostgreSQL before returning content.
 3. If the ranker is missing, busy or times out, the app continues with PostgreSQL. The search result reports `mem0`, `postgres` or `postgres-fallback`. The first semantic request also pays the local model startup time.
 
