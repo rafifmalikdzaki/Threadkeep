@@ -209,3 +209,25 @@ def has_cost_evidence(question: str, text: str, *, leader: bool) -> bool:
         _AMOUNT_REQUEST.search(request)
         and (_BUNDLED.search(text) or (leader and _COST_HINT.search(text)))
     )
+
+
+# Relative directions can answer a location request without sharing nouns
+# with it. Use the substantive sentence even if a reminder follows it.
+_PLACE_REQUEST = re.compile(
+    r"(?:^|[.?!]\s+|\n)(?:where|which (?:area|entrance|exit|room|desk|place|way)"
+    r"|di mana|di bagian mana|ke mana|lewat mana)\b",
+    re.I,
+)
+_POSITION = re.compile(
+    r"\b(?:behind|inside|in front of|on top of|beside|near(?:by)?|close to|under(?:neath)?"
+    r"|below|above|across from|opposite|alongside|next to|between|outside|beyond|adjacent"
+    r"|left of|right of|facing|upstairs|downstairs|floor|corner|corridor|lobby|entrance|exit"
+    r"|room|hall|street|lane|station|office|reception|at (?:the|our)|in the|on the"
+    r"|di (?:samping|depan|belakang|sebelah|bawah|atas|ruang|dalam|luar)|dekat|antara"
+    r"|seberang|sepanjang|lantai|pojok|pintu|gedung|kantor)\b",
+    re.I,
+)
+
+
+def location_evidence(question: str, text: str) -> bool:
+    return bool(_PLACE_REQUEST.search(question) and _POSITION.search(text))

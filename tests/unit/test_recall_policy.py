@@ -15,6 +15,7 @@ from threadkeep_runtime.memory import (
     EVIDENCE,
     FOCUSED,
     GROUNDED,
+    INTENT,
     PAIRED,
     POLICIES,
     PRECISE,
@@ -440,7 +441,7 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED])
+@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT])
 def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
@@ -492,3 +493,35 @@ def test_paired_recognizes_costs_without_explicit_prices(question, text):
     assert not pool.select(PAIRED, {"a": "hide"})
     unrelated = note.model_copy(update={"content": "The doors open in the morning."})
     assert not evidence.keeps(unrelated, ["a"], PAIRED)
+
+
+@pytest.mark.parametrize(
+    ("question", "answer"),
+    [
+        ("Where should I wait? Can you check?", "Stay beside the second entrance."),
+        ("Di mana saya bisa mengambil paket?", "Bungkusan ada di samping tangga."),
+        ("I lost the map. Where is the pier?", "Follow the path behind the cafe."),
+    ],
+)
+def test_location_evidence_protects_existing_matches_only(question, answer):
+    place = record("place").model_copy(update={"content": answer})
+    different = record("d").model_copy(update={"content": "Our doors close in May."})
+    evidence = Support(
+        question, ({"x": 705, "place": 580, "d": 579},), {"x": 4200, "place": -7600, "d": -7580}
+    )
+    assert not evidence.keeps(place, [], PAIRED)
+    assert evidence.keeps(place, [], INTENT)
+    assert not evidence.keeps(different, [], INTENT)
+    unranked = RankedNotes({"place": place}, [], [], "mem0", evidence)
+    assert not unranked.select(INTENT, {"place": "prefer"})
+
+
+def test_an_independent_answer_can_beat_a_weak_topical_match():
+    answer = record("d").model_copy(update={"content": "The extension ends in June."})
+    support = Support(
+        "When does extra time run out?", ({"x": 784, "d": 592},), {"x": -7200, "d": -1400}
+    )
+    assert not support.keeps(answer, [], PAIRED)
+    assert support.keeps(answer, [], INTENT)
+    # Without a plausible answer, a relative lead is not enough.
+    assert not replace(support, answers={"x": -7200, "d": -6600}).keeps(answer, [], INTENT)

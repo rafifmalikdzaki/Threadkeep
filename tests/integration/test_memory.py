@@ -21,6 +21,7 @@ from threadkeep_runtime.memory import (
     EVIDENCE,
     FOCUSED,
     GROUNDED,
+    INTENT,
     PAIRED,
     PRECISE,
     SELECTIVE,
@@ -433,6 +434,7 @@ async def test_malformed_answer_scores_are_never_used(response):
         EVIDENCE,
         CONTEXTUAL,
         PAIRED,
+        INTENT,
     ],
     ids=lambda p: p.name,
 )

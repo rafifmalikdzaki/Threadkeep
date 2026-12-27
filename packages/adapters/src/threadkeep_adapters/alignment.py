@@ -199,6 +199,7 @@ def read_evaluation(directory: Path = DIRECTORY) -> RecallEvaluation | None:
             "memory_alignment_v12",
             "memory_alignment_v13",
             "memory_alignment_v14",
+            "memory_alignment_v15",
         ):
             return None
         return RecallEvaluation.from_report(report)

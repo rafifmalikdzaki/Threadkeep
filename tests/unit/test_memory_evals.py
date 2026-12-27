@@ -20,14 +20,15 @@ from evals import memory_cases_v10 as v10
 from evals import memory_cases_v11 as v11
 from evals import memory_cases_v12 as v12
 from evals import memory_cases_v13 as v13
+from evals import memory_cases_v14 as v14
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
+from threadkeep_runtime.memory import BASELINE, CONTEXTUAL, INTENT, PAIRED, POLICIES, RankedNotes
 
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "635aaefe0d6892b770eaa1561ed944401bbb3908755172733c75e9819ec3cd5b"
+        suite.validate_split() == "154868540e071ce5ed38dbc85a517471d1c945594ef8e442a9b88ec2054f9b42"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -41,11 +42,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v11.TUNING == v10.TUNING + v10.HOLDOUT
     assert v12.TUNING == v11.TUNING + v11.HOLDOUT
     assert v13.TUNING == v12.TUNING + v12.HOLDOUT
-    assert suite.TUNING == v13.TUNING + v13.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 1544
+    assert v14.TUNING == v13.TUNING + v13.HOLDOUT
+    assert suite.TUNING == v14.TUNING + v14.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 1704
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 160
-    assert sum(len(space.queries) for space in suite.STRESS) == 7355
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 742
+    assert sum(len(space.queries) for space in suite.STRESS) == 8097
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 737
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -154,7 +156,7 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v13.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v14.json").read_text())
     current = json.loads(REPORT.read_text())
     previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
     current_controls = {row["case"]: row for row in current["stress"]["cases"]}
@@ -319,7 +321,7 @@ def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks()
     from threadkeep_runtime.memory import BALANCED, CAREFUL
 
     trials = json.loads(REPORT.read_text())["stress"]
-    assert trials["without_question_mark"] == 1179
+    assert trials["without_question_mark"] == 1281
     rows = _examples(suite.STRESS, trials["cases"])
     checks = {
         "I missed the start. Can I still get in": "entry",
@@ -441,7 +443,7 @@ def test_development_variations_veto_an_unsafe_finalist_before_fresh_validation(
 
     from evals import learning
     from evals.memory_replay import REPORT, _examples
-    from threadkeep_runtime.memory import CONTEXTUAL, EVIDENCE
+    from threadkeep_runtime.memory import EVIDENCE
 
     # These questions have graduated to development. They are independent of
     # the new holdout, which must not influence the choice of finalist.
@@ -469,25 +471,33 @@ def test_development_variations_veto_an_unsafe_finalist_before_fresh_validation(
     assert fit(retired, BASELINE, controls=controls)[0] == BASELINE
 
 
-def test_paired_policy_restores_rank_ties_and_bundled_costs_in_retired_questions():
+@pytest.mark.parametrize(
+    ("version", "partition", "previous_policy", "replacement", "losses", "variant_losses"),
+    [
+        (13, v13.HOLDOUT, CONTEXTUAL, PAIRED, 2, 5),
+        (14, v14.HOLDOUT, PAIRED, INTENT, 1, 3),
+    ],
+)
+def test_filter_restores_all_previous_losses_on_retired_questions(
+    version, partition, previous_policy, replacement, losses, variant_losses
+):
     import json
 
     from evals.learning import evaluate, regressions
     from evals.memory_replay import REPORT, _examples
-    from threadkeep_runtime.memory import CONTEXTUAL, PAIRED
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v13.json").read_bytes())
-    variants = suite._framed(v13.HOLDOUT) + suite._unmarked(v13.HOLDOUT)
+    previous = json.loads(REPORT.with_name(f"memory_alignment_v{version}.json").read_bytes())
+    variants = suite._framed(partition) + suite._unmarked(partition)
     for section, spaces, lost in (
-        ("holdout", v13.HOLDOUT, 2),
-        ("holdout_stress", variants, 5),
+        ("holdout", partition, losses),
+        ("holdout_stress", variants, variant_losses),
     ):
         observations = previous[section]
         rows = _examples(spaces, observations["cases"])
         baseline = evaluate(rows, BASELINE)
-        failures = regressions(baseline, evaluate(rows, CONTEXTUAL))
+        failures = regressions(baseline, evaluate(rows, previous_policy))
         assert failures == observations["references"]["challenger_regressions"]
         assert sum(f.endswith(":lost_relevant") for f in failures) == lost
-        updated = evaluate(rows, PAIRED)
+        updated = evaluate(rows, replacement)
         assert not regressions(baseline, updated)
         assert updated.summary()["irrelevant_selected"] < baseline.summary()["irrelevant_selected"]

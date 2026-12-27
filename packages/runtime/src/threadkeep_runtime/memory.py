@@ -15,6 +15,7 @@ from threadkeep_runtime.answer_evidence import (
     has_cost_evidence,
     implicit_quantity,
     incompatible,
+    location_evidence,
     missing_fact,
     unsupported_request,
 )
@@ -85,6 +86,7 @@ Mode = Literal[
     "evidence",
     "contextual",
     "paired",
+    "intent",
 ]
 
 
@@ -133,10 +135,12 @@ SPECIFIC = RecallPolicy("specific", 3)
 EVIDENCE = RecallPolicy("evidence", 3)
 CONTEXTUAL = RecallPolicy("contextual", 3)
 PAIRED = RecallPolicy("paired", 3)
+INTENT = RecallPolicy("intent", 3)
 
 # Each later reader retains this subset of earlier safeguards. Keep the
 # registry order stable because it breaks exact ties during offline search.
-_FOLLOW_UPS = (CONTEXTUAL, PAIRED)
+_PAIRED_SCORES = (PAIRED, INTENT)
+_FOLLOW_UPS = (CONTEXTUAL, *_PAIRED_SCORES)
 _IMPLICIT_FACTS = (EVIDENCE, *_FOLLOW_UPS)
 _SPECIFIC_FACTS = (SPECIFIC, *_IMPLICIT_FACTS)
 _INDEPENDENT_LEADERS = (STEADY, *_SPECIFIC_FACTS)
@@ -234,7 +238,9 @@ class Support:
             # A low span score alone cannot veto a corroborated location or identity.
             if leads_keyword and leads_semantic and asks_for_identity_or_place(question):
                 return not incompatible(question, note, margin, protect_implicit=True)
-        if policy == PAIRED and has_cost_evidence(
+        if policy == INTENT and location_evidence(question, note.content):
+            return True
+        if policy in _PAIRED_SCORES and has_cost_evidence(
             question, note.content, leader=leads_keyword or leads_semantic
         ):
             return True
@@ -265,7 +271,15 @@ class Support:
         # Only resolve competing answers when there is one direct request.
         if question.count("?") == 1 and best >= 9_000 and margin < -1_000:
             return False
-        if policy == PAIRED:
+        # The best extractive answer need not share vocabulary with
+        # the query. Do not require it to also lead the embedding search.
+        if (
+            policy == INTENT
+            and margin >= -3_000
+            and (margin == best or (key in lexical and key in whole and best - margin <= 1_500))
+        ):
+            return True
+        if policy in _PAIRED_SCORES:
             # A weak paraphrase can tie the leader on both independent
             # measures even when neither clears an absolute threshold.
             gaps = [max(view.values()) - view[key] for view in self.views if key in view]

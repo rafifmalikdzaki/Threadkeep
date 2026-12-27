@@ -18,7 +18,7 @@ from time import monotonic_ns
 from typing import Any
 
 from evals.memory_benchmark import ranker_fingerprint
-from evals.memory_cases_v14 import HOLDOUT
+from evals.memory_cases_v15 import HOLDOUT
 from evals.memory_replay import REPORT, _examples, check_record
 from threadkeep_adapters.recall import _parse_answers, _parse_rankings, ranker_environment
 from threadkeep_runtime.memory import BASELINE, assessable, reader_question, support_queries
