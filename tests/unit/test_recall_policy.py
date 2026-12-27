@@ -13,6 +13,7 @@ from threadkeep_runtime.memory import (
     GROUNDED,
     POLICIES,
     PRECISE,
+    SELECTIVE,
     RankedNotes,
     Support,
     assessable,
@@ -183,6 +184,7 @@ def test_grounded_checks_the_requested_fact_without_overruling_preferences(quest
     evidence = Support(question, ({"a": 780},), {"a": -3200})
     pool = RankedNotes({"a": note}, ["a"], ["a"], "mem0", evidence)
     assert bool(pool.select(GROUNDED)) == keep
+    assert bool(pool.select(SELECTIVE)) == keep
     assert pool.select(GROUNDED, {"a": "prefer"}) == [note]
     assert not pool.select(GROUNDED, {"a": "hide"})
     assert pool.select(PRECISE) == [note]
@@ -219,3 +221,33 @@ def test_grounded_can_discard_a_competing_topic_only_with_strong_contrary_eviden
     assert not evidence.keeps(topic, ["a"], GROUNDED)
     assert replace(evidence, answers={"a": -1200, "b": 8999}).keeps(topic, ["a"], GROUNDED)
     assert replace(evidence, answers={"a": -1200}).keeps(topic, ["a"], GROUNDED)
+
+
+def test_selective_preserves_implicit_answers_that_both_searches_put_first():
+    q = "How long do we keep prediction inputs?"
+    note = record("keep").model_copy(
+        update={"content": "The service discards prediction inputs immediately."}
+    )
+    support = Support(q, ({"keep": 633, "other": 620},), {"keep": -11771, "other": -8571})
+    assert not support.keeps(note, ["keep"], GROUNDED)
+    assert support.keeps(note, ["keep"], SELECTIVE)
+    assert not support.keeps(note, ["other"], SELECTIVE)
+    strong = replace(support, views=({"keep": 726, "other": 650},))
+    assert strong.keeps(note, [], SELECTIVE)
+    # Both rankings can agree on the topic of a question with no answer.
+    missing = note.model_copy(update={"content": "Prediction inputs are compressed."})
+    assert not strong.keeps(missing, ["keep"], SELECTIVE)
+
+
+def test_selective_protects_file_references_and_tied_positive_evidence():
+    note = record("a").model_copy(update={"content": "Load the list from contacts.tsv."})
+    ref = Support("What reads contacts.tsv?", ({"b": 760},), {"a": -11500})
+    assert ref.keeps(note, ["a"], SELECTIVE)
+    assert not replace(ref, query="What reads contacts.txt?").keeps(note, ["a"], SELECTIVE)
+    close = Support(
+        "Where are names stored?",
+        ({"b": 605, "a": 589},),
+        {"a": 880, "b": 920},
+    )
+    assert close.keeps(note, [], SELECTIVE)
+    assert not close.keeps(note, [], GROUNDED)

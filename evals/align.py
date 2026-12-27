@@ -203,7 +203,7 @@ def main() -> int:
             result = output["result"]
             del result["tuning_trials"]
             del result["feedback"]["cases"]
-            for part in ("tuning", "stress", "holdout"):
+            for part in ("tuning", "stress", "holdout", "holdout_stress"):
                 if result.get(part):
                     del result[part]["cases"]
     print(json.dumps(output, indent=2))

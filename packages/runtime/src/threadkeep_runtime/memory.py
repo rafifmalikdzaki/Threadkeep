@@ -70,6 +70,7 @@ Mode = Literal[
     "focused",
     "precise",
     "grounded",
+    "selective",
 ]
 
 
@@ -86,7 +87,7 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in ("precise", "grounded")
+        return self.mode in ("precise", "grounded", "selective")
 
     @property
     def uses_scores(self) -> bool:
@@ -109,6 +110,8 @@ PRECISE = RecallPolicy("precise", 3)
 POLICIES[PRECISE.name] = PRECISE
 GROUNDED = RecallPolicy("grounded", 3)
 POLICIES[GROUNDED.name] = GROUNDED
+SELECTIVE = RecallPolicy("selective", 3)
+POLICIES[SELECTIVE.name] = SELECTIVE
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -149,7 +152,9 @@ class Support:
     # None means the reader was unavailable, {} means no check was needed.
     answers: dict[str, int] | None = None
 
-    def _reader_verdict(self, note: MemoryRecord, policy: RecallPolicy) -> bool | None:
+    def _reader_verdict(
+        self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy
+    ) -> bool | None:
         """Return None to defer to the lexical and semantic evidence."""
         key = note.memory_id
         if not self.answers or key not in self.answers:
@@ -157,25 +162,38 @@ class Support:
         margin = self.answers[key]
         # Negative margins favor the no-answer token. Require strong evidence
         # to veto a leader or restore an otherwise unsupported candidate.
-        if margin < -10_000:
-            return False
         if margin >= 5_000:
             return True
-        if policy != GROUNDED:
-            return None
-        if incompatible(self.query, note, margin):
+        if policy in (GROUNDED, SELECTIVE) and incompatible(self.query, note, margin):
             return False
+        whole = self.views[0]
+        if policy == SELECTIVE:
+            # An extractive reader can mistake an implicit or conditional
+            # answer for no answer. Preserve independently corroborated
+            # leaders unless there was a concrete mismatch above.
+            leads_keyword = lexical[:1] == [key]
+            leads_semantic = next(iter(whole), None) == key
+            if (leads_keyword and leads_semantic) or (
+                (leads_keyword or leads_semantic) and whole.get(key, 0) >= 700
+            ):
+                return True
+        if margin < -10_000:
+            return False
+        if policy == PRECISE:
+            return None
         best = max(self.answers.values())
         # Only resolve competing answers when there is one direct request.
         if self.query.count("?") == 1 and best >= 9_000 and margin < -1_000:
             return False
         # A follow-up can refer back to an earlier sentence. Protect a
         # plausible answer if it wins the reader vote or nearly ties on
-        # whole-query similarity, even if the fragments miss the reference.
-        if margin > 0 and len(self.views) > 1:
-            whole = self.views[0]
-            if margin == best or (key in whole and max(whole.values()) - whole[key] <= 25):
-                return True
+        # whole-query similarity. Selective also protects short paraphrases.
+        if (
+            margin > 0
+            and (policy == SELECTIVE or len(self.views) > 1)
+            and (margin == best or (key in whole and max(whole.values()) - whole[key] <= 25))
+        ):
+            return True
         return None
 
     def keeps(self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy = FOCUSED) -> bool:
@@ -188,11 +206,16 @@ class Support:
             if len(terms) <= 2 or self.query.casefold() in note.content.casefold():
                 return True
             # Preserve exact references such as ticket numbers and version tags.
-            references = {word for word in terms if any(c.isdigit() for c in word)}
+            references = {
+                word
+                for word in terms
+                if any(c.isdigit() for c in word)
+                or (policy == SELECTIVE and ("." in word or "_" in word))
+            }
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True
         if policy.uses_reader:
-            verdict = self._reader_verdict(note, policy)
+            verdict = self._reader_verdict(note, lexical, policy)
             if verdict is not None:
                 return verdict
             # Preserve a leading paraphrase even when several weak results

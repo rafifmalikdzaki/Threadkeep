@@ -34,59 +34,66 @@
         }
       }
     },
-    "checked_queries": 2440,
-    "stress_queries": 1824,
-    "dataset_sha256": "44bada975536bf242efa402952fbdcf375e2546f365baeb70e1b3e3f0348e435",
+    "checked_queries": 3800,
+    "stress_queries": 2464,
+    "holdout_stress_queries": 576,
+    "dataset_sha256": "d401b6b6895d1779dd216f2718a0d0d04b24da05bc0d7f862f5484461ae610d0",
     "holdout": {
       "postgres": {
-        "correct_abstentions": 0,
-        "correct_sets": 54,
-        "hit_at_1": "0.8125",
-        "irrelevant_selected": 151,
+        "correct_abstentions": 6,
+        "correct_sets": 44,
+        "hit_at_1": "0.8542",
+        "irrelevant_selected": 154,
         "no_match_queries": 48,
         "policy": "hybrid-3",
-        "precision_at_3": "0.4607",
-        "queries": 160,
-        "recall_at_3": "0.8658",
-        "relevant_notes": 149,
-        "relevant_selected": 129,
-        "snippet_bytes": 13503
+        "precision_at_3": "0.4189",
+        "queries": 144,
+        "recall_at_3": "0.8952",
+        "relevant_notes": 124,
+        "relevant_selected": 111,
+        "snippet_bytes": 13392
       },
       "active": {
-        "correct_abstentions": 0,
-        "correct_sets": 28,
-        "hit_at_1": "0.9018",
-        "irrelevant_selected": 240,
+        "correct_abstentions": 3,
+        "correct_sets": 17,
+        "hit_at_1": "0.8854",
+        "irrelevant_selected": 244,
         "no_match_queries": 48,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3766",
-        "queries": 160,
-        "recall_at_3": "0.9732",
-        "relevant_notes": 149,
-        "relevant_selected": 145,
-        "snippet_bytes": 18371
+        "precision_at_3": "0.3297",
+        "queries": 144,
+        "recall_at_3": "0.9677",
+        "relevant_notes": 124,
+        "relevant_selected": 120,
+        "snippet_bytes": 17961
       },
       "challenger": {
-        "correct_abstentions": 21,
-        "correct_sets": 89,
-        "hit_at_1": "0.9107",
-        "irrelevant_selected": 88,
+        "correct_abstentions": 18,
+        "correct_sets": 75,
+        "hit_at_1": "0.8958",
+        "irrelevant_selected": 93,
         "no_match_queries": 48,
-        "policy": "grounded-3",
-        "precision_at_3": "0.6207",
-        "queries": 160,
-        "recall_at_3": "0.9664",
-        "relevant_notes": 149,
-        "relevant_selected": 144,
-        "snippet_bytes": 11088
+        "policy": "selective-3",
+        "precision_at_3": "0.5613",
+        "queries": 144,
+        "recall_at_3": "0.9597",
+        "relevant_notes": 124,
+        "relevant_selected": 119,
+        "snippet_bytes": 10258
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "grounded-3",
+    "checked_policy": "selective-3",
     "recorded_blocks": [
-      "holdout:inference_service-4:lost_relevant",
-      "holdout:inference_service-4:lost_first_hit",
-      "holdout:no_quality_gain"
+      "holdout:analyst_inbox-6:lost_relevant",
+      "holdout:analyst_inbox-6:lost_first_hit",
+      "holdout:no_quality_gain",
+      "holdout_stress:framed_analyst_inbox-6:lost_relevant",
+      "holdout_stress:framed_analyst_inbox-6:lost_first_hit",
+      "holdout_stress:framed_analyst_inbox-18:lost_relevant",
+      "holdout_stress:framed_analyst_inbox-18:lost_first_hit",
+      "holdout_stress:framed_analyst_inbox-30:lost_relevant",
+      "holdout_stress:framed_analyst_inbox-30:lost_first_hit"
     ]
   },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
@@ -286,7 +293,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T16:16:21.151569+00:00",
+  "timestamp_utc": "2026-12-27T16:31:14.008047+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -299,10 +306,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1214,
-        "p95": 0.919,
-        "p99": 0.919,
-        "ci95_half_width": 0.311
+        "p50": 0.1188,
+        "p95": 0.8358,
+        "p99": 0.8358,
+        "ci95_half_width": 0.2813
       }
     },
     "checkpoint_only": {
@@ -314,10 +321,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.079,
-        "p95": 0.12,
-        "p99": 0.12,
-        "ci95_half_width": 0.0181
+        "p50": 0.0748,
+        "p95": 0.138,
+        "p99": 0.138,
+        "ci95_half_width": 0.0255
       }
     },
     "hybrid_memory": {
@@ -329,10 +336,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0892,
-        "p95": 0.1418,
-        "p99": 0.1418,
-        "ci95_half_width": 0.0222
+        "p50": 0.0867,
+        "p95": 0.1265,
+        "p99": 0.1265,
+        "ci95_half_width": 0.0162
       }
     }
   },

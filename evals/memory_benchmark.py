@@ -23,17 +23,17 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v6 import HOLDOUT, TUNING
+from evals.memory_cases_v7 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, POLICIES, PRECISE, RecallPolicy
+from threadkeep_runtime.memory import BASELINE, GROUNDED, POLICIES, PRECISE, RecallPolicy
 
-SUITE = "memory_alignment_v6"
+SUITE = "memory_alignment_v7"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
-# These are correlated development controls. Never pool them with the held-out
+# These are correlated phrasing controls. Never pool them with the held-out
 # questions or use them to select another candidate after a failed evaluation.
 FRAMES = (
     "Please check the project notes. {}",
@@ -41,18 +41,25 @@ FRAMES = (
     "I forgot something. {}",
     "{} Can you remind me?",
 )
-STRESS = tuple(
-    replace(
-        space,
-        name="framed_" + space.name,
-        queries=tuple(
-            (task, frame.format(query), gold)
-            for frame in FRAMES
-            for task, query, gold in space.queries
-        ),
+
+
+def _framed(group: tuple[Workspace, ...]) -> tuple[Workspace, ...]:
+    return tuple(
+        replace(
+            space,
+            name="framed_" + space.name,
+            queries=tuple(
+                (task, frame.format(query), gold)
+                for frame in FRAMES
+                for task, query, gold in space.queries
+            ),
+        )
+        for space in group
     )
-    for space in TUNING
-)
+
+
+STRESS = _framed(TUNING)
+HOLDOUT_STRESS = _framed(HOLDOUT)
 
 
 @contextmanager
@@ -214,10 +221,11 @@ async def _seed(repo: ThreadkeepRepository, space: Workspace) -> None:
 
 
 async def _collect(
-    group: tuple[Workspace, ...], engine: MemoryRecall, ranker: AuditedRanker | None
+    group: tuple[Workspace, ...], engine: MemoryRecall, ranker: AuditedRanker | None, *, phase: str
 ) -> list[Example]:
     samples = []
-    for space in group:
+    total = sum(len(w.queries) for w in group)
+    for completed, space in enumerate(group, start=1):
         await _seed(engine.repo, space)
         for index, (task, query, relevant) in enumerate(space.queries):
             allowed = space.shared if task == "job" else space.shared | space.private
@@ -236,6 +244,9 @@ async def _collect(
             ):
                 raise ValueError("Unauthorized match")
             samples.append(Example(f"{space.name}-{index + 1}", task, relevant, pool))
+        if completed % 8 == 0 or completed == len(group):
+            # Keep standard output machine-readable. Never log query or note text.
+            print(f"{phase} · {len(samples)}/{total} questions", file=sys.stderr, flush=True)
     return samples
 
 
@@ -254,10 +265,13 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
         return {}
     original = evaluate(rows, BASELINE)
     prior = evaluate(rows, PRECISE)
+    grounded = evaluate(rows, GROUNDED)
     return {
         "hybrid": original.summary(),
         "precise": prior.summary(),
         "precise_regressions": regressions(original, prior),
+        "grounded": grounded.summary(),
+        "grounded_regressions": regressions(original, grounded),
         "challenger_regressions": regressions(original, challenger),
     }
 
@@ -332,9 +346,15 @@ def retrieval_gates(
     tuning: dict[str, Any],
     stress: dict[str, Any] | None,
     validation: dict[str, Any],
+    framed_validation: dict[str, Any] | None = None,
 ) -> list[str]:
     gates = ["no_tuning_winner"] if chosen == active else []
-    for prefix, checks in (("tuning", tuning), ("stress", stress), ("holdout", validation)):
+    for prefix, checks in (
+        ("tuning", tuning),
+        ("stress", stress),
+        ("holdout", validation),
+        ("holdout_stress", framed_validation),
+    ):
         if not checks:
             continue
         gates += [prefix + ":" + x for x in checks["blocks"]]
@@ -381,20 +401,30 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
                 created_at=now,
             )
         )
-        training = await _collect(TUNING, engine, ranker)
+        training = await _collect(TUNING, engine, ranker, phase="Development")
         chosen, trace = fit(training, active) if ranker else (BASELINE, [])
-        controls = await _collect(STRESS, engine, ranker) if ranker else []
+        controls = (
+            await _collect(STRESS, engine, ranker, phase="Development variations") if ranker else []
+        )
         stress = _stress_results(controls, active, chosen) if ranker else None
         # Do not select another policy after observing held-out outcomes.
-        held = await _collect(HOLDOUT, engine, ranker)
-        if ranker and ranker.calls != len(training) + len(controls) + len(held):
+        held = await _collect(HOLDOUT, engine, ranker, phase="Held-out")
+        # Challenge the same finalist with conversational variants too. A
+        # regression here blocks the release, even if the plain questions pass.
+        framed = (
+            await _collect(HOLDOUT_STRESS, engine, ranker, phase="Held-out variations")
+            if ranker
+            else []
+        )
+        framed_validation = _stress_results(framed, active, chosen) if ranker else None
+        if ranker and ranker.calls != len(training) + len(controls) + len(held) + len(framed):
             raise ValueError("Incomplete Mem0 run")
         tuning = _results(training, active, chosen)
         validation = _results(held, active, chosen)
         gates = list(safety["gate_failures"])
         if not ranker:
             gates.append("postgres_only")
-        gates += retrieval_gates(active, chosen, tuning, stress, validation)
+        gates += retrieval_gates(active, chosen, tuning, stress, validation, framed_validation)
         return {
             "suite": SUITE,
             "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
@@ -409,7 +439,8 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
             "mem0_searches": ranker.searches if ranker else 0,
             "alignment_checks": safety["sample_count"],
             "alignment_failures": safety["gate_failures"],
-            "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT) + (len(STRESS) if ranker else 0)),
+            "visibility_checks": 4
+            * (len(TUNING) + len(HOLDOUT) + (len(STRESS) + len(HOLDOUT_STRESS) if ranker else 0)),
             "candidate_count": len(POLICIES) if ranker else 0,
             "active": active.name,
             "challenger": chosen.name,
@@ -417,6 +448,7 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
             "tuning": tuning,
             "stress": stress,
             "holdout": validation,
+            "holdout_stress": framed_validation,
             "promotion_blocks": gates,
             "eligible": not gates,
         }

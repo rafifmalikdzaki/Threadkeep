@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
-from threadkeep_runtime.memory import GROUNDED, PRECISE
+from threadkeep_runtime.memory import GROUNDED, PRECISE, SELECTIVE
 
 
 @pytest.mark.integration
@@ -47,7 +47,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("policy", [PRECISE, GROUNDED], ids=lambda p: p.name)
+@pytest.mark.parametrize("policy", [PRECISE, GROUNDED, SELECTIVE], ids=lambda p: p.name)
 async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):
     from datetime import UTC, datetime
     from decimal import Decimal

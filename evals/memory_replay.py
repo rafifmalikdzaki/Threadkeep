@@ -13,6 +13,7 @@ from evals.alignment import evaluate_alignment
 from evals.feedback import READERS
 from evals.learning import Example, fit
 from evals.memory_benchmark import (
+    HOLDOUT_STRESS,
     READER,
     STRESS,
     SUITE,
@@ -23,7 +24,7 @@ from evals.memory_benchmark import (
     validate_split,
 )
 from evals.memory_cases import Workspace
-from evals.memory_cases_v6 import HOLDOUT, TUNING
+from evals.memory_cases_v7 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_core.policy import redact_secrets
@@ -63,6 +64,8 @@ def _support(query: str, raw: object, allowed: set[str]) -> Support:
 
 
 def _examples(group: tuple[Workspace, ...], cases: list[dict[str, Any]]) -> list[Example]:
+    if not isinstance(cases, list) or len(cases) != sum(len(s.queries) for s in group):
+        raise ValueError("Incomplete or extra retrieval cases")
     rows: list[Example] = []
     clock = datetime(2026, 12, 27, tzinfo=UTC)
     for space in group:
@@ -131,13 +134,17 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
     held = _examples(HOLDOUT, report["holdout"]["cases"])
     tuning = _results(training, active, chosen)
     validation = _results(held, active, chosen)
-    gates = retrieval_gates(active, chosen, tuning, stress, validation)
-    measured = training + controls + held
+    framed = _examples(HOLDOUT_STRESS, report["holdout_stress"]["cases"])
+    framed_validation = _stress_results(framed, active, chosen)
+    gates = retrieval_gates(active, chosen, tuning, stress, validation, framed_validation)
+    measured = training + controls + held + framed
     for field, expected in {
         "suite": SUITE,
         "dataset_sha256": validate_split(),
         "ranker_and_lock_sha256": ranker_fingerprint(),
         "backend": "mem0",
+        "encoder": "BAAI/bge-small-en-v1.5",
+        "semantic_engine": "mem0ai==2.2.1",
         "answer_reader": READER,
         "checked_snippets": sum(
             len(r.ranks.support.answers or {}) for r in measured if r.ranks.support
@@ -145,7 +152,7 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
         "mem0_calls": len(measured),
         "mem0_searches": sum(len(r.ranks.support.views) for r in measured if r.ranks.support),
         "candidate_count": len(POLICIES),
-        "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT) + len(STRESS)),
+        "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT) + len(STRESS) + len(HOLDOUT_STRESS)),
         "alignment_checks": safety["sample_count"],
         "alignment_failures": [],
         "active": active.name,
@@ -154,6 +161,7 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
         "tuning": tuning,
         "stress": stress,
         "holdout": validation,
+        "holdout_stress": framed_validation,
         "promotion_blocks": gates,
         "eligible": not gates,
     }.items():
@@ -252,6 +260,7 @@ def replay() -> dict[str, Any]:
         },
         "checked_queries": report["mem0_calls"],
         "stress_queries": report["stress"]["active"]["queries"],
+        "holdout_stress_queries": report["holdout_stress"]["active"]["queries"],
         "dataset_sha256": report["dataset_sha256"],
         "holdout": {name: report["holdout"][name] for name in ("postgres", "active", "challenger")},
         "fresh_mem0_calls": 0,

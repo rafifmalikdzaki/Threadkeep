@@ -14,7 +14,7 @@ from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.recall import LocalRanker
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
-from threadkeep_runtime.memory import FOCUSED, GROUNDED, PRECISE
+from threadkeep_runtime.memory import FOCUSED, GROUNDED, PRECISE, SELECTIVE
 from threadkeep_worker.activities import ThreadkeepActivities
 from threadkeep_worker.chat import ChatActivities
 
@@ -408,7 +408,7 @@ async def test_malformed_answer_scores_are_never_used(response):
     assert ranker._process is None
 
 
-@pytest.mark.parametrize("policy", [PRECISE, GROUNDED], ids=lambda p: p.name)
+@pytest.mark.parametrize("policy", [PRECISE, GROUNDED, SELECTIVE], ids=lambda p: p.name)
 async def test_reader_only_sees_short_redacted_candidates_and_deletion_wins(monkeypatch, policy):
     cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=policy)
     user = Principal(tenant_id="scored-" + uuid4().hex, principal_id="reader")

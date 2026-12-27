@@ -75,7 +75,14 @@ def test_corrupt_report_and_invalid_profile_fail_closed(tmp_path, monkeypatch):
 def _trial(*, lose_match: bool):
     """Simulate perfect agreement or a single held-out loss without editing measured data."""
     from evals.learning import fit
-    from evals.memory_benchmark import HOLDOUT, STRESS, TUNING, _results, _stress_results
+    from evals.memory_benchmark import (
+        HOLDOUT,
+        HOLDOUT_STRESS,
+        STRESS,
+        TUNING,
+        _results,
+        _stress_results,
+    )
     from evals.memory_replay import _examples
     from threadkeep_runtime.memory import assessable, support_queries
 
@@ -106,6 +113,7 @@ def _trial(*, lose_match: bool):
         "method": "Unit test with simulated rankings.",
         "tuning": _results(dev, BASELINE, winner),
         "stress": _stress_results(simulated(STRESS), BASELINE, winner),
+        "holdout_stress": _stress_results(simulated(HOLDOUT_STRESS), BASELINE, winner),
         "checked_snippets": count,
         "holdout": validation,
         "challenger": winner.name,
