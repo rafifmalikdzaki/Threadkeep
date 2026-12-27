@@ -99,3 +99,63 @@ async def test_hide_before_ranking_and_recheck_after_concurrent_feedback(monkeyp
     finally:
         await recall.close()
         await db.close()
+
+
+@pytest.mark.parametrize("change", ["hide", "delete"])
+async def test_late_removal_cannot_suppress_the_remaining_answer(monkeypatch, change):
+    from threadkeep_runtime.memory import STEADY
+
+    cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=STEADY)
+    db = Database(cfg.database_url)
+    repo = ThreadkeepRepository(db)
+    reader = {"tenant_id": uuid4().hex, "principal_id": "alice"}
+    recall = MemoryRecall(repo, cfg)
+    now = datetime.now(UTC)
+    question = "Where shall I assemble?"
+    notes = {"first": "Go to the main arch.", "second": "Meet beside the east gate."}
+    try:
+        await repo.ensure_tenant(reader["tenant_id"])
+        for key, content in notes.items():
+            await repo.add_memory(
+                MemoryRecord(
+                    memory_id=key,
+                    tenant_id=reader["tenant_id"],
+                    owner_principal_id="alice",
+                    kind=MemoryKind.SEMANTIC,
+                    scope="private",
+                    content=content,
+                    source_event_id="manual",
+                    confidence=Decimal(1),
+                    corroborated=True,
+                    valid_from=now,
+                    created_at=now,
+                )
+            )
+
+        async def rank(query, texts):
+            return [[(texts.index(notes["first"]), 770), (texts.index(notes["second"]), 590)]]
+
+        async def assess(query, texts):
+            assert texts == list(notes.values())
+            return [11000, -3100]
+
+        fetch = repo.memory_preferences
+
+        async def update_then_read(**kwargs):
+            if change == "hide":
+                assert await repo.set_memory_preference(
+                    **reader, memory_id="first", preference="hide"
+                )
+            else:
+                assert await repo.delete_memory(**reader, memory_id="first")
+            return await fetch(**kwargs)
+
+        monkeypatch.setattr(recall.ranker, "rank", rank)
+        monkeypatch.setattr(recall.ranker, "assess", assess)
+        monkeypatch.setattr(repo, "memory_preferences", update_then_read)
+        matches = await recall.prompt(**reader, query=question, shared_only=False)
+        assert matches.policy == STEADY.name
+        assert [item.memory_id for item in matches.items] == ["second"]
+    finally:
+        await recall.close()
+        await db.close()

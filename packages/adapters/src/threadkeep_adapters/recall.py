@@ -68,6 +68,28 @@ def _parse_answers(raw: object, count: int) -> list[int] | None:
     return raw
 
 
+def _visible(pool: RankedNotes, notes: dict[str, MemoryRecord]) -> RankedNotes:
+    """Remove revoked evidence before using agreement or comparing answer scores."""
+    support = pool.support
+    if support and notes.keys() != pool.notes.keys():
+
+        def keep(scores: dict[str, int]) -> dict[str, int]:
+            return {key: value for key, value in scores.items() if key in notes}
+
+        support = replace(
+            support,
+            views=tuple(keep(view) for view in support.views),
+            answers=keep(support.answers) if support.answers is not None else None,
+        )
+    return replace(
+        pool,
+        notes=notes,
+        lexical=[key for key in pool.lexical if key in notes],
+        semantic=[key for key in pool.semantic if key in notes],
+        support=support,
+    )
+
+
 def ranker_environment(state: Path) -> dict[str, str]:
     """Identical isolated environment for live lookup and offline cost measurements."""
     return {
@@ -302,16 +324,11 @@ class MemoryRecall:
             limit=len(by_id),
         )
         current_ids = {note.memory_id: note for note in authorized}
-        final = replace(
-            pool,
-            notes=current_ids,
-            lexical=[key for key in pool.lexical if key in current_ids],
-            semantic=[key for key in pool.semantic if key in current_ids],
-        )
-        if scores is None or final.select(BASELINE) != shortlist:
+        final = _visible(pool, current_ids)
+        if scores is None or final.support is None or final.select(BASELINE) != shortlist:
             return final
         answers = {note.memory_id: score for note, score in zip(shortlist, scores, strict=True)}
-        return replace(final, support=replace(support, answers=answers))
+        return replace(final, support=replace(final.support, answers=answers))
 
     async def search(
         self,
@@ -362,10 +379,14 @@ class MemoryRecall:
         prefs = None
         if not shared_only and pool.notes:
             # A hide/delete can race ranking. Omitted IDs no longer have access.
-            current = await self.repo.memory_preferences(
+            prefs = await self.repo.memory_preferences(
                 tenant_id=tenant_id, principal_id=principal_id, memory_ids=list(pool.notes)
             )
-            prefs = {key: current.get(key, "hide") for key in pool.notes}
+            visible = {
+                key: note for key, note in pool.notes.items() if prefs.get(key, "hide") != "hide"
+            }
+            if len(visible) != len(pool.notes):
+                pool = _visible(pool, visible)
         return Matches(pool.select(policy, prefs), pool.backend, policy.name)
 
     async def for_prompt(
