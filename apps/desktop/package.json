@@ -14,6 +14,8 @@
   "dependencies": {
     "@fontsource-variable/instrument-sans": "6.0.0",
     "@invar-ui/icons": "0.1.4",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@pydantic/monty": "1.7.0",
     "@tanstack/react-query": "5.108.10",
     "@tauri-apps/api": "^2.2.0",
     "@ui-sdk/core": "0.1.0-beta.26",
@@ -22,6 +24,7 @@
     "clsx": "2.1.1",
     "lucide-react": "1.96.0",
     "motion": "14.14.0",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "10.1.0",
