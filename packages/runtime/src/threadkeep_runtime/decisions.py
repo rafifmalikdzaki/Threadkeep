@@ -92,6 +92,7 @@ def review_context(
     comparison: ExperimentComparisonResult,
     report: PendingReport,
     memories: list[MemoryRecord],
+    clarification: dict[str, str] | None = None,
 ) -> AssembledContext:
     """The worker binds artifact IDs after validation. Providers see only the facts needed to review."""
     data: dict[str, object] = {
@@ -118,6 +119,8 @@ def review_context(
     ):
         if values := getattr(checkpoint, key):
             data[key] = values
+    if clarification:
+        data["review_clarification"] = clarification
     if memories:
         data["untrusted_memory"] = [{"id": m.memory_id, "text": m.content} for m in memories]
     message = json.dumps(data, ensure_ascii=False, separators=(",", ":"))

@@ -261,6 +261,7 @@ class ThreadWorkflow:
 
         # Optional test/job-level sleep_until before evaluation
         active_elapsed = 0.0
+        clarification: dict[str, str] | None = None
         step = 0
         while step < max_steps:
             step += 1
@@ -373,6 +374,8 @@ class ThreadWorkflow:
                     "draft_ref": prep.get("draft_ref"),
                     "destination": prep["destination"],
                 }
+                if clarification and workflow.patched("v4-review-clarification"):
+                    facts["clarification"] = clarification
 
             # 2. A single bounded decision on the dedicated model task queue.
             dec_resp = await workflow.execute_activity(
@@ -501,6 +504,13 @@ class ThreadWorkflow:
                 user_evt = self._user_inputs[job_id].pop(0)
                 user_payload = dict(user_evt.get("payload", {}))
                 user_data = dict(user_payload.get("data", {}))
+                # Only a live review can request a clarification about complete evidence.
+                # Numeric inputs still travel through the verified comparison path.
+                if comp.get("comparable"):
+                    clarification = {
+                        "question": str(decision["question"]),
+                        "answer": str(user_payload.get("message", "")),
+                    }
                 input_payload = self._merge_user_input_into_payload(input_payload, user_data)
                 await workflow.execute_activity(
                     "commit_transition",

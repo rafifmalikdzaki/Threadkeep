@@ -420,3 +420,71 @@ test("private notes persist across chats and recall requires a fresh opt-in", as
   await button(page, "Draft job").click();
   await expect(memory).toHaveCount(0);
 });
+
+test("a review clarification follows the job across models and sees only shared memory", async ({
+  page,
+}) => {
+  await button(page, "Workspace").click();
+  await dialog(page)
+    .getByRole("button", { name: "Memory", exact: true })
+    .click();
+  for (const shared of [false, true]) {
+    await button(page, "New note").click();
+    if (shared) await button(page, "Shared").click();
+    await dialog(page)
+      .getByRole("textbox", { name: "Note", exact: true })
+      .fill(
+        shared
+          ? "Use tables in the release comparison."
+          : "My private release comparison notes.",
+      );
+    await button(page, "Save memory").click();
+    await expect(button(page, "New note")).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await button(page, "New job").click();
+  await button(page, "Regression").click();
+  await dialog(page)
+    .getByLabel("Objective")
+    .fill("Check the release comparison");
+  const primary = dialog(page).getByRole("combobox", {
+    name: "Decision model",
+    exact: true,
+  });
+  const allow = dialog(page).getByRole("checkbox", {
+    name: /Allow paid requests/,
+  });
+  await primary.selectOption("mistral-nano");
+  await allow.check();
+  await button(page, "Start job").click();
+  const question = "Which release should the reviewer check?";
+  await expect(page.locator(".review-action")).toContainText(question);
+  await button(page, "Change decision model").click();
+  await primary.selectOption("gemini");
+  await dialog(page)
+    .getByRole("combobox", { name: "Fallback model", exact: true })
+    .selectOption("mistral-flash");
+  await dialog(page)
+    .getByRole("checkbox", { name: "Use shared memory" })
+    .check();
+  await allow.check();
+  await button(page, "Save route").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await button(page, "Add input").click();
+  await expect(dialog(page)).toContainText(question);
+  await expect(button(page, "Resume job")).toBeDisabled();
+  await dialog(page)
+    .getByRole("textbox", { name: "Answer", exact: true })
+    .fill("Use the December release.");
+  await button(page, "Resume job").click();
+  await expect(button(page, "Review request")).toBeVisible();
+  await tab(page, "Evidence").click();
+  await expect(page.locator(".attempt-row")).toHaveCount(3);
+  await expect(page.locator(".job-route")).toContainText("Shared memory");
+  const decision = page
+    .locator("details.advanced")
+    .filter({ hasText: "mistral-5-flash" })
+    .last();
+  await decision.locator("summary").click();
+  await expect(decision).toContainText(/Saved notes used\s*1/);
+});

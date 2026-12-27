@@ -20,6 +20,7 @@ from threadkeep_core.models import (
     MemoryRecord,
     ProposeToolDecision,
 )
+from threadkeep_core.policy import redact_secrets
 from threadkeep_core.ports import ModelTurnRequest, ModelTurnResponse, PendingReport
 from threadkeep_core.routing import DecisionRoute
 from threadkeep_runtime.context import assemble_context
@@ -150,16 +151,22 @@ class DecisionRunner:
                 shared_only=True,
                 query=cp.objective,
             )
+        answer = args.get("clarification")
+        clarification = (
+            {k: redact_secrets(str(answer[k]))[:1200] for k in ("question", "answer")}
+            if answer
+            else None
+        )
         compact = bool(report and economy)
         if compact and report and comparison:
-            context = review_context(cp, comparison, report, memories)
+            context = review_context(cp, comparison, report, memories, clarification)
         else:
             context = assemble_context(
                 system_prompt=load_prompt("decision", "v1"),
                 policy=self.cfg.to_policy_config(),
                 checkpoint=cp,
                 evidence={k: str(v) for k, v in args.get("evidence_summary", {}).items()},
-                recent_turns=[],
+                recent_turns=[f"Review {k}: {v}" for k, v in (clarification or {}).items()],
                 memories=memories,
                 operations=ops,
                 reserved_output_tokens=cp.budget_config.max_output_tokens_per_call,

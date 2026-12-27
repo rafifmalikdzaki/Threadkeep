@@ -41,9 +41,23 @@ async def local_completion(request: dict[str, Any]) -> dict[str, Any]:
     )
     context = json.loads(request["messages"][-1]["content"])
     assert context.get("evidence") is None
+    action = "request_review"
     if request["model"] != "test-chat-local":
         assert context["comparison"]["macro_f1_drop"] == "0.027"
         answer = "Verified regression warrants human review."
+        if context["objective"] == "Check the release comparison":
+            question = "Which release should the reviewer check?"
+            if request["model"] == "mistral-5-nano":
+                action = "ask_user"
+                answer = question
+            else:
+                assert context["review_clarification"] == {
+                    "question": question,
+                    "answer": "Use the December release.",
+                }
+                assert [m["text"] for m in context["untrusted_memory"]] == [
+                    "Use tables in the release comparison."
+                ]
     elif context["message"] == "Wait for cancellation":
         await asyncio.sleep(2)
         answer = "This late reply must never appear."
@@ -74,7 +88,7 @@ async def local_completion(request: dict[str, Any]) -> dict[str, Any]:
                                 "arguments": json.dumps(
                                     {"text": answer}
                                     if request["model"] == "test-chat-local"
-                                    else {"action": "request_review", "reason": answer}
+                                    else {"action": action, "reason": answer}
                                 ),
                             },
                         }

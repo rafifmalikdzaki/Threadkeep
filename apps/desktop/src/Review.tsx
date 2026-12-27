@@ -42,7 +42,14 @@ type Props = {
 export type Decision =
   "route" | "review" | "input" | "reconcile" | "cancel" | "retry";
 
-export function nextStep({ job, operations, approvals }: JobDetail) {
+function pendingQuestion(detail: JobDetail) {
+  return [...detail.timeline]
+    .reverse()
+    .find((e) => e.event_type === "job_waiting_user")?.summary;
+}
+
+export function nextStep(detail: JobDetail) {
+  const { job, operations, approvals } = detail;
   const operation = operations.find((o) => o.status === "unknown");
   const approval = approvals.find((a) => a.status === "pending");
   if (job.status === "waiting_approval" && approval)
@@ -57,8 +64,8 @@ export function nextStep({ job, operations, approvals }: JobDetail) {
     return {
       action: "input",
       label: "Add input",
-      heading: "A measurement is missing",
-      note: "Supply the required values to resume.",
+      heading: pendingQuestion(detail) || "Input needed",
+      note: "Your answer will be used for the next decision.",
       icon: MessageSquareText,
     } as const;
   if (job.status === "reconciling" && operation)
@@ -236,6 +243,7 @@ function Supply({ client, detail, comparison, changed, close }: Props) {
   const needsBase = comparison?.baseline_macro_f1 == null,
     needsCandidate = comparison?.candidate_macro_f1 == null;
   const missingRuns = comparison?.error_code === "MISSING_RUN";
+  const clarification = !!comparison?.comparable;
   const [runs, setRuns] = useState("");
   function submit() {
     void action.run(async () => {
@@ -258,7 +266,11 @@ function Supply({ client, detail, comparison, changed, close }: Props) {
     });
   }
   return (
-    <Modal title="Supply missing input" close={close} busy={action.pending}>
+    <Modal
+      title={clarification ? "Answer review question" : "Supply missing input"}
+      close={close}
+      busy={action.pending}
+    >
       <form
         className="form-stack"
         onSubmit={(e) => {
@@ -266,7 +278,11 @@ function Supply({ client, detail, comparison, changed, close }: Props) {
           submit();
         }}
       >
-        <p>{comparison?.reason || detail.job.wake_condition}</p>
+        <p>
+          {(clarification && pendingQuestion(detail)) ||
+            comparison?.reason ||
+            detail.job.wake_condition}
+        </p>
         {missingRuns ? (
           <label>
             Complete run records (JSON array)
@@ -307,9 +323,16 @@ function Supply({ client, detail, comparison, changed, close }: Props) {
           </>
         )}
         <label>
-          Message <span className="optional">Optional</span>
+          {clarification ? (
+            "Answer"
+          ) : (
+            <>
+              Message <span className="optional">Optional</span>
+            </>
+          )}
           <Textarea
-            maxLength={4000}
+            required={clarification}
+            maxLength={clarification ? 1200 : 4000}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
@@ -319,7 +342,10 @@ function Supply({ client, detail, comparison, changed, close }: Props) {
           <Button variant="ghost" type="button" onClick={close}>
             Cancel
           </Button>
-          <Button type="submit" disabled={action.pending}>
+          <Button
+            type="submit"
+            disabled={action.pending || (clarification && !note.trim())}
+          >
             Resume job <ArrowRight size={15} />
           </Button>
         </footer>
