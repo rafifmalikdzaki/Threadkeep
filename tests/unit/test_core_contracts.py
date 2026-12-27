@@ -236,7 +236,17 @@ def test_policy_deny_by_default_and_redaction() -> None:
     assert ev_disabled.allowed is False
     assert ev_disabled.error_code == "WRITES_DISABLED"
 
-    assert "[REDACTED]" in redact_secrets("Authorization: Bearer secret_token_1234567890")
+    for fragment in [
+        "Authorization: Bearer secret_token_1234567890",
+        'PAssword = "secret value with spaces"',
+        '{"api_key": "secret_token_1234567890"}',
+        "MISTRAL_API=secret_token_1234567890",
+        "bearer secret_token_1234567890",
+    ]:
+        filtered = redact_secrets("blue " + fragment + " green")
+        assert "[REDACTED]" in filtered and "secret" not in filtered
+        assert "blue" in filtered and "green" in filtered
+    assert redact_secrets("AIza" + "x" * 35) == "[REDACTED_KEY]"
     assert "[REDACTED_KEY]" in redact_secrets("key is sk-1234567890abcdef")
 
 

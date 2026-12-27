@@ -164,7 +164,11 @@ async def test_semantic_search_prechecks_access_and_rechecks_erasure(monkeypatch
         await client.post(url, json={"content": "Private reference to a lake."})
         for index in range(4):
             await client.post(
-                url, json={"content": f"Private lake {index} password=discard " + ("frost " * 90)}
+                url,
+                json={
+                    "content": f"Private lake {index} Authorization: Bearer discard-value123 "
+                    + ("frost " * 90)
+                },
             )
         prompt = await recaller.for_prompt(
             tenant_id=tenant, principal_id="reader", query="lake", shared_only=False

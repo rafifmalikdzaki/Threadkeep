@@ -141,6 +141,10 @@ class DecisionRunner:
                 step, _local(proposal, route.primary.name), source="fixture"
             )
 
+        # Keep the durable operator input intact. Send only a filtered copy to the
+        # ranker and both decision providers, before compact JSON serialization.
+        if route.live:
+            cp = cp.model_copy(update={"objective": redact_secrets(cp.objective)})
         memories: list[MemoryRecord] = []
         if route.use_memory and route.live:
             memories = await self.recall.for_prompt(

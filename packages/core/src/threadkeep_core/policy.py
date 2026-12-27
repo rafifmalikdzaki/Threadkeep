@@ -32,22 +32,20 @@ class PolicyEvaluation:
     error_code: str | None = None
 
 
-_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(
-        r"(?i)(api[_-]?key|token|secret|password|authorization)\s*[:=]\s*['\"]?([^\s'\",}]+)"
-    ),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
-    re.compile(r"\bBearer\s+[A-Za-z0-9._-]{12,}\b"),
+_BEARER = re.compile(r"(?i)\bBearer[ \t]+[A-Za-z0-9._~+/=-]+")
+_NAMED_SECRET = re.compile(
+    r"""(?i)(api[_-]?key|token|secret|password|authorization|mistral_api)["']?\s*[:=]\s*"""
+    r"""(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s'",}]+)"""
 )
+_PROVIDER_KEY = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{24,})\b")
 
 
 def redact_secrets(text: str) -> str:
-    """Redact credentials and bearer tokens from previews, logs, and audit summaries."""
-    redacted = text
-    redacted = _SECRET_PATTERNS[0].sub(r"\1=[REDACTED]", redacted)
-    redacted = _SECRET_PATTERNS[1].sub("[REDACTED_KEY]", redacted)
-    redacted = _SECRET_PATTERNS[2].sub("Bearer [REDACTED]", redacted)
-    return redacted
+    """Best-effort filtering for previews, audit summaries and recalled context."""
+    # Strip the token first. Matching only "Authorization: Bearer" leaves its value behind.
+    redacted = _BEARER.sub("Bearer [REDACTED]", text)
+    redacted = _NAMED_SECRET.sub(r"\1=[REDACTED]", redacted)
+    return _PROVIDER_KEY.sub("[REDACTED_KEY]", redacted)
 
 
 def evaluate_tool_proposal(
