@@ -159,7 +159,10 @@ def read_evaluation(directory: Path = DIRECTORY) -> RecallEvaluation | None:
         if hashlib.sha256(data).hexdigest() != digest:
             return None
         report = json.loads(data)
-        if report["backend"] != "mem0" or report["suite"] != "memory_alignment_v3":
+        if report["backend"] != "mem0" or report["suite"] not in (
+            "memory_alignment_v3",
+            "memory_alignment_v4",
+        ):
             return None
         return RecallEvaluation.from_report(report)
     except (OSError, KeyError, ValueError, TypeError):

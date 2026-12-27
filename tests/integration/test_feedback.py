@@ -51,7 +51,7 @@ async def test_hide_before_ranking_and_recheck_after_concurrent_feedback(monkeyp
         async def rank(query, notes):
             assert set(notes) == {"project two", "project three", "project private"}
             assert await repo.set_memory_preference(**alice, memory_id="private", preference="hide")
-            return list(range(len(notes)))
+            return [[(i, 760) for i in range(len(notes))]]
 
         monkeypatch.setattr(recall.ranker, "rank", rank)
         selected = await recall.prompt(**alice, query="project", shared_only=False)

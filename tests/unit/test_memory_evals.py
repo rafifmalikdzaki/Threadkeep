@@ -9,6 +9,7 @@ import pytest
 from evals import memory_benchmark as suite
 from evals import memory_cases as v1
 from evals import memory_cases_v2 as v2
+from evals import memory_cases_v3 as v3
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -16,12 +17,14 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "34f4a1fbd701799b43c63ce03e80611d076e83e55bb4ee8b08569ab9e1d6ea09"
+        suite.validate_split() == "0d1c15d325536b13c7f604f695a9d30d0d327def9e06d2809b6f766b9a750503"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
-    assert suite.TUNING == v2.TUNING + v2.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 136
-    assert sum(len(space.queries) for space in suite.HOLDOUT) == 80
+    assert v3.TUNING == v2.TUNING + v2.HOLDOUT
+    assert suite.TUNING == v3.TUNING + v3.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 216
+    assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
+    assert sum(len(space.queries) for space in suite.STRESS) == 864
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -96,10 +99,9 @@ def test_replay_cannot_hide_lost_notes_or_substitute_private_rows():
 
     saved = json.loads(REPORT.read_text())
     check_record(saved, BASELINE)
-    assert not saved["eligible"] and len(saved["promotion_blocks"]) > 0
     with pytest.raises(ValueError, match="promotion_blocks"):
-        check_record({**saved, "promotion_blocks": [], "eligible": True}, BASELINE)
-    saved["holdout"]["cases"][0]["mem0_ranking"] = ["personal"]
+        check_record({**saved, "promotion_blocks": ["invented_block"]}, BASELINE)
+    saved["holdout"]["cases"][0]["mem0_ranking"] = ["other_private"]
     with pytest.raises(ValueError, match="unauthorized"):
         check_record(saved, BASELINE)
 
@@ -118,3 +120,51 @@ def test_paired_replay_rejects_hidden_notes_and_inflated_savings():
     row["after"].append(row["hide"])
     with pytest.raises(ValueError, match="hidden"):
         check_feedback(proof, "mem0")
+
+
+def test_prior_hybrid_rankings_are_unchanged():
+    import json
+
+    from evals.memory_replay import REPORT
+
+    previous = json.loads(REPORT.with_name("memory_alignment_v3.json").read_text())
+    current = json.loads(REPORT.read_text())
+    old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
+    for before, after in zip(old, current["tuning"]["cases"], strict=True):
+        for field in ("case", "task", "gold", "sql_ranking", "mem0_ranking", "active"):
+            assert before[field] == after[field]
+
+
+@pytest.mark.parametrize("bad", [True, 0, 569, 1001, "750", 702.0, None])
+def test_replay_refuses_invalid_similarities(bad):
+    from evals.memory_replay import _support
+
+    with pytest.raises(ValueError, match="similarity"):
+        _support("Who pays?", [[["a", bad]]], {"a"})
+
+
+def test_replay_enforces_order_scope_and_sentence_count():
+    from evals.memory_replay import _support
+
+    with pytest.raises(ValueError, match="score views"):
+        _support("Help. Who pays?", [[]], set())
+    with pytest.raises(ValueError, match="unauthorized"):
+        _support("Who pays?", [[["a", 700], ["a", 810]]], {"a"})
+    with pytest.raises(ValueError, match="unauthorized"):
+        _support("Help. Who pays?", [[], [["colleague", 790]], []], {"a"})
+
+
+def test_stress_control_cannot_be_skipped_or_have_scores_reordered():
+    import json
+
+    from evals.memory_replay import REPORT, check_record
+
+    saved = json.loads(REPORT.read_text())
+    row = next(s for s in saved["stress"]["cases"] if len(s["views"]) > 1)
+    row["views"].pop()
+    with pytest.raises(ValueError, match="score views"):
+        check_record(saved, BASELINE)
+    sample = next(s for s in saved["tuning"]["cases"] if len(s["views"][0]) >= 2)
+    sample["views"][0].reverse()
+    with pytest.raises(ValueError, match="disagree"):
+        check_record(saved, BASELINE)

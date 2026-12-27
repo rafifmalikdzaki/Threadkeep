@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import sys
+from decimal import Decimal
 from uuid import uuid4
 
 MODEL = "BAAI/bge-small-en-v1.5"
@@ -24,16 +25,33 @@ def warm_cache():
         next(encoder.embed(["workspace memory"]))
 
 
-def rank(memory, query: str, notes: list[str]) -> list[int]:
+def rank(memory, queries: list[str], notes: list[str]) -> list[list[tuple[int, int]]]:
     # Random for each call, even across identical requests. No tenant names or IDs.
     scope = uuid4().hex
     try:
         for index, note in enumerate(notes):
             memory.add(note, user_id=scope, metadata={"index": index}, infer=False)
-        results = memory.search(
-            query, filters={"user_id": scope}, top_k=min(len(notes), 8), threshold=0.57
-        )["results"]
-        return [hit["metadata"]["index"] for hit in results]
+        rankings = []
+        for query in queries:
+            results = memory.search(
+                query,
+                filters={"user_id": scope},
+                top_k=min(len(notes), 8),
+                threshold=0.57,
+                explain=True,
+            )["results"]
+            # Mem0's final score is normalized differently when keyword hits
+            # exist. Compare the dense component on the same scale across calls.
+            rankings.append(
+                [
+                    (
+                        hit["metadata"]["index"],
+                        round(Decimal(str(hit["score_details"]["semantic_score"])) * 1000),
+                    )
+                    for hit in results
+                ]
+            )
+        return rankings
     finally:
         # The pinned SDK recreates both in-memory stores, retaining only the encoder.
         # A failure terminates this process before a new scope can be served.
@@ -46,6 +64,7 @@ def serve(output):
     os.environ.update(HF_HUB_OFFLINE="1", MEM0_TELEMETRY="false")
     sys.addaudithook(offline)
     logging.disable(logging.CRITICAL)
+    from fastembed import TextEmbedding
     from mem0 import Memory
     from qdrant_client import QdrantClient
 
@@ -75,10 +94,13 @@ def serve(output):
             },
         }
     )
+    # Mem0 2.2.1 does not forward a thread limit to FastEmbed. Replace the
+    # default encoder once per child so ONNX does not spin on every CPU core.
+    memory.embedding_model.dense_model = TextEmbedding(MODEL, threads=4)
     try:
         for line in sys.stdin:
             request = json.loads(line)
-            result = rank(memory, request["query"], request["notes"])
+            result = rank(memory, request["queries"], request["notes"])
             print(json.dumps(result), file=output, flush=True)
     finally:
         memory.db.close()

@@ -34,58 +34,58 @@
         }
       }
     },
-    "checked_queries": 216,
-    "dataset_sha256": "34f4a1fbd701799b43c63ce03e80611d076e83e55bb4ee8b08569ab9e1d6ea09",
+    "checked_queries": 1200,
+    "stress_queries": 864,
+    "dataset_sha256": "0d1c15d325536b13c7f604f695a9d30d0d327def9e06d2809b6f766b9a750503",
     "holdout": {
       "postgres": {
+        "correct_abstentions": 3,
+        "correct_sets": 44,
+        "hit_at_1": "0.8690",
+        "irrelevant_selected": 102,
+        "no_match_queries": 36,
         "policy": "hybrid-3",
-        "queries": 80,
-        "relevant_notes": 89,
-        "relevant_selected": 77,
-        "irrelevant_selected": 53,
-        "recall_at_3": "0.8652",
-        "precision_at_3": "0.5923",
-        "hit_at_1": "0.8438",
-        "correct_sets": 39,
-        "no_match_queries": 16,
-        "correct_abstentions": 5,
-        "snippet_bytes": 6636
+        "precision_at_3": "0.4848",
+        "queries": 120,
+        "recall_at_3": "0.8348",
+        "relevant_notes": 115,
+        "relevant_selected": 96,
+        "snippet_bytes": 8912
       },
       "active": {
-        "policy": "hybrid-3",
-        "queries": 80,
-        "relevant_notes": 89,
-        "relevant_selected": 87,
-        "irrelevant_selected": 120,
-        "recall_at_3": "0.9775",
-        "precision_at_3": "0.4203",
-        "hit_at_1": "0.9375",
-        "correct_sets": 14,
-        "no_match_queries": 16,
         "correct_abstentions": 1,
-        "snippet_bytes": 10518
+        "correct_sets": 27,
+        "hit_at_1": "0.9286",
+        "irrelevant_selected": 167,
+        "no_match_queries": 36,
+        "policy": "hybrid-3",
+        "precision_at_3": "0.3949",
+        "queries": 120,
+        "recall_at_3": "0.9478",
+        "relevant_notes": 115,
+        "relevant_selected": 109,
+        "snippet_bytes": 12171
       },
       "challenger": {
-        "policy": "guarded-3",
-        "queries": 80,
-        "relevant_notes": 89,
-        "relevant_selected": 84,
-        "irrelevant_selected": 96,
-        "recall_at_3": "0.9438",
-        "precision_at_3": "0.4667",
-        "hit_at_1": "0.9375",
-        "correct_sets": 17,
-        "no_match_queries": 16,
-        "correct_abstentions": 1,
-        "snippet_bytes": 9188
+        "correct_abstentions": 4,
+        "correct_sets": 54,
+        "hit_at_1": "0.9286",
+        "irrelevant_selected": 82,
+        "no_match_queries": 36,
+        "policy": "focused-3",
+        "precision_at_3": "0.5684",
+        "queries": 120,
+        "recall_at_3": "0.9391",
+        "relevant_notes": 115,
+        "relevant_selected": 108,
+        "snippet_bytes": 8492
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "guarded-3",
+    "checked_policy": "focused-3",
     "recorded_blocks": [
-      "holdout:sensor-4:lost_relevant",
-      "holdout:sensor-5:lost_relevant",
-      "holdout:handover-7:lost_relevant",
+      "holdout:cinema-3:lost_relevant",
+      "holdout:cinema-3:lost_first_hit",
       "holdout:no_quality_gain"
     ]
   },
@@ -286,7 +286,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T13:23:11.976070+00:00",
+  "timestamp_utc": "2026-12-27T15:25:26.697602+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -299,10 +299,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1304,
-        "p95": 0.8229,
-        "p99": 0.8229,
-        "ci95_half_width": 0.275
+        "p50": 0.1589,
+        "p95": 1.2421,
+        "p99": 1.2421,
+        "ci95_half_width": 0.4243
       }
     },
     "checkpoint_only": {
@@ -314,10 +314,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0748,
-        "p95": 0.1258,
-        "p99": 0.1258,
-        "ci95_half_width": 0.0207
+        "p50": 0.1057,
+        "p95": 0.176,
+        "p99": 0.176,
+        "ci95_half_width": 0.0296
       }
     },
     "hybrid_memory": {
@@ -329,10 +329,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.088,
-        "p95": 0.136,
-        "p99": 0.136,
-        "ci95_half_width": 0.0194
+        "p50": 0.1177,
+        "p95": 0.1923,
+        "p99": 0.1923,
+        "ci95_half_width": 0.0306
       }
     }
   },

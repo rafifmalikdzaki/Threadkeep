@@ -72,8 +72,47 @@ def test_corrupt_report_and_invalid_profile_fail_closed(tmp_path, monkeypatch):
         Selection(policy=BASELINE.name, report_sha256="../invalid")
 
 
+def _trial(*, lose_match: bool):
+    """Simulate perfect agreement or a single held-out loss without editing measured data."""
+    from evals.learning import fit
+    from evals.memory_benchmark import STRESS, _results, _stress_results
+    from evals.memory_cases_v4 import HOLDOUT, TUNING
+    from evals.memory_replay import _examples
+    from threadkeep_runtime.memory import support_queries
+
+    def simulated(group):
+        ranks = []
+        for space in group:
+            for _, question, gold in space.queries:
+                extra = next(key for key in space.shared if key not in gold)
+                lexical = list(gold)
+                if lose_match and group is HOLDOUT and not ranks:
+                    lexical = []
+                views = [[[key, 800] for key in (*gold, extra)]]
+                views.extend([] for _ in support_queries(question))
+                ranks.append({"sql_ranking": lexical, "views": views})
+        return _examples(group, ranks)
+
+    dev = simulated(TUNING)
+    winner, trace = fit(dev, BASELINE)
+    validation = _results(simulated(HOLDOUT), BASELINE, winner)
+    blocks = ["holdout:" + x for x in validation["blocks"]]
+    return {
+        **json.loads(REPORT.read_text()),
+        "method": "Unit test with simulated rankings.",
+        "tuning": _results(dev, BASELINE, winner),
+        "stress": _stress_results(simulated(STRESS), BASELINE, winner),
+        "holdout": validation,
+        "challenger": winner.name,
+        "tuning_trials": trace,
+        "promotion_blocks": blocks,
+        "eligible": not blocks,
+    }
+
+
 def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
-    record = json.loads(REPORT.read_text())
+    record = _trial(lose_match=True)
+    assert any(b.endswith(":lost_relevant") for b in record["promotion_blocks"])
     monkeypatch.setattr(
         align, "sandbox", lambda **_: nullcontext(ThreadkeepSettings(enable_mem0=True))
     )
@@ -100,33 +139,8 @@ def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
 
 
 def test_only_a_fresh_winner_with_passing_feedback_can_activate(tmp_path, monkeypatch):
-    """Synthetic rankers with a known winner. Never modify a measured report."""
-    from evals.learning import fit
-    from evals.memory_benchmark import _results
-    from evals.memory_cases_v3 import HOLDOUT, TUNING
-    from evals.memory_replay import _examples
-
-    def simulated(group):
-        ranks = []
-        for space in group:
-            for _, _, gold in space.queries:
-                extra = next(key for key in space.shared if key not in gold)
-                ranks.append({"sql_ranking": list(gold), "mem0_ranking": [*gold, extra]})
-        return _examples(group, ranks)
-
     async def wins(settings, active):
-        dev = simulated(TUNING)
-        winner, trace = fit(dev, active)
-        return {
-            **json.loads(REPORT.read_text()),
-            "method": "Unit test with simulated rankings.",
-            "tuning": _results(dev, active, winner),
-            "holdout": _results(simulated(HOLDOUT), active, winner),
-            "challenger": winner.name,
-            "tuning_trials": trace,
-            "promotion_blocks": [],
-            "eligible": True,
-        }
+        return _trial(lose_match=False)
 
     passed = False
 
@@ -166,7 +180,7 @@ def test_desktop_exposes_only_aggregate_results_for_intact_local_reports(tmp_pat
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
     monkeypatch.setenv("THREADKEEP_INTERACTIVE_DESKTOP", "true")
-    report = json.loads(REPORT.read_text())
+    report = json.loads(REPORT.with_name("memory_alignment_v3.json").read_text())
     report["feedback"] = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
     digest = align._persist(report, DIRECTORY)
     pointer = DIRECTORY / "latest"

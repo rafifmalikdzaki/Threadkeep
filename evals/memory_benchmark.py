@@ -21,14 +21,37 @@ from psycopg import sql
 from sqlalchemy import text
 
 from evals.alignment import evaluate_alignment
-from evals.learning import Example, evaluate, fit, promotion_blocks
+from evals.learning import Example, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v3 import HOLDOUT, TUNING
+from evals.memory_cases_v4 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
-from threadkeep_adapters.recall import LocalRanker, MemoryRecall
+from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RecallPolicy
+
+SUITE = "memory_alignment_v4"
+
+# These are correlated development controls. Never pool them with the held-out
+# questions or use them to select another candidate after a failed evaluation.
+FRAMES = (
+    "Please check the project notes. {}",
+    "{} I could use a short answer.",
+    "I forgot something. {}",
+    "{} Can you remind me?",
+)
+STRESS = tuple(
+    replace(
+        space,
+        name="framed_" + space.name,
+        queries=tuple(
+            (task, frame.format(query), gold)
+            for frame in FRAMES
+            for task, query, gold in space.queries
+        ),
+    )
+    for space in TUNING
+)
 
 
 @contextmanager
@@ -100,11 +123,12 @@ class AuditedRanker(LocalRanker):
     """Observe the real child boundary, including leaks that final SQL filtering could hide."""
 
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(sentences=True)
         self.allowed: set[str] = set()
         self.calls = 0
+        self.searches = 0
 
-    async def rank(self, query: str, notes: list[str]) -> list[int]:
+    async def rank(self, query: str, notes: list[str]) -> Rankings:
         if set(notes) != self.allowed or len(notes) != len(self.allowed):
             raise ValueError("Candidate visibility changed before Mem0")
         ranked = await super().rank(query, notes)
@@ -113,6 +137,7 @@ class AuditedRanker(LocalRanker):
                 "Mem0 unavailable. Run ./scripts/setup-mem0 and retry. No fallback scores accepted."
             )
         self.calls += 1
+        self.searches += len(ranked)
         return ranked
 
 
@@ -198,6 +223,31 @@ async def _collect(
     return samples
 
 
+def _views(row: Example) -> list[list[list[str | int]]]:
+    support = row.ranks.support
+    if support is None:
+        if row.ranks.backend == "mem0":
+            raise ValueError("Missing measured Mem0 support")
+        return []
+    return [[[key, score] for key, score in view.items()] for view in support.views]
+
+
+def _stress_results(
+    rows: list[Example], active: RecallPolicy, chosen: RecallPolicy
+) -> dict[str, Any]:
+    previous, candidate = evaluate(rows, active), evaluate(rows, chosen)
+    return {
+        "frames": list(FRAMES),
+        "active": previous.summary(),
+        "challenger": candidate.summary(),
+        "blocks": regressions(previous, candidate),
+        "cases": [
+            {"case": row.key, "sql_ranking": row.ranks.lexical, "views": _views(row)}
+            for row in rows
+        ],
+    }
+
+
 def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) -> dict[str, Any]:
     sql_rows = [
         replace(row, ranks=replace(row.ranks, backend="postgres", semantic=[])) for row in rows
@@ -217,6 +267,7 @@ def _results(rows: list[Example], active: RecallPolicy, chosen: RecallPolicy) ->
                 "postgres": list(sql_row.selected),
                 "sql_ranking": sample.ranks.lexical,
                 "mem0_ranking": sample.ranks.semantic,
+                "views": _views(sample),
                 "active": list(prev.selected),
                 "challenger": list(candidate.selected),
             }
@@ -274,9 +325,11 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         )
         training = await _collect(TUNING, engine, ranker)
         chosen, trace = fit(training, active) if ranker else (BASELINE, [])
+        controls = await _collect(STRESS, engine, ranker) if ranker else []
+        stress = _stress_results(controls, active, chosen) if ranker else None
         # Do not select another policy after observing held-out outcomes.
         held = await _collect(HOLDOUT, engine, ranker)
-        if ranker and ranker.calls != len(training) + len(held):
+        if ranker and ranker.calls != len(training) + len(controls) + len(held):
             raise ValueError("Incomplete Mem0 run")
         tuning = _results(training, active, chosen)
         validation = _results(held, active, chosen)
@@ -286,24 +339,28 @@ async def run(settings: ThreadkeepSettings, active: RecallPolicy = BASELINE) -> 
         if chosen == active:
             gates.append("no_tuning_winner")
         gates += ["tuning:" + x for x in tuning["blocks"]]
+        if stress:
+            gates += ["stress:" + x for x in stress["blocks"]]
         gates += ["holdout:" + x for x in validation["blocks"]]
         return {
-            "suite": "memory_alignment_v3",
+            "suite": SUITE,
             "encoder": "BAAI/bge-small-en-v1.5" if ranker else None,
             "semantic_engine": "mem0ai==2.2.1" if ranker else None,
             "ranker_and_lock_sha256": ranker_fingerprint() if ranker else None,
             "dataset_sha256": fingerprint,
-            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One ranking per query. Snippet bytes exclude prompt framing. No provider inference.",
+            "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One full ranking per query. Extra sentence searches can retain existing matches only. Views store ordered pairs of note ID and dense similarity in thousandths. Snippet bytes exclude prompt framing. No provider inference.",
             "backend": "mem0" if ranker else "postgres",
             "mem0_calls": ranker.calls if ranker else 0,
+            "mem0_searches": ranker.searches if ranker else 0,
             "alignment_checks": safety["sample_count"],
             "alignment_failures": safety["gate_failures"],
-            "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT)),
+            "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT) + (len(STRESS) if ranker else 0)),
             "candidate_count": len(POLICIES) if ranker else 0,
             "active": active.name,
             "challenger": chosen.name,
             "tuning_trials": trace,
             "tuning": tuning,
+            "stress": stress,
             "holdout": validation,
             "promotion_blocks": gates,
             "eligible": not gates,

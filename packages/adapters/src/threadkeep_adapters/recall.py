@@ -14,15 +14,51 @@ from threadkeep_adapters.config import ThreadkeepSettings
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
-from threadkeep_runtime.memory import BASELINE, Backend, RankedNotes
+from threadkeep_runtime.memory import (
+    BASELINE,
+    FOCUSED,
+    Backend,
+    RankedNotes,
+    Support,
+    support_queries,
+)
 
 _CANDIDATES = 24
+
+type Rankings = list[list[tuple[int, int]]]
+
+
+def _parse_rankings(raw: object, count: int, views: int) -> Rankings:
+    """Only bounded positions and integer similarities may cross the child boundary."""
+    if not isinstance(raw, list) or len(raw) != views:
+        raise ValueError("Invalid ranker response")
+    results: Rankings = []
+    for view in raw:
+        if not isinstance(view, list) or len(view) > 8:
+            raise ValueError("Invalid ranking")
+        scores: dict[int, int] = {}
+        for hit in view:
+            if not isinstance(hit, list) or len(hit) != 2:
+                raise ValueError("Invalid match")
+            position, score = hit
+            if (
+                type(position) is not int
+                or not 0 <= position < count
+                or position in scores
+                or type(score) is not int
+                or not 570 <= score <= 1000
+            ):
+                raise ValueError("Invalid position or similarity")
+            scores[position] = score
+        results.append(list(scores.items()))
+    return results
 
 
 class LocalRanker:
     """A lazily started local child. No listener, inherited API keys, or persistent index."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, sentences: bool = False) -> None:
+        self.sentences = sentences
         self._process: asyncio.subprocess.Process | None = None
         self._lock = asyncio.Lock()
         self._retry_at = 0.0
@@ -66,8 +102,8 @@ class LocalRanker:
                 proc.kill()
             await proc.wait()
 
-    async def rank(self, query: str, notes: list[str]) -> list[int] | None:
-        """Return positions only. None indicates unavailability, [] means no matches."""
+    async def rank(self, query: str, notes: list[str]) -> Rankings | None:
+        """None indicates unavailability. Empty views mean no matches."""
         if self._retry_at > time.monotonic():
             return None
         try:
@@ -81,18 +117,14 @@ class LocalRanker:
                     self._process = await self._start()
                 proc = self._process
                 assert proc and proc.stdin and proc.stdout
-                message = json.dumps({"query": query, "notes": notes}, ensure_ascii=False)
+                parts = support_queries(query) if self.sentences else ()
+                queries = [query, *parts]
+                message = json.dumps({"queries": queries, "notes": notes}, ensure_ascii=False)
                 proc.stdin.write(message.encode() + b"\n")
                 await proc.stdin.drain()
-                ids = json.loads(await proc.stdout.readline())
-                if (
-                    not isinstance(ids, list)
-                    or len(ids) > 8
-                    or any(type(i) is not int or not 0 <= i < len(notes) for i in ids)
-                    or len(set(ids)) != len(ids)
-                ):
-                    raise ValueError("Invalid ranker response")
-                return ids
+                return _parse_rankings(
+                    json.loads(await proc.stdout.readline()), len(notes), len(queries)
+                )
         except asyncio.CancelledError:
             # A late response must never be interpreted as the next reader's ranking.
             await self.close()
@@ -117,7 +149,7 @@ class MemoryRecall:
         self.repo = repo
         self.vector = cfg.enable_pgvector
         self.policy = cfg.memory_policy
-        self.ranker = LocalRanker() if cfg.enable_mem0 else None
+        self.ranker = LocalRanker(sentences=self.policy == FOCUSED) if cfg.enable_mem0 else None
 
     async def close(self) -> None:
         if self.ranker:
@@ -164,11 +196,14 @@ class MemoryRecall:
             del candidates[_CANDIDATES:]
         if not candidates:
             return RankedNotes({}, [], [], "postgres")
+        safe_query = redact_secrets(query)
         ranked = await self.ranker.rank(
-            redact_secrets(query), [redact_secrets(m.content)[:512] for m in candidates]
+            safe_query, [redact_secrets(m.content)[:512] for m in candidates]
         )
         lexical = [m.memory_id for m in base]
-        semantic = [candidates[i].memory_id for i in (ranked or [])]
+        # Only the full query can nominate candidates. Sentence matches are
+        # evidence for the original shortlist, never additional note IDs.
+        semantic = [candidates[i].memory_id for i, _ in ranked[0]] if ranked else []
         ids = list(dict.fromkeys(lexical + semantic))
         # Never trust text from another store. Recheck access, expiry and erasure
         # after the external step, without holding a SQL connection while ranking.
@@ -186,11 +221,25 @@ class MemoryRecall:
             else []
         )
         by_id = {m.memory_id: m for m in current}
+        support = None
+        if ranked is not None:
+            support = Support(
+                safe_query,
+                tuple(
+                    {
+                        candidates[i].memory_id: score
+                        for i, score in view
+                        if candidates[i].memory_id in by_id
+                    }
+                    for view in ranked
+                ),
+            )
         return RankedNotes(
             by_id,
             [key for key in lexical if key in by_id],
             [key for key in semantic if key in by_id],
             "postgres-fallback" if ranked is None else "mem0",
+            support,
         )
 
     async def search(
@@ -202,7 +251,8 @@ class MemoryRecall:
         shared_only: bool = False,
         limit: int = 10,
     ) -> Matches:
-        # Browsing should always expose the full result set, even for a narrow prompt policy.
+        # Manual searches always include keyword hits so a reader can still
+        # find and manage a note. Only filter the additional semantic matches.
         pool = await self.rankings(
             tenant_id=tenant_id,
             principal_id=principal_id,
@@ -210,7 +260,14 @@ class MemoryRecall:
             shared_only=shared_only,
             limit=limit,
         )
-        return Matches([pool.notes[key] for key in pool.order()[:limit]], pool.backend)
+        keys = pool.order()[:limit]
+        if self.policy == FOCUSED and pool.support is not None:
+            keys = [
+                key
+                for key in keys
+                if key in pool.lexical or pool.support.keeps(pool.notes[key], pool.lexical)
+            ]
+        return Matches([pool.notes[key] for key in keys], pool.backend)
 
     async def prompt(
         self,

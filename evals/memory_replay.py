@@ -11,25 +11,64 @@ from typing import Any
 from evals.alignment import evaluate_alignment
 from evals.feedback import READERS
 from evals.learning import Example, fit
-from evals.memory_benchmark import _results, ranker_fingerprint, validate_split
+from evals.memory_benchmark import (
+    STRESS,
+    SUITE,
+    _results,
+    _stress_results,
+    ranker_fingerprint,
+    validate_split,
+)
 from evals.memory_cases import Workspace
-from evals.memory_cases_v3 import HOLDOUT, TUNING
+from evals.memory_cases_v4 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes, RecallPolicy
+from threadkeep_core.policy import redact_secrets
+from threadkeep_runtime.memory import (
+    BASELINE,
+    POLICIES,
+    RankedNotes,
+    RecallPolicy,
+    Support,
+    support_queries,
+)
 
-REPORT = Path(__file__).parent / "reports" / "memory_alignment_v3.json"
+REPORT = Path(__file__).parent / "reports" / (SUITE + ".json")
+
+
+def _support(query: str, raw: object, allowed: set[str]) -> Support:
+    query = redact_secrets(query.strip()[:512])
+    if not isinstance(raw, list) or len(raw) != 1 + len(support_queries(query)):
+        raise ValueError("Missing or extra score views")
+    views = []
+    for view in raw:
+        if not isinstance(view, list) or len(view) > 8:
+            raise ValueError("Invalid Mem0 score view")
+        scores: dict[str, int] = {}
+        for hit in view:
+            if not isinstance(hit, list) or len(hit) != 2:
+                raise ValueError("Invalid scored match")
+            key, score = hit
+            if not isinstance(key, str) or key not in allowed or key in scores:
+                raise ValueError("Duplicate or unauthorized scored match")
+            if type(score) is not int or not 570 <= score <= 1000:
+                raise ValueError("Invalid similarity")
+            scores[key] = score
+        views.append(scores)
+    return Support(query, tuple(views))
 
 
 def _examples(group: tuple[Workspace, ...], cases: list[dict[str, Any]]) -> list[Example]:
     rows: list[Example] = []
     clock = datetime(2026, 12, 27, tzinfo=UTC)
     for space in group:
-        for index, (task, _, gold) in enumerate(space.queries):
+        for index, (task, query, gold) in enumerate(space.queries):
             sample = cases[len(rows)]
             key = f"{space.name}-{index + 1}"
             allowed = space.shared if task == "job" else space.shared | space.private
-            lexical, semantic = sample["sql_ranking"], sample["mem0_ranking"]
+            evidence = _support(query, sample.get("views"), set(allowed))
+            lexical = sample["sql_ranking"]
+            semantic = sample.get("mem0_ranking", list(evidence.views[0]))
             for ranks, limit in [(lexical, 24), (semantic, 8)]:
                 if (
                     not isinstance(ranks, list)
@@ -38,6 +77,10 @@ def _examples(group: tuple[Workspace, ...], cases: list[dict[str, Any]]) -> list
                     or not set(ranks) <= allowed.keys()
                 ):
                     raise ValueError("Invalid or unauthorized recorded ranking: " + key)
+            if list(evidence.views[0]) != semantic:
+                raise ValueError("Mem0 ranking and score view disagree: " + key)
+            if any(not set(view) <= set(lexical + semantic) for view in evidence.views[1:]):
+                raise ValueError("Supplemental score introduced a new candidate: " + key)
             notes = {
                 k: MemoryRecord(
                     memory_id=k,
@@ -54,7 +97,9 @@ def _examples(group: tuple[Workspace, ...], cases: list[dict[str, Any]]) -> list
                 )
                 for k in set(lexical + semantic)
             }
-            rows.append(Example(key, task, gold, RankedNotes(notes, lexical, semantic, "mem0")))
+            rows.append(
+                Example(key, task, gold, RankedNotes(notes, lexical, semantic, "mem0", evidence))
+            )
     return rows
 
 
@@ -65,26 +110,32 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
         raise ValueError("Behavioral alignment failed")
     training = _examples(TUNING, report["tuning"]["cases"])
     chosen, trace = fit(training, active)
+    controls = _examples(STRESS, report["stress"]["cases"])
+    stress = _stress_results(controls, active, chosen)
     held = _examples(HOLDOUT, report["holdout"]["cases"])
     tuning = _results(training, active, chosen)
     validation = _results(held, active, chosen)
     gates = ["no_tuning_winner"] if chosen == active else []
     gates += ["tuning:" + x for x in tuning["blocks"]]
+    gates += ["stress:" + x for x in stress["blocks"]]
     gates += ["holdout:" + x for x in validation["blocks"]]
+    measured = training + controls + held
     for field, expected in {
-        "suite": "memory_alignment_v3",
+        "suite": SUITE,
         "dataset_sha256": validate_split(),
         "ranker_and_lock_sha256": ranker_fingerprint(),
         "backend": "mem0",
-        "mem0_calls": len(training) + len(held),
+        "mem0_calls": len(measured),
+        "mem0_searches": sum(len(r.ranks.support.views) for r in measured if r.ranks.support),
         "candidate_count": len(POLICIES),
-        "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT)),
+        "visibility_checks": 4 * (len(TUNING) + len(HOLDOUT) + len(STRESS)),
         "alignment_checks": safety["sample_count"],
         "alignment_failures": [],
         "active": active.name,
         "challenger": chosen.name,
         "tuning_trials": trace,
         "tuning": tuning,
+        "stress": stress,
         "holdout": validation,
         "promotion_blocks": gates,
         "eligible": not gates,
@@ -170,6 +221,10 @@ def check_feedback(report: dict[str, Any], backend: str) -> dict[str, Any]:
 def replay() -> dict[str, Any]:
     report = json.loads(REPORT.read_text())
     check_record(report, BASELINE)
+    feedback = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
+    selected = report["challenger"] if report["eligible"] else report["active"]
+    if report.get("feedback") != feedback or feedback["policy"] != selected:
+        raise ValueError("Paired feedback does not match the selected policy.")
     return {
         "mode": "replay",
         "feedback": {
@@ -179,6 +234,7 @@ def replay() -> dict[str, Any]:
             for name in ("mem0", "postgres")
         },
         "checked_queries": report["mem0_calls"],
+        "stress_queries": report["stress"]["active"]["queries"],
         "dataset_sha256": report["dataset_sha256"],
         "holdout": {name: report["holdout"][name] for name in ("postgres", "active", "challenger")},
         "fresh_mem0_calls": 0,

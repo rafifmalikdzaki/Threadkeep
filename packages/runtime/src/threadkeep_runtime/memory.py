@@ -85,6 +85,7 @@ POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 
 POLICIES["guarded-3"] = RecallPolicy("guarded", 3)
 BASELINE = POLICIES["hybrid-3"]
 FOCUSED = RecallPolicy("focused", 3)
+POLICIES[FOCUSED.name] = FOCUSED
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(

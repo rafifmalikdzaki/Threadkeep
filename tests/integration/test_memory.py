@@ -14,6 +14,7 @@ from threadkeep_adapters.conversations import ConversationStore
 from threadkeep_adapters.recall import LocalRanker
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
+from threadkeep_runtime.memory import FOCUSED
 from threadkeep_worker.activities import ThreadkeepActivities
 from threadkeep_worker.chat import ChatActivities
 
@@ -168,7 +169,7 @@ async def test_semantic_search_prechecks_access_and_rechecks_erasure(monkeypatch
         async def forget(query, notes):
             assert notes == ["Public colour recommendation."]
             assert (await client.delete(url + "/" + shared["memory_id"])).status_code == 200
-            return [0]
+            return [[(0, 734)]]
 
         monkeypatch.setattr(recaller.ranker, "rank", forget)
         res = await recaller.search(
@@ -201,7 +202,25 @@ async def test_semantic_search_prechecks_access_and_rechecks_erasure(monkeypatch
         assert all(len(m.content) <= 320 and "discard" not in m.content for m in prompt)
 
 
-@pytest.mark.parametrize("response", [b"[3]", b"[-1]", b"[true]", b"[0,0]", b'{"data":[]}', b"bad"])
+@pytest.mark.parametrize(
+    "response",
+    [
+        b"[[[3,700]]]",
+        b"[[[-1,700]]]",
+        b"[[[true,700]]]",
+        b"[[[0,700],[0,700]]]",
+        b"[[[0,569]]]",
+        b"[[[0,1001]]]",
+        b"[[[0,true]]]",
+        b"[[[0,700.0]]]",
+        b'[[[0,700,"text"]]]',
+        b"[[] , []]",
+        b"[]",
+        b"[0]",
+        b'{"data":[]}',
+        b"bad",
+    ],
+)
 async def test_semantic_ranker_rejects_untrusted_indices(response):
     async def drain():
         pass
@@ -319,3 +338,51 @@ async def test_chat_recall_is_explicit_private_and_excluded_from_later_history()
             await conn.execute(
                 text("DELETE FROM outbox_events WHERE tenant_id=:tid"), {"tid": tenant}
             )
+
+
+async def test_focused_search_and_prompt_use_only_the_current_authorized_ranking(monkeypatch):
+    cfg = replace(ThreadkeepSettings.from_env(), enable_mem0=True, memory_policy=FOCUSED)
+    user = Principal(tenant_id="focused-" + uuid4().hex, principal_id="reader")
+    headers = {"Authorization": "Bearer " + Authenticator(cfg).mint_local_dev_token(user)}
+    app = create_app(cfg)
+    async with (
+        LifespanManager(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", headers=headers
+        ) as client,
+    ):
+        path = "/v1/memory"
+        texts = [
+            "The team lead signs off on expenses.",
+            "The old receipt book is blue.",
+            "Send invoices to the supplier.",
+        ]
+        ids = [
+            (await client.post(path, json={"content": t, "scope": "tenant"})).json()["memory_id"]
+            for t in texts
+        ]
+        recall = app.state.container.recall
+        assert recall.ranker.sentences
+
+        async def rank(query, notes):
+            assert set(notes) == set(texts)
+            a, b, c = (notes.index(t) for t in texts)
+            if query == "Any idea? Who approves purchases?":
+                return [[(a, 615), (b, 580)], [], [(a, 811), (c, 900)]]
+            return [[(a, 603), (c, 591)]]
+
+        monkeypatch.setattr(recall.ranker, "rank", rank)
+        args = {"tenant_id": user.tenant_id, "principal_id": user.principal_id}
+        q = "Any idea? Who approves purchases?"
+        for shared in (False, True):
+            selected = await recall.prompt(**args, query=q, shared_only=shared)
+            assert selected.policy == FOCUSED.name
+            assert [n.memory_id for n in selected.items] == [ids[0]]
+        found = (await client.post(path + "/search", json={"q": q})).json()
+        assert [item["memory_id"] for item in found["items"]] == [ids[0]]
+        # A direct keyword lookup and unfiltered browsing remain available to the owner.
+        result = await recall.search(**args, query="Where should a receipt be mailed?")
+        assert [n.memory_id for n in result.items] == [ids[1]]
+        empty = await recall.prompt(**args, query="Which region gets snow?", shared_only=True)
+        assert empty.backend == "mem0" and not empty.items
+        assert {n.memory_id for n in (await recall.search(**args, query="")).items} == set(ids)
