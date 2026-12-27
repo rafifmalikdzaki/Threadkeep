@@ -236,3 +236,25 @@ def test_replay_requires_all_held_out_variants_and_the_recorded_encoder():
     proof["holdout_stress"]["cases"].append(removed)
     with pytest.raises(ValueError, match="encoder"):
         check_record({**proof, "encoder": "unknown"}, BASELINE)
+
+
+def test_paired_report_separates_tasks_and_never_offsets_lost_hits():
+    from evals.memory_replay import paired_changes
+
+    rows = [
+        {"case": "a", "task": "chat", "gold": ["x"], "active": ["x", "z"], "challenger": ["z"]},
+        {"case": "b", "task": "chat", "gold": ["x", "y"], "active": [], "challenger": ["x"]},
+        {"case": "c", "task": "chat", "gold": [], "active": ["x"], "challenger": []},
+        {"case": "d", "task": "job", "gold": ["x"], "active": ["x"], "challenger": ["x"]},
+        {"case": "e", "task": "job", "gold": [], "active": [], "challenger": ["x"]},
+    ]
+    summary = paired_changes(rows)
+    chat = summary["chat"]
+    assert chat["relevant_lost"] == chat["relevant_gained"] == chat["relevant_still_missing"] == 1
+    assert chat["relevant_kept"] == chat["no_match_with_results_after"] == 0
+    assert chat["irrelevant_removed"] == chat["irrelevant_remaining"] == 1
+    assert summary["job"]["relevant_kept"] == summary["job"]["irrelevant_added"] == 1
+    assert "unanswered_with_results" not in summary["job"]
+    detail = paired_changes(rows, include_ids=True)
+    assert detail["job"]["unanswered_with_results"] == ["e"]
+    assert detail["chat"]["missed_relevant"] == ["a", "b"]

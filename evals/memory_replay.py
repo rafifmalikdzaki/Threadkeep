@@ -243,7 +243,42 @@ def check_feedback(report: dict[str, Any], backend: str) -> dict[str, Any]:
     return {k: report[k] for k in ("paired_queries", "before", "after")}
 
 
-def replay() -> dict[str, Any]:
+def paired_changes(
+    cases: list[dict[str, Any]], *, include_ids: bool = False
+) -> dict[str, dict[str, Any]]:
+    """Describe the verified held-out rows without pooling unrelated questions."""
+
+    def pairs(rows: list[dict[str, Any]], field: str) -> set[tuple[str, str]]:
+        # The same note may be relevant to one question and wrong for the next.
+        return {(row["case"], key) for row in rows for key in row[field]}
+
+    result: dict[str, dict[str, Any]] = {}
+    for task in ("chat", "job"):
+        rows = [row for row in cases if row["task"] == task]
+        gold = pairs(rows, "gold")
+        before, after = pairs(rows, "active"), pairs(rows, "challenger")
+        unanswered = [row for row in rows if not row["gold"]]
+        false_matches = [row["case"] for row in unanswered if row["challenger"]]
+        result[task] = {
+            "queries": len(rows),
+            "relevant_kept": len(before & after & gold),
+            "relevant_lost": len((before - after) & gold),
+            "relevant_gained": len((after - before) & gold),
+            "relevant_still_missing": len(gold - before - after),
+            "irrelevant_removed": len(before - after - gold),
+            "irrelevant_added": len(after - before - gold),
+            "irrelevant_remaining": len(after - gold),
+            "no_match_queries": len(unanswered),
+            "no_match_with_results_before": sum(bool(row["active"]) for row in unanswered),
+            "no_match_with_results_after": len(false_matches),
+        }
+        if include_ids:
+            result[task]["unanswered_with_results"] = false_matches
+            result[task]["missed_relevant"] = sorted({case for case, _ in gold - after})
+    return result
+
+
+def replay(*, include_ids: bool = False) -> dict[str, Any]:
     report = json.loads(REPORT.read_text())
     check_record(report, BASELINE)
     feedback = json.loads(REPORT.with_name("feedback_mem0.json").read_text())
@@ -252,6 +287,7 @@ def replay() -> dict[str, Any]:
         raise ValueError("Paired feedback does not match the selected policy.")
     return {
         "mode": "replay",
+        "holdout_changes": paired_changes(report["holdout"]["cases"], include_ids=include_ids),
         "feedback": {
             name: check_feedback(
                 json.loads(REPORT.with_name("feedback_" + name + ".json").read_text()), name

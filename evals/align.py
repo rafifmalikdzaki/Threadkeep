@@ -18,7 +18,7 @@ from typing import Any
 
 from evals.feedback import measure_feedback
 from evals.memory_benchmark import run, sandbox
-from evals.memory_replay import check_postgres, check_record, replay
+from evals.memory_replay import check_postgres, check_record, paired_changes, replay
 from threadkeep_adapters.alignment import (
     DIRECTORY,
     LocalState,
@@ -182,7 +182,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     if args.replay:
-        output = replay()
+        output = replay(include_ids=args.full)
     elif args.feedback:
         with sandbox(semantic=True) as settings:
             output = asyncio.run(
@@ -199,6 +199,10 @@ def main() -> int:
         output["last_evaluation"] = latest.model_dump() if latest else None
     else:
         output = cycle(DIRECTORY, apply=args.apply, semantic=not args.postgres_only)
+        if not args.postgres_only:
+            output["holdout_changes"] = paired_changes(
+                output["result"]["holdout"]["cases"], include_ids=args.full
+            )
         if not args.full:
             result = output["result"]
             del result["tuning_trials"]
