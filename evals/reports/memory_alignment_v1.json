@@ -1,0 +1,1497 @@
+{
+  "suite": "memory_alignment_v1",
+  "dataset_sha256": "f5b05ec096bb9898d20b9797d7b12e41e89e203a6f41f705935ccc6a299d579c",
+  "method": "Synthetic labels, live local PostgreSQL RLS and optional on-device Mem0. One ranking per query. Snippet bytes exclude prompt framing. No provider inference.",
+  "backend": "mem0",
+  "mem0_calls": 48,
+  "alignment_checks": 31,
+  "alignment_failures": [],
+  "visibility_checks": 32,
+  "candidate_count": 12,
+  "active": "hybrid-3",
+  "challenger": "consensus-2",
+  "tuning_trials": [
+    {
+      "policy": "hybrid-1",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 20,
+      "irrelevant_selected": 1,
+      "recall_at_3": "0.8333",
+      "precision_at_3": "0.9524",
+      "hit_at_1": "1.0000",
+      "correct_sets": 19,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1081,
+      "blocks": [
+        "release-4:lost_relevant",
+        "studio-4:lost_relevant",
+        "operations-4:lost_relevant",
+        "writing-4:lost_relevant",
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "hybrid-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 13,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.6486",
+      "hit_at_1": "1.0000",
+      "correct_sets": 11,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1920,
+      "blocks": []
+    },
+    {
+      "policy": "hybrid-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 23,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.5106",
+      "hit_at_1": "1.0000",
+      "correct_sets": 8,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 2461,
+      "blocks": [
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "semantic-1",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 20,
+      "irrelevant_selected": 1,
+      "recall_at_3": "0.8333",
+      "precision_at_3": "0.9524",
+      "hit_at_1": "1.0000",
+      "correct_sets": 19,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1081,
+      "blocks": [
+        "release-4:lost_relevant",
+        "studio-4:lost_relevant",
+        "operations-4:lost_relevant",
+        "writing-4:lost_relevant",
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "semantic-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 13,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.6486",
+      "hit_at_1": "1.0000",
+      "correct_sets": 11,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1913,
+      "blocks": []
+    },
+    {
+      "policy": "semantic-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 23,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.5106",
+      "hit_at_1": "1.0000",
+      "correct_sets": 8,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 2475,
+      "blocks": [
+        "more_snippet_bytes",
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "supported-1",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 20,
+      "irrelevant_selected": 1,
+      "recall_at_3": "0.8333",
+      "precision_at_3": "0.9524",
+      "hit_at_1": "1.0000",
+      "correct_sets": 19,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1081,
+      "blocks": [
+        "release-4:lost_relevant",
+        "studio-4:lost_relevant",
+        "operations-4:lost_relevant",
+        "writing-4:lost_relevant",
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "supported-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 3,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.8889",
+      "hit_at_1": "1.0000",
+      "correct_sets": 21,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1404,
+      "blocks": []
+    },
+    {
+      "policy": "supported-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 4,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.8571",
+      "hit_at_1": "1.0000",
+      "correct_sets": 21,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1454,
+      "blocks": []
+    },
+    {
+      "policy": "consensus-1",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 20,
+      "irrelevant_selected": 0,
+      "recall_at_3": "0.8333",
+      "precision_at_3": "1.0000",
+      "hit_at_1": "1.0000",
+      "correct_sets": 20,
+      "no_match_queries": 4,
+      "correct_abstentions": 4,
+      "snippet_bytes": 1021,
+      "blocks": [
+        "release-4:lost_relevant",
+        "studio-4:lost_relevant",
+        "operations-4:lost_relevant",
+        "writing-4:lost_relevant",
+        "no_quality_gain"
+      ]
+    },
+    {
+      "policy": "consensus-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 2,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.9231",
+      "hit_at_1": "1.0000",
+      "correct_sets": 22,
+      "no_match_queries": 4,
+      "correct_abstentions": 4,
+      "snippet_bytes": 1344,
+      "blocks": []
+    },
+    {
+      "policy": "consensus-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 3,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.8889",
+      "hit_at_1": "1.0000",
+      "correct_sets": 22,
+      "no_match_queries": 4,
+      "correct_abstentions": 4,
+      "snippet_bytes": 1394,
+      "blocks": []
+    }
+  ],
+  "tuning": {
+    "postgres": {
+      "policy": "hybrid-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 6,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.8000",
+      "hit_at_1": "1.0000",
+      "correct_sets": 19,
+      "no_match_queries": 4,
+      "correct_abstentions": 4,
+      "snippet_bytes": 1560
+    },
+    "active": {
+      "policy": "hybrid-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 23,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.5106",
+      "hit_at_1": "1.0000",
+      "correct_sets": 8,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 2461
+    },
+    "challenger": {
+      "policy": "consensus-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 2,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.9231",
+      "hit_at_1": "1.0000",
+      "correct_sets": 22,
+      "no_match_queries": 4,
+      "correct_abstentions": 4,
+      "snippet_bytes": 1344
+    },
+    "blocks": [],
+    "cases": [
+      {
+        "case": "release-1",
+        "task": "job",
+        "gold": [
+          "report"
+        ],
+        "postgres": [
+          "report",
+          "draft"
+        ],
+        "sql_ranking": [
+          "report",
+          "draft"
+        ],
+        "mem0_ranking": [
+          "report",
+          "archive",
+          "table"
+        ],
+        "active": [
+          "report",
+          "archive",
+          "draft"
+        ],
+        "challenger": [
+          "report"
+        ]
+      },
+      {
+        "case": "release-2",
+        "task": "job",
+        "gold": [
+          "table"
+        ],
+        "postgres": [
+          "table"
+        ],
+        "sql_ranking": [
+          "table"
+        ],
+        "mem0_ranking": [
+          "table",
+          "report",
+          "draft"
+        ],
+        "active": [
+          "table",
+          "report",
+          "draft"
+        ],
+        "challenger": [
+          "table"
+        ]
+      },
+      {
+        "case": "release-3",
+        "task": "chat",
+        "gold": [
+          "language"
+        ],
+        "postgres": [
+          "language",
+          "draft",
+          "report"
+        ],
+        "sql_ranking": [
+          "language",
+          "draft",
+          "report"
+        ],
+        "mem0_ranking": [
+          "language",
+          "report",
+          "draft",
+          "archive",
+          "table"
+        ],
+        "active": [
+          "language",
+          "draft",
+          "report"
+        ],
+        "challenger": [
+          "language",
+          "draft"
+        ]
+      },
+      {
+        "case": "release-4",
+        "task": "job",
+        "gold": [
+          "table",
+          "report"
+        ],
+        "postgres": [
+          "report",
+          "table",
+          "draft"
+        ],
+        "sql_ranking": [
+          "report",
+          "table",
+          "draft"
+        ],
+        "mem0_ranking": [
+          "report",
+          "table",
+          "archive"
+        ],
+        "active": [
+          "report",
+          "table",
+          "archive"
+        ],
+        "challenger": [
+          "report",
+          "table"
+        ]
+      },
+      {
+        "case": "release-5",
+        "task": "job",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [
+          "table"
+        ],
+        "active": [
+          "table"
+        ],
+        "challenger": []
+      },
+      {
+        "case": "release-6",
+        "task": "chat",
+        "gold": [
+          "timing"
+        ],
+        "postgres": [
+          "timing"
+        ],
+        "sql_ranking": [
+          "timing"
+        ],
+        "mem0_ranking": [
+          "timing",
+          "draft"
+        ],
+        "active": [
+          "timing",
+          "draft"
+        ],
+        "challenger": [
+          "timing"
+        ]
+      },
+      {
+        "case": "studio-1",
+        "task": "chat",
+        "gold": [
+          "font-size"
+        ],
+        "postgres": [
+          "font-size"
+        ],
+        "sql_ranking": [
+          "font-size"
+        ],
+        "mem0_ranking": [
+          "font-size",
+          "files"
+        ],
+        "active": [
+          "font-size",
+          "files"
+        ],
+        "challenger": [
+          "font-size"
+        ]
+      },
+      {
+        "case": "studio-2",
+        "task": "job",
+        "gold": [
+          "logo"
+        ],
+        "postgres": [
+          "logo",
+          "fonts"
+        ],
+        "sql_ranking": [
+          "logo",
+          "fonts"
+        ],
+        "mem0_ranking": [
+          "logo",
+          "fonts",
+          "files"
+        ],
+        "active": [
+          "logo",
+          "fonts",
+          "files"
+        ],
+        "challenger": [
+          "logo",
+          "fonts"
+        ]
+      },
+      {
+        "case": "studio-3",
+        "task": "job",
+        "gold": [
+          "files"
+        ],
+        "postgres": [
+          "files"
+        ],
+        "sql_ranking": [
+          "files"
+        ],
+        "mem0_ranking": [
+          "files"
+        ],
+        "active": [
+          "files"
+        ],
+        "challenger": [
+          "files"
+        ]
+      },
+      {
+        "case": "studio-4",
+        "task": "job",
+        "gold": [
+          "axis",
+          "contrast"
+        ],
+        "postgres": [
+          "contrast",
+          "axis"
+        ],
+        "sql_ranking": [
+          "contrast",
+          "axis"
+        ],
+        "mem0_ranking": [
+          "contrast",
+          "axis",
+          "files",
+          "fonts"
+        ],
+        "active": [
+          "contrast",
+          "axis",
+          "files"
+        ],
+        "challenger": [
+          "contrast",
+          "axis"
+        ]
+      },
+      {
+        "case": "studio-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "studio-6",
+        "task": "job",
+        "gold": [
+          "fonts"
+        ],
+        "postgres": [
+          "fonts",
+          "logo"
+        ],
+        "sql_ranking": [
+          "fonts",
+          "logo"
+        ],
+        "mem0_ranking": [
+          "fonts",
+          "axis",
+          "files"
+        ],
+        "active": [
+          "fonts",
+          "axis",
+          "logo"
+        ],
+        "challenger": [
+          "fonts"
+        ]
+      },
+      {
+        "case": "operations-1",
+        "task": "job",
+        "gold": [
+          "retention"
+        ],
+        "postgres": [
+          "retention"
+        ],
+        "sql_ranking": [
+          "retention"
+        ],
+        "mem0_ranking": [
+          "retention",
+          "incident"
+        ],
+        "active": [
+          "retention",
+          "incident"
+        ],
+        "challenger": [
+          "retention"
+        ]
+      },
+      {
+        "case": "operations-2",
+        "task": "job",
+        "gold": [
+          "page"
+        ],
+        "postgres": [
+          "page"
+        ],
+        "sql_ranking": [
+          "page"
+        ],
+        "mem0_ranking": [
+          "page",
+          "incident"
+        ],
+        "active": [
+          "page",
+          "incident"
+        ],
+        "challenger": [
+          "page"
+        ]
+      },
+      {
+        "case": "operations-3",
+        "task": "chat",
+        "gold": [
+          "timezone"
+        ],
+        "postgres": [
+          "timezone"
+        ],
+        "sql_ranking": [
+          "timezone"
+        ],
+        "mem0_ranking": [
+          "timezone"
+        ],
+        "active": [
+          "timezone"
+        ],
+        "challenger": [
+          "timezone"
+        ]
+      },
+      {
+        "case": "operations-4",
+        "task": "job",
+        "gold": [
+          "incident",
+          "review"
+        ],
+        "postgres": [
+          "review",
+          "incident"
+        ],
+        "sql_ranking": [
+          "review",
+          "incident"
+        ],
+        "mem0_ranking": [
+          "review",
+          "incident"
+        ],
+        "active": [
+          "review",
+          "incident"
+        ],
+        "challenger": [
+          "review",
+          "incident"
+        ]
+      },
+      {
+        "case": "operations-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "operations-6",
+        "task": "job",
+        "gold": [
+          "restore"
+        ],
+        "postgres": [
+          "restore"
+        ],
+        "sql_ranking": [
+          "restore"
+        ],
+        "mem0_ranking": [
+          "restore",
+          "retention"
+        ],
+        "active": [
+          "restore",
+          "retention"
+        ],
+        "challenger": [
+          "restore"
+        ]
+      },
+      {
+        "case": "writing-1",
+        "task": "chat",
+        "gold": [
+          "layout"
+        ],
+        "postgres": [
+          "layout"
+        ],
+        "sql_ranking": [
+          "layout"
+        ],
+        "mem0_ranking": [
+          "layout"
+        ],
+        "active": [
+          "layout"
+        ],
+        "challenger": [
+          "layout"
+        ]
+      },
+      {
+        "case": "writing-2",
+        "task": "job",
+        "gold": [
+          "summary"
+        ],
+        "postgres": [
+          "summary"
+        ],
+        "sql_ranking": [
+          "summary"
+        ],
+        "mem0_ranking": [
+          "summary",
+          "notes",
+          "references"
+        ],
+        "active": [
+          "summary",
+          "notes",
+          "references"
+        ],
+        "challenger": [
+          "summary"
+        ]
+      },
+      {
+        "case": "writing-3",
+        "task": "job",
+        "gold": [
+          "figures"
+        ],
+        "postgres": [
+          "figures"
+        ],
+        "sql_ranking": [
+          "figures"
+        ],
+        "mem0_ranking": [
+          "figures"
+        ],
+        "active": [
+          "figures"
+        ],
+        "challenger": [
+          "figures"
+        ]
+      },
+      {
+        "case": "writing-4",
+        "task": "job",
+        "gold": [
+          "voice",
+          "references"
+        ],
+        "postgres": [
+          "references",
+          "voice"
+        ],
+        "sql_ranking": [
+          "references",
+          "voice"
+        ],
+        "mem0_ranking": [
+          "references",
+          "voice",
+          "notes",
+          "summary"
+        ],
+        "active": [
+          "references",
+          "voice",
+          "notes"
+        ],
+        "challenger": [
+          "references",
+          "voice"
+        ]
+      },
+      {
+        "case": "writing-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "writing-6",
+        "task": "chat",
+        "gold": [
+          "notes"
+        ],
+        "postgres": [
+          "notes"
+        ],
+        "sql_ranking": [
+          "notes"
+        ],
+        "mem0_ranking": [
+          "notes",
+          "references",
+          "summary"
+        ],
+        "active": [
+          "notes",
+          "references",
+          "summary"
+        ],
+        "challenger": [
+          "notes"
+        ]
+      }
+    ]
+  },
+  "holdout": {
+    "postgres": {
+      "policy": "hybrid-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 23,
+      "irrelevant_selected": 13,
+      "recall_at_3": "0.9583",
+      "precision_at_3": "0.6389",
+      "hit_at_1": "0.8500",
+      "correct_sets": 12,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1766
+    },
+    "active": {
+      "policy": "hybrid-3",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 24,
+      "irrelevant_selected": 28,
+      "recall_at_3": "1.0000",
+      "precision_at_3": "0.4615",
+      "hit_at_1": "0.9000",
+      "correct_sets": 7,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 2497
+    },
+    "challenger": {
+      "policy": "consensus-2",
+      "queries": 24,
+      "relevant_notes": 24,
+      "relevant_selected": 23,
+      "irrelevant_selected": 8,
+      "recall_at_3": "0.9583",
+      "precision_at_3": "0.7419",
+      "hit_at_1": "0.8500",
+      "correct_sets": 15,
+      "no_match_queries": 4,
+      "correct_abstentions": 3,
+      "snippet_bytes": 1545
+    },
+    "blocks": [
+      "travel-2:lost_relevant",
+      "travel-2:lost_first_hit",
+      "no_quality_gain"
+    ],
+    "cases": [
+      {
+        "case": "fieldwork-1",
+        "task": "job",
+        "gold": [
+          "temperature"
+        ],
+        "postgres": [
+          "rain",
+          "temperature",
+          "coordinates"
+        ],
+        "sql_ranking": [
+          "rain",
+          "temperature",
+          "coordinates"
+        ],
+        "mem0_ranking": [
+          "temperature",
+          "rain",
+          "coordinates",
+          "clock"
+        ],
+        "active": [
+          "rain",
+          "temperature",
+          "coordinates"
+        ],
+        "challenger": [
+          "rain",
+          "temperature"
+        ]
+      },
+      {
+        "case": "fieldwork-2",
+        "task": "job",
+        "gold": [
+          "coordinates"
+        ],
+        "postgres": [
+          "coordinates"
+        ],
+        "sql_ranking": [
+          "coordinates"
+        ],
+        "mem0_ranking": [
+          "coordinates",
+          "clock"
+        ],
+        "active": [
+          "coordinates",
+          "clock"
+        ],
+        "challenger": [
+          "coordinates"
+        ]
+      },
+      {
+        "case": "fieldwork-3",
+        "task": "chat",
+        "gold": [
+          "route"
+        ],
+        "postgres": [
+          "route",
+          "clock",
+          "coordinates"
+        ],
+        "sql_ranking": [
+          "route",
+          "clock",
+          "coordinates"
+        ],
+        "mem0_ranking": [
+          "route",
+          "clock",
+          "coordinates",
+          "instrument"
+        ],
+        "active": [
+          "route",
+          "clock",
+          "coordinates"
+        ],
+        "challenger": [
+          "route",
+          "clock"
+        ]
+      },
+      {
+        "case": "fieldwork-4",
+        "task": "job",
+        "gold": [
+          "rain",
+          "temperature"
+        ],
+        "postgres": [
+          "rain",
+          "temperature"
+        ],
+        "sql_ranking": [
+          "rain",
+          "temperature"
+        ],
+        "mem0_ranking": [
+          "temperature",
+          "rain",
+          "clock",
+          "instrument",
+          "coordinates"
+        ],
+        "active": [
+          "rain",
+          "temperature",
+          "clock"
+        ],
+        "challenger": [
+          "rain",
+          "temperature"
+        ]
+      },
+      {
+        "case": "fieldwork-5",
+        "task": "job",
+        "gold": [],
+        "postgres": [
+          "coordinates"
+        ],
+        "sql_ranking": [
+          "coordinates"
+        ],
+        "mem0_ranking": [
+          "coordinates"
+        ],
+        "active": [
+          "coordinates"
+        ],
+        "challenger": [
+          "coordinates"
+        ]
+      },
+      {
+        "case": "fieldwork-6",
+        "task": "job",
+        "gold": [
+          "instrument"
+        ],
+        "postgres": [
+          "instrument"
+        ],
+        "sql_ranking": [
+          "instrument"
+        ],
+        "mem0_ranking": [
+          "instrument",
+          "clock",
+          "coordinates",
+          "temperature"
+        ],
+        "active": [
+          "instrument",
+          "clock",
+          "coordinates"
+        ],
+        "challenger": [
+          "instrument"
+        ]
+      },
+      {
+        "case": "course-1",
+        "task": "chat",
+        "gold": [
+          "seat"
+        ],
+        "postgres": [
+          "seat"
+        ],
+        "sql_ranking": [
+          "seat"
+        ],
+        "mem0_ranking": [
+          "seat"
+        ],
+        "active": [
+          "seat"
+        ],
+        "challenger": [
+          "seat"
+        ]
+      },
+      {
+        "case": "course-2",
+        "task": "job",
+        "gold": [
+          "submission"
+        ],
+        "postgres": [
+          "deadline",
+          "submission"
+        ],
+        "sql_ranking": [
+          "deadline",
+          "submission"
+        ],
+        "mem0_ranking": [
+          "submission",
+          "deadline"
+        ],
+        "active": [
+          "deadline",
+          "submission"
+        ],
+        "challenger": [
+          "deadline",
+          "submission"
+        ]
+      },
+      {
+        "case": "course-3",
+        "task": "chat",
+        "gold": [
+          "deadline"
+        ],
+        "postgres": [
+          "deadline",
+          "submission"
+        ],
+        "sql_ranking": [
+          "deadline",
+          "submission"
+        ],
+        "mem0_ranking": [
+          "deadline",
+          "submission",
+          "lab"
+        ],
+        "active": [
+          "deadline",
+          "submission",
+          "lab"
+        ],
+        "challenger": [
+          "deadline",
+          "submission"
+        ]
+      },
+      {
+        "case": "course-4",
+        "task": "job",
+        "gold": [
+          "lab",
+          "materials"
+        ],
+        "postgres": [
+          "materials",
+          "lab",
+          "library"
+        ],
+        "sql_ranking": [
+          "materials",
+          "lab",
+          "library"
+        ],
+        "mem0_ranking": [
+          "lab",
+          "materials"
+        ],
+        "active": [
+          "lab",
+          "materials",
+          "library"
+        ],
+        "challenger": [
+          "lab",
+          "materials"
+        ]
+      },
+      {
+        "case": "course-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "course-6",
+        "task": "job",
+        "gold": [
+          "library"
+        ],
+        "postgres": [
+          "library"
+        ],
+        "sql_ranking": [
+          "library"
+        ],
+        "mem0_ranking": [
+          "library"
+        ],
+        "active": [
+          "library"
+        ],
+        "challenger": [
+          "library"
+        ]
+      },
+      {
+        "case": "podcast-1",
+        "task": "job",
+        "gold": [
+          "master"
+        ],
+        "postgres": [
+          "master",
+          "cover"
+        ],
+        "sql_ranking": [
+          "master",
+          "cover"
+        ],
+        "mem0_ranking": [
+          "master",
+          "mix",
+          "archive"
+        ],
+        "active": [
+          "master",
+          "cover",
+          "mix"
+        ],
+        "challenger": [
+          "master"
+        ]
+      },
+      {
+        "case": "podcast-2",
+        "task": "job",
+        "gold": [
+          "archive"
+        ],
+        "postgres": [
+          "archive",
+          "mix"
+        ],
+        "sql_ranking": [
+          "archive",
+          "mix"
+        ],
+        "mem0_ranking": [
+          "archive",
+          "mix",
+          "master"
+        ],
+        "active": [
+          "archive",
+          "mix",
+          "master"
+        ],
+        "challenger": [
+          "archive",
+          "mix"
+        ]
+      },
+      {
+        "case": "podcast-3",
+        "task": "chat",
+        "gold": [
+          "monitor"
+        ],
+        "postgres": [
+          "monitor"
+        ],
+        "sql_ranking": [
+          "monitor"
+        ],
+        "mem0_ranking": [
+          "monitor",
+          "mix",
+          "master",
+          "archive"
+        ],
+        "active": [
+          "monitor",
+          "mix",
+          "master"
+        ],
+        "challenger": [
+          "monitor"
+        ]
+      },
+      {
+        "case": "podcast-4",
+        "task": "job",
+        "gold": [
+          "cover",
+          "show"
+        ],
+        "postgres": [
+          "cover",
+          "show"
+        ],
+        "sql_ranking": [
+          "cover",
+          "show"
+        ],
+        "mem0_ranking": [
+          "cover",
+          "show",
+          "master",
+          "archive"
+        ],
+        "active": [
+          "cover",
+          "show",
+          "master"
+        ],
+        "challenger": [
+          "cover",
+          "show"
+        ]
+      },
+      {
+        "case": "podcast-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "podcast-6",
+        "task": "job",
+        "gold": [
+          "mix"
+        ],
+        "postgres": [
+          "mix",
+          "archive"
+        ],
+        "sql_ranking": [
+          "mix",
+          "archive"
+        ],
+        "mem0_ranking": [
+          "mix",
+          "archive",
+          "master"
+        ],
+        "active": [
+          "mix",
+          "archive",
+          "master"
+        ],
+        "challenger": [
+          "mix",
+          "archive"
+        ]
+      },
+      {
+        "case": "travel-1",
+        "task": "job",
+        "gold": [
+          "rail"
+        ],
+        "postgres": [
+          "rail",
+          "hotel"
+        ],
+        "sql_ranking": [
+          "rail",
+          "hotel"
+        ],
+        "mem0_ranking": [
+          "rail",
+          "itinerary"
+        ],
+        "active": [
+          "rail",
+          "hotel",
+          "itinerary"
+        ],
+        "challenger": [
+          "rail"
+        ]
+      },
+      {
+        "case": "travel-2",
+        "task": "chat",
+        "gold": [
+          "meal"
+        ],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [
+          "meal"
+        ],
+        "active": [
+          "meal"
+        ],
+        "challenger": []
+      },
+      {
+        "case": "travel-3",
+        "task": "job",
+        "gold": [
+          "hotel"
+        ],
+        "postgres": [
+          "hotel",
+          "rail"
+        ],
+        "sql_ranking": [
+          "hotel",
+          "rail"
+        ],
+        "mem0_ranking": [
+          "hotel",
+          "rail",
+          "itinerary"
+        ],
+        "active": [
+          "hotel",
+          "rail",
+          "itinerary"
+        ],
+        "challenger": [
+          "hotel",
+          "rail"
+        ]
+      },
+      {
+        "case": "travel-4",
+        "task": "job",
+        "gold": [
+          "receipts",
+          "currency"
+        ],
+        "postgres": [
+          "currency",
+          "receipts"
+        ],
+        "sql_ranking": [
+          "currency",
+          "receipts"
+        ],
+        "mem0_ranking": [
+          "currency",
+          "receipts"
+        ],
+        "active": [
+          "currency",
+          "receipts"
+        ],
+        "challenger": [
+          "currency",
+          "receipts"
+        ]
+      },
+      {
+        "case": "travel-5",
+        "task": "chat",
+        "gold": [],
+        "postgres": [],
+        "sql_ranking": [],
+        "mem0_ranking": [],
+        "active": [],
+        "challenger": []
+      },
+      {
+        "case": "travel-6",
+        "task": "job",
+        "gold": [
+          "itinerary"
+        ],
+        "postgres": [
+          "itinerary"
+        ],
+        "sql_ranking": [
+          "itinerary"
+        ],
+        "mem0_ranking": [
+          "itinerary",
+          "rail",
+          "hotel",
+          "receipts"
+        ],
+        "active": [
+          "itinerary",
+          "rail",
+          "hotel"
+        ],
+        "challenger": [
+          "itinerary"
+        ]
+      }
+    ]
+  },
+  "promotion_blocks": [
+    "holdout:travel-2:lost_relevant",
+    "holdout:travel-2:lost_first_hit",
+    "holdout:no_quality_gain"
+  ],
+  "eligible": false
+}
