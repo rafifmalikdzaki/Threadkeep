@@ -364,13 +364,13 @@
             </tbody>
           </table></div>
           <p class="metric-note">
-            Eleven browser scenarios cover job review, routing, memory and chat. The offline gate checks
+            Twelve browser scenarios cover job review, routing, memory and chat. The offline gate checks
             five examples per configuration and 31 behavior cases for evidence, approval and spend.
           </p>
-          <h3 class="memory-heading">Why the default memory policy stayed in place</h3>
+          <h3 class="memory-heading">Fewer irrelevant notes in prompts</h3>
           <p class="route-summary">
-            Threadkeep tested 16 policies on 136 development questions. One candidate reached
-            the final comparison on 80 new synthetic questions with 89 relevant notes.
+            Threadkeep tested 23 policies on 1,024 development questions. On 120 new synthetic questions,
+            the Steady filter kept all 99 relevant matches and removed 121 irrelevant ones.
           </p>
           <div class="table-scroll"><table class="data-table">
             <thead>
@@ -384,26 +384,27 @@
             <tbody>
               <tr>
                 <td>PostgreSQL keywords</td>
-                <td class="num">77 / 89</td><td class="num">53</td><td class="num">6,636</td>
+                <td class="num">93 / 99</td><td class="num">107</td><td class="num">10,080</td>
               </tr>
               <tr>
-                <td>Mem0 + PostgreSQL · Default</td>
-                <td class="num">87 / 89</td><td class="num">120</td><td class="num">10,518</td>
+                <td>Mem0 + PostgreSQL · Hybrid</td>
+                <td class="num">99 / 99</td><td class="num">194</td><td class="num">14,788</td>
               </tr>
               <tr>
-                <td>Guarded · Rejected</td>
-                <td class="num">84 / 89</td><td class="num">96</td><td class="num">9,188</td>
+                <td>Steady · Optional filter</td>
+                <td class="num">99 / 99</td><td class="num">73</td><td class="num">8,636</td>
               </tr>
             </tbody>
           </table></div>
           <p class="metric-note">
-            The candidate lost useful notes on three questions, so the default stayed in place.
-            The default also returned irrelevant notes on 15 of 16 no-match questions. Recall remains optional.
+            Precision rose from 33.79% to 57.56%. Both Mem0 methods retrieved 100.00% of relevant notes.
+            The filter still returned a match on 22 of 36 questions with no answer.
+            All 549 extra wording variations kept the previous relevant matches.
           </p>
           <p class="metric-note">
             In 32 paired Mem0 searches, personal feedback moved the preferred note to first place
-            in 32 cases, up from 14. Snippet bytes fell by 32.33%. These synthetic results measure
-            retrieval behavior. Live answer quality and provider costs remain unmeasured.
+            in 32 cases, up from 14. Snippet bytes fell by 31.96% in this separate test.
+            These results measure retrieval. Live answer quality and provider costs remain unmeasured.
             <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md">Reproduce the evaluation</a>.
           </p>
         </div>

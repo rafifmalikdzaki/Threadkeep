@@ -261,8 +261,8 @@
       caption: "Inspect the exact excerpts and decide which notes to use next time.",
     },
     evaluation: {
-      alt: "The recall evaluation compares 87 relevant notes retrieved by Hybrid with 84 by Guarded. The candidate was rejected.",
-      caption: "Review a candidate’s missed notes and the effect of reader feedback.",
+      alt: "Hybrid and Steady each retrieved 99 of 99 relevant notes. Steady reduced irrelevant matches from 194 to 73.",
+      caption: "Compare matches, empty results and the effect of personal feedback.",
     },
   };
   const themes = document.querySelectorAll("[data-theme]");
