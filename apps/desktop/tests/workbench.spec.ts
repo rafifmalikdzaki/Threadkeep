@@ -611,6 +611,9 @@ test("opt-in recall distinguishes a missing quantity from a saved answer", async
   if (process.env.THREADKEEP_TEST_MEM0 === "1") {
     await expect(noAnswer).toContainText("No matching saved notes");
     await expect(noAnswer).not.toContainText(location);
+    const informal = await ask("how many seats are on the return shuttle");
+    await expect(informal).toContainText("No matching saved notes");
+    await expect(informal).not.toContainText(location);
   }
   const place = await ask("Where does the return shuttle leave from?");
   await expect(place).toContainText(location);
@@ -640,17 +643,20 @@ test("workspace shows held-out relevance and the configured policy", async ({
   await page.keyboard.press("Enter");
   await expect(results.locator(".recall-findings")).toBeVisible();
   await expect(results).toContainText("120 held-out synthetic questions");
-  await expect(results).toContainText("78 fewer irrelevant notes");
+  await expect(results).toContainText("121 fewer irrelevant notes");
+  await expect(results).toContainText(
+    "No useful matches lost across 549 wording variations.",
+  );
   const table = results.getByRole("table", {
     name: "Retrieval on held-out questions",
   });
   await expect(table.getByRole("cell")).toHaveText([
-    "109 / 114",
-    "109 / 114",
-    "174",
-    "96",
-    "0 / 36",
-    "6 / 36",
+    "99 / 99",
+    "99 / 99",
+    "194",
+    "73",
+    "1 / 36",
+    "14 / 36",
   ]);
   await expect(results).toContainText("14/32 before · 32/32 after");
   await page.emulateMedia({ colorScheme: "dark" });

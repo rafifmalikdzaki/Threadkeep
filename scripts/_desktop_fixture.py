@@ -132,12 +132,14 @@ def main() -> None:
     ):
         reports = Path(__file__).resolve().parents[1] / "evals/reports"
         evaluation = RecallEvaluation.from_report(
-            json.loads((reports / "memory_alignment_v5.json").read_text())
+            json.loads((reports / "memory_alignment_v10.json").read_text())
         )
         cfg = replace(
             local,
             memory_evaluation=evaluation,
-            memory_policy=POLICIES[evaluation.candidate],
+            memory_policy=POLICIES[
+                evaluation.candidate if evaluation.verdict == "eligible" else evaluation.baseline
+            ],
             database_admin_url=local.database_admin_url.rsplit("/", 1)[0] + "/" + name,
             database_url=local.database_url.rsplit("/", 1)[0] + "/" + name,
             workflow_task_queue=f"{name}-workflow",
