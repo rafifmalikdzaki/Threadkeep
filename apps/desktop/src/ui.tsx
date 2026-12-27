@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Check,
   Copy,
@@ -249,12 +256,22 @@ export function useRequestKey() {
 
 const themes = ["system", "light", "dark"] as const;
 type Theme = (typeof themes)[number];
-export function ThemeButton() {
-  const [theme, setTheme] = useState<Theme>(
-    () =>
-      themes.find((t) => t === localStorage.getItem("threadkeep.theme")) ??
-      "system",
-  );
+const ThemeContext = createContext<{
+  theme: Theme;
+  setTheme: (t: Theme) => void;
+} | null>(null);
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return (
+        themes.find((t) => t === localStorage.getItem("threadkeep.theme")) ??
+        "system"
+      );
+    } catch {
+      return "system";
+    }
+  });
   useEffect(() => {
     const match = matchMedia("(prefers-color-scheme: dark)");
     function apply() {
@@ -262,11 +279,26 @@ export function ThemeButton() {
       document.body.dataset.theme = dark ? "dark" : "light";
       document.documentElement.style.colorScheme = dark ? "dark" : "light";
     }
-    localStorage.setItem("threadkeep.theme", theme);
+    try {
+      localStorage.setItem("threadkeep.theme", theme);
+    } catch {
+      // The preference still works in this window without storage.
+    }
     apply();
     match.addEventListener("change", apply);
     return () => match.removeEventListener("change", apply);
   }, [theme]);
+  return (
+    <ThemeContext.Provider value={{ theme, setTheme }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function ThemeButton() {
+  const context = useContext(ThemeContext);
+  if (!context) throw new Error("Missing ThemeProvider");
+  const { theme, setTheme } = context;
   const Icon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
   const next = themes[(themes.indexOf(theme) + 1) % themes.length];
   const title = `Theme: ${theme}. Switch to ${next}`;
