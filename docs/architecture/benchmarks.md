@@ -68,8 +68,24 @@ Only the first run met the provisional 250 ms ingress p95 target. The [raw repor
 
 ## Memory retrieval and alignment
 
-See the [benchmark protocol, raw results and promotion criteria](alignment.md). The release evaluation used PostgreSQL 16 with forced row security and local Mem0 OSS. On 80 held-out synthetic questions the built-in hybrid policy returned 87 of 89 relevant notes and 120 irrelevant ones. A guarded candidate trimmed 24 irrelevant hits but lost three useful notes. It failed promotion.
+See the [benchmark protocol, raw results and promotion criteria](alignment.md). On 120 new synthetic questions, the filter and the original hybrid ranking each found 99 of 99 relevant notes. Precision rose from 33.79% to 57.56%. The filter still returned a note for 22 of 36 questions with no answer. Across those questions, irrelevant notes fell from 194 to 73 and UTF-8 snippet bytes fell from 14,788 to 8,636. The evaluation ran against PostgreSQL 16 with forced row security and Mem0 OSS. All lookups used synthetic inputs.
 
-The [paired reader test](../../evals/reports/feedback_mem0.json) made 160 local Mem0 calls. Explicit preferences put the preferred note first in 32 of 32 searches, up from 14. Snippet bytes dropped by 32.33% in that controlled experiment. The local SQL-only run also honored all reader preferences. Both use the same personal feedback rules.
+The [paired reader test](../../evals/reports/feedback_mem0.json) made 160 local Mem0 calls. Explicit preferences put the preferred note first in 32 of 32 searches, up from 14. Snippet bytes dropped by 31.96% in that controlled experiment. The local SQL-only run also honored all reader preferences. Both use the same personal feedback rules.
 
 `./scripts/eval` runs the behavior checks and replays recorded rankings. `./scripts/align --postgres-only` measures SQL retrieval in a fresh database. `./scripts/align` repeats semantic ranking, policy search and feedback controls with the installed local encoder.
+
+### Local ranker cost
+
+On the same 120 questions, the new process used **64.92% less CPU time**. The extra reader and sentence checks raised median warm latency by 37.62 ms. Both processes reproduced the same full-query positions before filtering. The additional 14 sentence searches and 246 excerpt scores in each updated run also matched the recorded evidence.
+
+| Median across three runs each | Hybrid at `7419983` | Steady |
+|---|---:|---:|
+| Child CPU time across all cores (s) | 92.24 | 32.36 |
+| Wall time for 120 serial requests (s) | 8.35 | 13.43 |
+| Start and first result (ms) | 2,286.60 | 2,743.81 |
+| Warm p50 (ms) | 47.54 | 85.16 |
+| Warm p95 (ms) | 64.01 | 124.75 |
+
+The [measurement script](../../evals/measure_ranker.py) ran one child at a time on Linux x86-64 with 20 logical CPUs available. It used the same locked environment and authorized input lists in each run. Three pairs alternated order. Limiting inference threads reduces CPU contention while the added reader takes extra wall time. Totals include process startup, local communication, validation and shutdown. Warm percentiles exclude the first request. Database access, prompt assembly, provider inference and billing are outside this measurement. The [raw results](../../evals/reports/ranker_cost_v10.json) include all six runs.
+
+To repeat on Linux, use a full Git clone with commit `7419983` available. Run `./scripts/setup-mem0` and then `uv run --locked python -m evals.measure_ranker`. The script verifies the historical source digest before launching the original process in the same offline environment.

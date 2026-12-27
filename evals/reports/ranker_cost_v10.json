@@ -1,0 +1,104 @@
+{
+  "method": "One offline child per run. Same locked environment and fixed inputs. Each version must match the recorded whole-query positions. Current ranks must reproduce all filtered score views and reader margins. Includes startup, IPC, validation and shutdown. Excludes SQL and prompt assembly. Warm percentiles exclude the first request.",
+  "platform": "Linux",
+  "architecture": "x86_64",
+  "available_cpus": 20,
+  "before": "741998333773d9db8cf6a40d391a8149ac6c2628",
+  "ranker_and_lock_sha256": "c9f1a54c79e1d801048dee6eabfc08b37bf2c286b98bd8260cbc13441df92fc3",
+  "dataset_sha256": "1785f040497f876c61040807099a03e912f68eb6e32f2a17303f0cb5778c7646",
+  "suite": "memory_alignment_v10",
+  "policies": {
+    "original": "hybrid-3",
+    "current": "steady-3"
+  },
+  "runs": [
+    {
+      "version": "original",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 120,
+      "snippets_scored": 0,
+      "startup_and_first_ms": "2286.60",
+      "warm_p50_ms": "47.77",
+      "warm_p95_ms": "63.12",
+      "cpu_seconds": "92.24",
+      "wall_seconds": "8.35"
+    },
+    {
+      "version": "current",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 134,
+      "snippets_scored": 246,
+      "startup_and_first_ms": "2730.52",
+      "warm_p50_ms": "86.00",
+      "warm_p95_ms": "135.26",
+      "cpu_seconds": "32.77",
+      "wall_seconds": "13.81"
+    },
+    {
+      "version": "current",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 134,
+      "snippets_scored": 246,
+      "startup_and_first_ms": "2751.68",
+      "warm_p50_ms": "83.28",
+      "warm_p95_ms": "124.75",
+      "cpu_seconds": "32.36",
+      "wall_seconds": "13.38"
+    },
+    {
+      "version": "original",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 120,
+      "snippets_scored": 0,
+      "startup_and_first_ms": "2260.41",
+      "warm_p50_ms": "47.54",
+      "warm_p95_ms": "67.05",
+      "cpu_seconds": "92.24",
+      "wall_seconds": "8.37"
+    },
+    {
+      "version": "original",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 120,
+      "snippets_scored": 0,
+      "startup_and_first_ms": "2355.89",
+      "warm_p50_ms": "43.23",
+      "warm_p95_ms": "64.01",
+      "cpu_seconds": "85.98",
+      "wall_seconds": "7.93"
+    },
+    {
+      "version": "current",
+      "verified_responses": 120,
+      "requests": 120,
+      "searches": 134,
+      "snippets_scored": 246,
+      "startup_and_first_ms": "2743.81",
+      "warm_p50_ms": "85.16",
+      "warm_p95_ms": "121.18",
+      "cpu_seconds": "32.13",
+      "wall_seconds": "13.43"
+    }
+  ],
+  "medians": {
+    "original": {
+      "startup_and_first_ms": "2286.60",
+      "warm_p50_ms": "47.54",
+      "warm_p95_ms": "64.01",
+      "cpu_seconds": "92.24",
+      "wall_seconds": "8.35"
+    },
+    "current": {
+      "startup_and_first_ms": "2743.81",
+      "warm_p50_ms": "85.16",
+      "warm_p95_ms": "124.75",
+      "cpu_seconds": "32.36",
+      "wall_seconds": "13.43"
+    }
+  }
+}
