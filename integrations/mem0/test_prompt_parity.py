@@ -1,7 +1,7 @@
-"""Optional end-to-end check with opaque IDs on six retired question sets.
+"""Optional end-to-end checks for the selected filter with opaque IDs.
 
 Run from the repository root with local Compose PostgreSQL and Mem0 installed.
-These are development questions and never count towards fresh validation.
+The held-out repeat changes only tie breakers and does not enlarge the sample.
 """
 
 import json
@@ -19,11 +19,13 @@ from evals import memory_cases_v13 as v13
 from evals import memory_cases_v14 as v14
 from evals import memory_cases_v15 as v15
 from evals import memory_cases_v16 as v16
+from evals import memory_cases_v17 as v17
+from evals import memory_cases_v18 as v18
 from evals.memory_benchmark import _seed, sandbox
 from evals.memory_cases import Workspace
 from threadkeep_adapters import Database, ThreadkeepRepository
 from threadkeep_adapters.recall import MemoryRecall
-from threadkeep_runtime.memory import BASELINE, CONSERVATIVE
+from threadkeep_runtime.memory import BASELINE, COMBINED
 
 
 def _rekey(space: Workspace, rng: Random) -> tuple[Workspace, dict[str, str]]:
@@ -57,7 +59,28 @@ async def _prompt(engine: MemoryRecall, tenant: str, task: str, question: str) -
 
 
 @pytest.mark.integration
-async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
+@pytest.mark.parametrize(
+    ("suites", "queries"),
+    [
+        pytest.param(
+            (
+                (11, v11.HOLDOUT),
+                (12, v12.HOLDOUT),
+                (13, v13.HOLDOUT),
+                (14, v14.HOLDOUT),
+                (15, v15.HOLDOUT),
+                (16, v16.HOLDOUT),
+                (17, v17.HOLDOUT),
+            ),
+            1040,
+            id="development",
+        ),
+        pytest.param(((18, v18.HOLDOUT),), 160, id="held-out"),
+    ],
+)
+async def test_rekeyed_prompt_lookups_preserve_individual_hits(
+    suites: tuple[tuple[int, tuple[Workspace, ...]], ...], queries: int
+) -> None:
     """Exercise two real prompt paths per query, including private visibility checks."""
     totals: Counter[str] = Counter()
     rng = Random(27)
@@ -67,17 +90,10 @@ async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
         repo = ThreadkeepRepository(db)
         engines = [
             MemoryRecall(repo, replace(settings, memory_policy=policy))
-            for policy in (BASELINE, CONSERVATIVE)
+            for policy in (BASELINE, COMBINED)
         ]
         try:
-            for version, group in [
-                (11, v11.HOLDOUT),
-                (12, v12.HOLDOUT),
-                (13, v13.HOLDOUT),
-                (14, v14.HOLDOUT),
-                (15, v15.HOLDOUT),
-                (16, v16.HOLDOUT),
-            ]:
+            for version, group in suites:
                 recorded = json.loads((reports / f"memory_alignment_v{version}.json").read_bytes())
                 assert recorded["active"] == BASELINE.name
                 prior = {r["case"]: r["active"] for r in recorded["holdout"]["cases"]}
@@ -104,6 +120,6 @@ async def test_rekeyed_prompt_lookups_preserve_individual_hits() -> None:
             for engine in engines:
                 await engine.close()
             await db.close()
-    assert totals["queries"] == 880 and totals["reordered"] > 0
+    assert totals["queries"] == queries and totals["reordered"] > 0
     assert totals["retained"] > 0 and totals["irrelevant_after"] < totals["irrelevant_before"]
     print(json.dumps(totals, sort_keys=True))
