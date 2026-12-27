@@ -87,3 +87,18 @@ def test_more_average_hits_cannot_mask_local_harm(selection, size, block):
     assert promotion_blocks(current, current) == ["no_quality_gain"]
     with pytest.raises(ValueError, match="identical"):
         promotion_blocks(current, replace(candidate, rows=candidate.rows[::-1]))
+
+
+def test_replay_cannot_hide_lost_notes_or_substitute_private_rows():
+    import json
+
+    from evals.memory_replay import REPORT, check_record
+
+    saved = json.loads(REPORT.read_text())
+    check_record(saved, BASELINE)
+    assert not saved["eligible"] and len(saved["promotion_blocks"]) > 0
+    with pytest.raises(ValueError, match="promotion_blocks"):
+        check_record({**saved, "promotion_blocks": [], "eligible": True}, BASELINE)
+    saved["holdout"]["cases"][0]["mem0_ranking"] = ["personal"]
+    with pytest.raises(ValueError, match="unauthorized"):
+        check_record(saved, BASELINE)
