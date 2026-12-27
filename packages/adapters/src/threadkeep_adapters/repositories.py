@@ -31,6 +31,7 @@ from threadkeep_core.models import (
     OperationStatus,
     migrate_checkpoint,
 )
+from threadkeep_core.routing import DecisionRoute
 from threadkeep_core.transitions import TransitionEvent, apply_transition
 from threadkeep_runtime.memory import reciprocal_rank_fusion
 
@@ -130,6 +131,8 @@ class ThreadkeepRepository:
         input_payload: dict[str, Any],
         parent_job_id: str | None = None,
         effect_reuse_policy: str = "reuse_confirmed",
+        decision_route: DecisionRoute | None = None,
+        implicit_route: bool = False,
     ) -> IngressResult:
         """Atomically insert inbox event, thread sequence, job, checkpoint, and outbox row."""
         canonical = {
@@ -141,6 +144,8 @@ class ThreadkeepRepository:
         # Preserve the canonical digest of existing submissions and default retries.
         if effect_reuse_policy != "reuse_confirmed":
             canonical["effect_reuse_policy"] = effect_reuse_policy
+        if decision_route and not implicit_route:
+            canonical["decision_route"] = decision_route.choice().model_dump()
         digest = payload_digest(canonical)
         wf_id = workflow_id_for_thread(tenant_id, thread_id)
 
@@ -218,12 +223,12 @@ class ThreadkeepRepository:
                     """
                     INSERT INTO jobs (
                         tenant_id, job_id, thread_id, workflow_id, status, revision,
-                        objective, wake_condition, parent_job_id, effect_reuse_policy, created_by
+                        objective, wake_condition, parent_job_id, effect_reuse_policy, created_by, decision_route
                     )
                     VALUES (
                         :tid, :jid, :thid, :wfid, :status, 0,
                         :objective, 'Queued for Temporal workflow pickup', :parent_job_id,
-                        :reuse_policy, :created_by
+                        :reuse_policy, :created_by, CAST(:route AS JSONB)
                     )
                     """
                 ),
@@ -237,6 +242,7 @@ class ThreadkeepRepository:
                     "parent_job_id": parent_job_id,
                     "reuse_policy": effect_reuse_policy,
                     "created_by": principal_id,
+                    "route": decision_route.model_dump_json() if decision_route else None,
                 },
             )
 
@@ -345,7 +351,15 @@ class ThreadkeepRepository:
                     "thid": thread_id,
                     "trid": f"queued:{event_id}",
                     "summary": f"Job queued on thread {thread_id} (seq={thread_seq}).",
-                    "payload": json.dumps({"event_id": event_id, "thread_seq": thread_seq}),
+                    "payload": json.dumps(
+                        {
+                            "event_id": event_id,
+                            "thread_seq": thread_seq,
+                            "decision_route": decision_route.model_dump()
+                            if decision_route
+                            else None,
+                        }
+                    ),
                 },
             )
 
@@ -669,21 +683,79 @@ class ThreadkeepRepository:
             )
         if row is None:
             return None
-        return JobRecord(
-            job_id=str(row["job_id"]),
-            tenant_id=str(row["tenant_id"]),
-            thread_id=str(row["thread_id"]),
-            workflow_id=str(row["workflow_id"]),
-            temporal_run_id=row["temporal_run_id"],
-            status=JobStatus(row["status"]),
-            revision=int(row["revision"]),
-            objective=str(row["objective"]),
-            wake_condition=row["wake_condition"],
-            parent_job_id=row["parent_job_id"],
-            effect_reuse_policy=row["effect_reuse_policy"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
+        return self._row_to_job(row)
+
+    async def change_decision_route(
+        self,
+        *,
+        tenant_id: str,
+        principal_id: str,
+        job_id: str,
+        route: DecisionRoute,
+        expected_revision: int,
+        expected_route_revision: int,
+    ) -> JobRecord:
+        """Only the submitter may redirect future prompts, while the model worker is idle."""
+        args = {
+            "tid": tenant_id,
+            "pid": principal_id,
+            "jid": job_id,
+            "revision": expected_revision,
+            "version": expected_route_revision,
+            "route": route.model_dump_json(),
+        }
+        async with self._db.tenant_tx(tenant_id) as conn:
+            row = (
+                (
+                    await conn.execute(
+                        text("""
+                UPDATE jobs SET decision_route=CAST(:route AS JSONB), route_revision=route_revision+1,
+                    updated_at=NOW()
+                WHERE tenant_id=:tid AND job_id=:jid AND created_by=:pid
+                    AND status IN ('queued','waiting_user','sleeping')
+                    AND revision=:revision AND route_revision=:version
+                RETURNING *
+            """),
+                        args,
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if not row:
+                raise OptimisticConcurrencyError(
+                    "Only the owner of a queued, sleeping or input-paused job can change its current route. Refresh the job."
+                )
+            result = self._row_to_job(row)
+            summary = "Next decision: " + " → ".join(
+                t.name + (f" ({t.thinking})" if t.thinking else "") for t in route.targets
+            )
+            await conn.execute(
+                text("""
+                INSERT INTO timeline_events (tenant_id,job_id,thread_id,event_type,summary,payload)
+                VALUES (:tid,:jid,:thread,'decision_route_changed',:summary,CAST(:payload AS JSONB))
+            """),
+                {
+                    **args,
+                    "thread": result.thread_id,
+                    "summary": summary,
+                    "payload": json.dumps(
+                        {
+                            "decision_route": route.model_dump(),
+                            "route_revision": result.route_revision,
+                        }
+                    ),
+                },
+            )
+            await conn.execute(
+                text("""
+                INSERT INTO audit_log (tenant_id,principal_id,action,resource_type,resource_id,outcome)
+                VALUES (:tid,:pid,'job.change_decision_route','job',:jid,'updated')
+            """),
+                args,
+            )
+            await conn.execute(text("SELECT pg_notify('threadkeep_timeline',:jid)"), args)
+            return result
 
     async def get_latest_checkpoint(self, *, tenant_id: str, job_id: str) -> Checkpoint | None:
         async with self._db.tenant_tx(tenant_id) as conn:
@@ -2226,6 +2298,8 @@ class ThreadkeepRepository:
         parent_job_id: str,
         idempotency_key: str,
         effect_reuse_policy: str = "reuse_confirmed",
+        decision_route: DecisionRoute | None = None,
+        implicit_route: bool = False,
     ) -> IngressResult:
         """Create a linked retry job from a terminal job, optionally reusing confirmed effects."""
         if effect_reuse_policy not in {"reuse_confirmed", "none"}:
@@ -2276,6 +2350,8 @@ class ThreadkeepRepository:
             input_payload=dict(orig_payload),
             parent_job_id=parent_job_id,
             effect_reuse_policy=effect_reuse_policy,
+            decision_route=decision_route or self._row_to_job(parent_row).decision_route,
+            implicit_route=implicit_route or decision_route is None,
         )
 
     async def reconcile_operation_and_wake(
@@ -2643,6 +2719,10 @@ class ThreadkeepRepository:
             wake_condition=row["wake_condition"],
             parent_job_id=row["parent_job_id"],
             effect_reuse_policy=row["effect_reuse_policy"],
+            decision_route=DecisionRoute.model_validate(row["decision_route"])
+            if row["decision_route"]
+            else None,
+            route_revision=int(row["route_revision"]),
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )

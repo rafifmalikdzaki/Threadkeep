@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
+from threadkeep_core.routing import DecisionRoute
+
 
 class StrictModel(BaseModel):
     """Base model with forbidden extra fields and strict validation."""
@@ -265,6 +267,8 @@ class JobRecord(StrictModel):
     wake_condition: str | None = None
     parent_job_id: str | None = None
     effect_reuse_policy: Literal["none", "reuse_confirmed"] = "reuse_confirmed"
+    decision_route: DecisionRoute | None = None
+    route_revision: int = Field(default=0, ge=0)
     created_at: datetime
     updated_at: datetime
 

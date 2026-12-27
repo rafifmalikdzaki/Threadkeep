@@ -1,0 +1,56 @@
+"""Public route choices are narrow and resolved identically on API and worker."""
+
+from dataclasses import replace
+
+import pytest
+from pydantic import ValidationError
+
+from threadkeep_adapters.config import ThreadkeepSettings
+from threadkeep_adapters.routing import decision_targets, resolve_route, validate_route
+from threadkeep_core.routing import DecisionChoice
+
+CONFIG = ThreadkeepSettings(
+    enable_live_decisions=True, mistral_api_key="test", gemini_api_key="test"
+)
+
+
+def test_pins_and_policy_are_independent_of_chat() -> None:
+    assert list(
+        decision_targets(replace(CONFIG, enable_live_chat=True, enable_live_decisions=False))
+    ) == ["fixture"]
+    assert resolve_route(CONFIG).live is False
+    route = resolve_route(CONFIG, DecisionChoice(primary="mistral-nano", fallback="gemini"))
+    assert [(m.name, m.thinking) for m in route.targets] == [
+        ("mistral-5-nano", None),
+        ("gemini-3-flash-preview", "low"),
+    ]
+    assert "test" not in route.model_dump_json()
+    assert (
+        resolve_route(replace(CONFIG, model_provider="mistral")).choice().fallback
+        == "mistral-flash"
+    )
+    assert (
+        resolve_route(replace(CONFIG, model_provider="gemini")).choice().fallback == "gemini-medium"
+    )
+    with pytest.raises(ValueError, match="pinned"):
+        validate_route(replace(CONFIG, gemini_model="changed"), route)
+    with pytest.raises(ValueError, match="unavailable"):
+        validate_route(replace(CONFIG, gemini_api_key=""), route)
+    with pytest.raises(ValueError, match="unavailable"):
+        resolve_route(ThreadkeepSettings(model_provider="gemini"))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"primary": "gemini", "fallback": "fixture"},
+        {"primary": "fixture", "fallback": "gemini"},
+        {"primary": "gemini", "fallback": "gemini"},
+        {"primary": "other"},
+        {"primary": "gemini", "url": "https://invalid.test"},
+        {"primary": "gemini", "economy": "false"},
+    ],
+)
+def test_invalid_routes(payload: dict[str, str]) -> None:
+    with pytest.raises(ValidationError):
+        DecisionChoice.model_validate(payload)

@@ -1,0 +1,92 @@
+"""One server-side allowlist shared by ingress and the isolated decision worker."""
+
+from __future__ import annotations
+
+from typing import Literal, cast
+
+from threadkeep_adapters.config import ThreadkeepSettings
+from threadkeep_core.routing import DecisionChoice, DecisionRoute, DecisionTarget, ModelId
+
+
+def decision_targets(cfg: ThreadkeepSettings) -> dict[ModelId, DecisionTarget]:
+    """Chat availability is intentionally independent of the job model policy."""
+    options = [DecisionTarget(id="fixture", provider="fixture", name="fixture-deterministic-v1")]
+    if (
+        cfg.enable_live_decisions or cfg.model_provider == "mistral"
+    ) and cfg.mistral_api_key.strip():
+        options.append(
+            DecisionTarget(id="mistral-nano", provider="mistral", name=cfg.mistral_nano_model)
+        )
+        if cfg.mistral_flash_model != cfg.mistral_nano_model:
+            options.append(
+                DecisionTarget(id="mistral-flash", provider="mistral", name=cfg.mistral_flash_model)
+            )
+    if (cfg.enable_live_decisions or cfg.model_provider == "gemini") and cfg.gemini_api_key.strip():
+        level = cfg.gemini_thinking_level
+        if level not in {"minimal", "low", "medium", "high"}:
+            raise ValueError("Invalid Gemini thinking level.")
+        options.append(
+            DecisionTarget(
+                id="gemini",
+                provider="gemini",
+                name=cfg.gemini_model,
+                thinking=cast(Literal["minimal", "low", "medium", "high"], level),
+            )
+        )
+        if level in {"minimal", "low"}:
+            options.append(
+                DecisionTarget(
+                    id="gemini-medium", provider="gemini", name=cfg.gemini_model, thinking="medium"
+                )
+            )
+    if (
+        cfg.model_provider == "openai_compatible"
+        and cfg.openai_base_url
+        and cfg.model_name != "fixture-deterministic-v1"
+    ):
+        options.append(
+            DecisionTarget(
+                id="openai-compatible", provider="openai_compatible", name=cfg.model_name
+            )
+        )
+    return {m.id: m for m in options}
+
+
+def default_choice(cfg: ThreadkeepSettings) -> DecisionChoice:
+    targets = decision_targets(cfg)
+    if cfg.model_provider == "gemini":
+        return DecisionChoice(
+            primary="gemini", fallback="gemini-medium" if "gemini-medium" in targets else None
+        )
+    if cfg.model_provider == "mistral":
+        return DecisionChoice(
+            primary="mistral-nano", fallback="mistral-flash" if "mistral-flash" in targets else None
+        )
+    if cfg.model_provider == "openai_compatible":
+        return DecisionChoice(primary="openai-compatible")
+    if cfg.model_provider != "fixture":
+        raise ValueError("Unknown default job provider.")
+    return DecisionChoice(primary="fixture")
+
+
+def resolve_route(cfg: ThreadkeepSettings, choice: DecisionChoice | None = None) -> DecisionRoute:
+    choice = choice or default_choice(cfg)
+    targets = decision_targets(cfg)
+    try:
+        return DecisionRoute(
+            primary=targets[choice.primary],
+            fallback=targets[choice.fallback] if choice.fallback else None,
+            economy=choice.economy,
+            use_memory=choice.use_memory,
+        )
+    except KeyError as exc:
+        raise ValueError(
+            "The selected decision model is unavailable. Check server settings or choose another model."
+        ) from exc
+
+
+def validate_route(cfg: ThreadkeepSettings, route: DecisionRoute) -> None:
+    if resolve_route(cfg, route.choice()) != route:
+        raise ValueError(
+            "The pinned decision model changed. Choose another route for a new attempt."
+        )
