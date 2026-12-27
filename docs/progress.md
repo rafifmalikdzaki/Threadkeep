@@ -1,8 +1,22 @@
 # Threadkeep Implementation Progress & Resumption Record
 
-- **Current milestone** Behavioral alignment, local retrieval evaluation and private feedback
+- **Current milestone** Local Python and JavaScript sandbox for job review and chat
 - **Date:** 2026-12-27
 - **Python / uv:** CPython `3.13.5` / `uv 0.13.7`
+
+## Local sandbox
+
+The [sandbox guide](architecture/sandbox.md) covers the desktop entry points, standalone launcher, offline ZIP and interpreter limits. The sandbox uses a new WebAssembly worker for each run. Job comparisons copy three decimal values. Chat imports copy the selected code block. Both require an explicit run.
+
+| Local check | Result |
+|---|---|
+| Workspace | Both locks checked and workspace synced. Ruff formatting and lint passed on 139 files. Type checks covered 50 application and package sources and 30 evaluation sources. A fresh database migrated to `0006_memory_feedback`. The CLI help command passed. |
+| Python | 368 standard tests and 21 optional local Mem0 checks passed. Two new tests cover the archive contents, overwrite refusal, WebAssembly MIME type and static server file selection. |
+| Browser | 21 Chromium scenarios passed with PostgreSQL alone and all 21 passed again with Mem0 enabled. Coverage includes timeout and stop recovery in both languages, manual chat and job imports, project round trips, and accessibility checks at widths down to 320 pixels. |
+| Native | Linux Tauri release build, Rust formatting, Clippy and 3 Rust tests passed. The packaged application ran both interpreters offline. The native dialog saved the 96-row signal result to Downloads, byte-identical to the browser download. |
+| Portable | A clean extraction launched with `python3 -I -S run.py`. Both documented examples returned the expected values. The browser requested only local assets. |
+
+These results cover local experiments on Linux. Native macOS and Windows builds and hostile multi-tenant workloads were outside this check.
 
 ## Alignment, memory and model routing
 

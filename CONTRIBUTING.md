@@ -37,6 +37,8 @@ bun run test:ui
 bun run tauri build --debug --no-bundle
 ```
 
+To check the [standalone sandbox](docs/architecture/sandbox.md) without starting the backend, run `./scripts/sandbox --port 0` at the repository root. To verify an offline distribution, run `./scripts/sandbox --package /tmp/Threadkeep-Sandbox.zip` with a new file name, extract it, and run `python3 -I -S run.py` in the extracted directory. Try both **Signal smoothing** and **Retry schedules**. The browser suite exercises the same interpreters plus job and chat imports.
+
 The standard suite runs without live model access or local model weights. To also exercise semantic search, run the following from the repository root with PostgreSQL and Temporal available. Setup downloads public model files into ignored storage. The test uses a private test tenant.
 
 ```bash

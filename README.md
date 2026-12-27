@@ -48,6 +48,18 @@ For local semantic filtering, run `./scripts/setup-mem0` and then `./scripts/ali
 
 Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
 
+### Local sandbox
+
+Open **Sandbox** in the desktop sidebar, **Open in Sandbox** on a Python or JavaScript chat example, or **Explore in Sandbox** on a job comparison. Edit code and JSON side by side with the result. Imports wait for **Run** and changes stay separate from job approvals.
+
+For the standalone workspace, use Bash, Bun and Python 3. No API, database or provider key is required.
+
+```bash
+./scripts/sandbox
+```
+
+Open the printed URL. Use **Save → Project** before closing the window. The [sandbox guide](docs/architecture/sandbox.md) covers the portable ZIP, supported languages, shortcuts, isolation and limits.
+
 ### API and CLI
 
 For a headless session use `./scripts/dev`, then run these processes in three separate terminals. Skip this step if the desktop launcher already runs them.
@@ -103,6 +115,7 @@ The same image runs `threadkeep-api`, `threadkeep-relay` and `threadkeep-worker`
 | Approve a write | Intent, destination, preview, digest, reviewer, expiry | A conversation cannot authorize a tool. The server validates the pending approval. |
 | Recover after interruption | Attempt, fencing token, outcome and receipt | Query a capable provider before retrying. An ambiguous non-idempotent write stays `unknown`. |
 | Ask a question | Conversation, turns, model and usage | A chat answer is separate from verified job evidence. No autonomous model tools. |
+| Run local code | Session drafts and run history, optional file export | Fresh WebAssembly worker per run. No model calls, job mutations or live memory access. |
 | Route and meter | Per-job model, fallback, route revision and usage per attempt | Economy skips predictable calls. An uncertain response blocks automatic repurchase. |
 | Retrieve context | Private and shared notes, checkpoints and provenance | PostgreSQL full-text search with optional local Mem0 or pgvector ranking. Notes cannot authorize writes. |
 | Operate | Cron records, retry lineage, quarantine and metrics | See [alerts](deploy/observability/alerts.yml) and [operating procedures](docs/runbooks/incidents.md). |
