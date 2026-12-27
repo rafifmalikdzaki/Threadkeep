@@ -25,7 +25,7 @@ from sqlalchemy import text
 from evals.alignment import evaluate_alignment
 from evals.learning import Example, Trial, evaluate, fit, promotion_blocks, regressions
 from evals.memory_cases import Workspace
-from evals.memory_cases_v9 import HOLDOUT, TUNING
+from evals.memory_cases_v10 import HOLDOUT, TUNING
 from threadkeep_adapters import Database, ThreadkeepRepository, ThreadkeepSettings
 from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.recall import LocalRanker, MemoryRecall, Rankings
@@ -38,10 +38,11 @@ from threadkeep_runtime.memory import (
     POLICIES,
     PRECISE,
     SELECTIVE,
+    STEADY,
     RecallPolicy,
 )
 
-SUITE = "memory_alignment_v9"
+SUITE = "memory_alignment_v10"
 READER = "onnx-community/mobilebert-uncased-squad-v2-ONNX"
 
 # These are correlated phrasing controls. Never pool them with the held-out
@@ -334,6 +335,7 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
     grounded = evaluate(rows, GROUNDED)
     selective = evaluate(rows, SELECTIVE)
     careful = evaluate(rows, CAREFUL)
+    balanced = evaluate(rows, BALANCED)
     return {
         "hybrid": original.summary(),
         "precise": prior.summary(),
@@ -344,6 +346,8 @@ def _references(rows: list[Example], challenger: Trial) -> dict[str, Any]:
         "selective_regressions": regressions(original, selective),
         "careful": careful.summary(),
         "careful_regressions": regressions(original, careful),
+        "balanced": balanced.summary(),
+        "balanced_regressions": regressions(original, balanced),
         "challenger_regressions": regressions(original, challenger),
     }
 
@@ -453,7 +457,7 @@ async def run(
     rankers = [AuditedRanker() for _ in range(workers)] if settings.enable_mem0 else []
     sessions: list[Session] = []
     for index in range(workers):
-        engine = MemoryRecall(repo, replace(settings, memory_policy=BALANCED))
+        engine = MemoryRecall(repo, replace(settings, memory_policy=STEADY))
         child = rankers[index] if rankers else None
         engine.ranker = child
         sessions.append((engine, child))

@@ -16,6 +16,7 @@ from threadkeep_runtime.memory import (
     POLICIES,
     PRECISE,
     SELECTIVE,
+    STEADY,
     RankedNotes,
     Support,
     assessable,
@@ -348,3 +349,31 @@ def test_balanced_filters_absent_facts_but_honours_reader_choices(
     assert bool(pool.select(BALANCED)) == expected
     assert not pool.select(BALANCED, {"a": "hide"})
     assert pool.select(BALANCED, {"a": "prefer"}) == [note]
+
+
+@pytest.mark.parametrize("semantic", [{}, {"other": 570}])
+def test_steady_preserves_an_independent_keyword_answer(semantic):
+    note = record("event").model_copy(update={"content": "The showcase follows dinner."})
+    evidence = Support("When are the demos?", (semantic,), {"event": -2751})
+    assert not evidence.keeps(note, ["event"], BALANCED)
+    assert evidence.keeps(note, ["event"], STEADY)
+    assert not replace(evidence, query="How many demos are scheduled?").keeps(
+        note, ["event"], STEADY
+    )
+
+
+def test_steady_leaves_unscored_prompts_alone_and_does_not_refill():
+    notes = {
+        key: record(key).model_copy(update={"content": f"Hall {key} is open."}) for key in "abcd"
+    }
+    support = Support("Find the plan", ({"a": 604, "b": 572, "d": 571},), {})
+    pool = RankedNotes(notes, ["a", "c"], ["a", "b", "d"], "mem0", support)
+    assert pool.select(STEADY) == pool.select(BASELINE)
+    assert len(pool.select(STEADY)) == 3
+    rated = replace(
+        support, query="How many tickets remain", answers={"a": -9000, "b": -4000, "c": -3000}
+    )
+    checked = replace(pool, support=rated)
+    assert not checked.select(STEADY)
+    assert checked.select(STEADY, {"b": "prefer"}) == [notes["b"]]
+    assert replace(pool, support=replace(rated, answers=None)).effective_policy(STEADY) == BASELINE

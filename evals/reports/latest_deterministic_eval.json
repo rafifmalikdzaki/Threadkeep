@@ -4,46 +4,46 @@
     "mode": "replay",
     "holdout_changes": {
       "chat": {
-        "queries": 55,
-        "relevant_kept": 36,
+        "queries": 50,
+        "relevant_kept": 33,
         "relevant_lost": 0,
         "relevant_gained": 0,
-        "relevant_still_missing": 3,
-        "irrelevant_removed": 50,
-        "irrelevant_added": 0,
-        "irrelevant_remaining": 37,
-        "no_match_queries": 22,
-        "no_match_with_results_before": 21,
-        "no_match_with_results_after": 12
-      },
-      "job": {
-        "queries": 65,
-        "relevant_kept": 63,
-        "relevant_lost": 1,
-        "relevant_gained": 0,
         "relevant_still_missing": 0,
-        "irrelevant_removed": 58,
+        "irrelevant_removed": 60,
         "irrelevant_added": 0,
         "irrelevant_remaining": 33,
+        "no_match_queries": 22,
+        "no_match_with_results_before": 22,
+        "no_match_with_results_after": 14
+      },
+      "job": {
+        "queries": 70,
+        "relevant_kept": 66,
+        "relevant_lost": 0,
+        "relevant_gained": 0,
+        "relevant_still_missing": 0,
+        "irrelevant_removed": 61,
+        "irrelevant_added": 0,
+        "irrelevant_remaining": 40,
         "no_match_queries": 14,
-        "no_match_with_results_before": 14,
-        "no_match_with_results_after": 6
+        "no_match_with_results_before": 13,
+        "no_match_with_results_after": 8
       }
     },
     "feedback": {
       "mem0": {
         "paired_queries": 32,
         "before": {
-          "hidden_present": 32,
+          "hidden_present": 31,
           "preferred_first": 14,
-          "preferred_present": 32,
-          "snippet_bytes": 4572
+          "preferred_present": 31,
+          "snippet_bytes": 4412
         },
         "after": {
           "hidden_present": 0,
           "preferred_first": 32,
           "preferred_present": 32,
-          "snippet_bytes": 3094
+          "snippet_bytes": 3002
         }
       },
       "postgres": {
@@ -62,66 +62,57 @@
         }
       }
     },
-    "checked_queries": 5974,
-    "stress_queries": 4406,
-    "holdout_stress_queries": 544,
-    "dataset_sha256": "77a96df130e09c139193aea69045f663378c3a441ec077c794a78a7c56bf7001",
+    "checked_queries": 6643,
+    "stress_queries": 4950,
+    "holdout_stress_queries": 549,
+    "dataset_sha256": "1785f040497f876c61040807099a03e912f68eb6e32f2a17303f0cb5778c7646",
     "holdout": {
       "postgres": {
-        "correct_abstentions": 5,
-        "correct_sets": 41,
-        "hit_at_1": "0.7976",
-        "irrelevant_selected": 94,
+        "correct_abstentions": 3,
+        "correct_sets": 50,
+        "hit_at_1": "0.9048",
+        "irrelevant_selected": 107,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.4919",
+        "precision_at_3": "0.4650",
         "queries": 120,
-        "recall_at_3": "0.8835",
-        "relevant_notes": 103,
-        "relevant_selected": 91,
-        "snippet_bytes": 9009
+        "recall_at_3": "0.9394",
+        "relevant_notes": 99,
+        "relevant_selected": 93,
+        "snippet_bytes": 10080
       },
       "active": {
         "correct_abstentions": 1,
-        "correct_sets": 17,
-        "hit_at_1": "0.9167",
-        "irrelevant_selected": 178,
+        "correct_sets": 16,
+        "hit_at_1": "1.0000",
+        "irrelevant_selected": 194,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3597",
+        "precision_at_3": "0.3379",
         "queries": 120,
-        "recall_at_3": "0.9709",
-        "relevant_notes": 103,
-        "relevant_selected": 100,
-        "snippet_bytes": 13512
+        "recall_at_3": "1.0000",
+        "relevant_notes": 99,
+        "relevant_selected": 99,
+        "snippet_bytes": 14788
       },
       "challenger": {
-        "correct_abstentions": 18,
-        "correct_sets": 61,
-        "hit_at_1": "0.9524",
-        "irrelevant_selected": 70,
+        "correct_abstentions": 14,
+        "correct_sets": 64,
+        "hit_at_1": "1.0000",
+        "irrelevant_selected": 73,
         "no_match_queries": 36,
-        "policy": "balanced-3",
-        "precision_at_3": "0.5858",
+        "policy": "steady-3",
+        "precision_at_3": "0.5756",
         "queries": 120,
-        "recall_at_3": "0.9612",
-        "relevant_notes": 103,
+        "recall_at_3": "1.0000",
+        "relevant_notes": 99,
         "relevant_selected": 99,
-        "snippet_bytes": 8154
+        "snippet_bytes": 8636
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "balanced-3",
-    "recorded_blocks": [
-      "holdout:hack_night-2:lost_relevant",
-      "holdout:hack_night-2:lost_first_hit",
-      "holdout:no_quality_gain",
-      "holdout_stress:framed_hack_night-12:lost_relevant",
-      "holdout_stress:framed_hack_night-12:lost_first_hit",
-      "holdout_stress:framed_hack_night-13:lost_relevant",
-      "holdout_stress:framed_hack_night-13:lost_first_hit",
-      "holdout_stress:framed_community_fridge-13:lost_relevant"
-    ]
+    "checked_policy": "steady-3",
+    "recorded_blocks": []
   },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
   "alignment": {
@@ -320,7 +311,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T17:07:35.177668+00:00",
+  "timestamp_utc": "2026-12-27T17:21:16.793030+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -333,10 +324,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1195,
-        "p95": 0.8279,
-        "p99": 0.8279,
-        "ci95_half_width": 0.278
+        "p50": 0.1199,
+        "p95": 0.8597,
+        "p99": 0.8597,
+        "ci95_half_width": 0.2904
       }
     },
     "checkpoint_only": {
@@ -348,10 +339,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0766,
-        "p95": 0.1182,
-        "p99": 0.1182,
-        "ci95_half_width": 0.0176
+        "p50": 0.0801,
+        "p95": 0.1176,
+        "p99": 0.1176,
+        "ci95_half_width": 0.0171
       }
     },
     "hybrid_memory": {
@@ -363,10 +354,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0883,
-        "p95": 0.132,
-        "p99": 0.132,
-        "ci95_half_width": 0.0192
+        "p50": 0.0877,
+        "p95": 0.1306,
+        "p99": 0.1306,
+        "ci95_half_width": 0.019
       }
     }
   },

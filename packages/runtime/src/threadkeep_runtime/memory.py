@@ -73,6 +73,7 @@ Mode = Literal[
     "selective",
     "careful",
     "balanced",
+    "steady",
 ]
 
 
@@ -89,7 +90,11 @@ class RecallPolicy:
 
     @property
     def uses_reader(self) -> bool:
-        return self.mode in ("precise", "grounded", "selective", "careful", "balanced")
+        return self.mode in ("precise", "grounded", "selective", "careful", "balanced", "steady")
+
+    @property
+    def recognizes_unmarked(self) -> bool:
+        return self.mode in ("balanced", "steady")
 
     @property
     def uses_scores(self) -> bool:
@@ -118,6 +123,8 @@ CAREFUL = RecallPolicy("careful", 3)
 POLICIES[CAREFUL.name] = CAREFUL
 BALANCED = RecallPolicy("balanced", 3)
 POLICIES[BALANCED.name] = BALANCED
+STEADY = RecallPolicy("steady", 3)
+POLICIES[STEADY.name] = STEADY
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -184,7 +191,7 @@ class Support:
         key = note.memory_id
         if not self.answers or key not in self.answers:
             return None
-        question = reader_question(self.query) if policy == BALANCED else self.query
+        question = reader_question(self.query) if policy.recognizes_unmarked else self.query
         if "?" not in question:
             return None
         margin = self.answers[key]
@@ -200,8 +207,12 @@ class Support:
         )
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
-        if policy == BALANCED and missing_fact(question, note, margin):
+        if policy.recognizes_unmarked and missing_fact(question, note, margin):
             return False
+        # SQL can identify the only answer even when the dense search has
+        # no results. For Steady, either independent leader gets the same veto.
+        if policy == STEADY and (leads_keyword or leads_semantic):
+            return not incompatible(question, note, margin, protect_implicit=True)
         if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
         if policy != PRECISE and incompatible(question, note, margin):
@@ -219,14 +230,14 @@ class Support:
         close = key in whole and max(whole.values()) - whole[key] <= 25
         # A small change in punctuation can swap two weak near-ties. Do not
         # discard an equally plausible paraphrase for a marginal reader vote.
-        if policy == BALANCED and close and margin == best and margin >= -1_000:
+        if policy.recognizes_unmarked and close and margin == best and margin >= -1_000:
             return True
         # A follow-up can refer back to an earlier sentence. Protect a
         # plausible answer if it wins the reader vote or nearly ties on
         # whole-query similarity. Selective also protects short paraphrases.
         if (
             margin > 0
-            and (policy in (SELECTIVE, CAREFUL, BALANCED) or len(self.views) > 1)
+            and (policy in (SELECTIVE, CAREFUL, BALANCED, STEADY) or len(self.views) > 1)
             and (margin == best or close)
         ):
             return True
@@ -234,6 +245,10 @@ class Support:
 
     def keeps(self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy = FOCUSED) -> bool:
         key = note.memory_id
+        # A request that the reader could not evaluate supplies no evidence
+        # of irrelevance. Preserve its original shortlist, including SQL-only hits.
+        if policy == STEADY and (not self.answers or key not in self.answers):
+            return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
             return True
@@ -246,7 +261,10 @@ class Support:
                 word
                 for word in terms
                 if any(c.isdigit() for c in word)
-                or (policy in (SELECTIVE, CAREFUL, BALANCED) and ("." in word or "_" in word))
+                or (
+                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY)
+                    and ("." in word or "_" in word)
+                )
             }
             if references.intersection(_TOKEN.findall(note.content.casefold())):
                 return True

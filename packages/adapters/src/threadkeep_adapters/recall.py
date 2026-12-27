@@ -16,7 +16,6 @@ from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_core.models import MemoryRecord
 from threadkeep_core.policy import redact_secrets
 from threadkeep_runtime.memory import (
-    BALANCED,
     BASELINE,
     Backend,
     RankedNotes,
@@ -284,7 +283,7 @@ class MemoryRecall:
         if (
             not shortlist
             or not assessable(safe_query)
-            or ("?" not in safe_query and self.policy != BALANCED)
+            or ("?" not in safe_query and not self.policy.recognizes_unmarked)
         ):
             return replace(pool, support=replace(support, answers={}))
 

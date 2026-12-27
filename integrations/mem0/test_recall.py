@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from threadkeep_adapters import Authenticator, ThreadkeepSettings
 from threadkeep_api.app import create_app
 from threadkeep_core.models import Principal
-from threadkeep_runtime.memory import BALANCED, CAREFUL, GROUNDED, PRECISE, SELECTIVE
+from threadkeep_runtime.memory import BALANCED, CAREFUL, GROUNDED, PRECISE, SELECTIVE, STEADY
 
 
 @pytest.mark.integration
@@ -48,7 +48,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    "policy", [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED], ids=lambda p: p.name
+    "policy", [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY], ids=lambda p: p.name
 )
 async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):
     from datetime import UTC, datetime
@@ -107,7 +107,7 @@ async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_p
         negative = await recall.prompt(**reader, query=question, shared_only=False)
         assert negative.backend == "mem0" and negative.policy == policy.name
         assert not negative.items
-        if policy == BALANCED:
+        if policy.recognizes_unmarked:
             # Both gates must hold when a question is typed informally.
             for prompt in (question[:-1], question[:-1].lower()):
                 no_answer = await recall.prompt(**reader, query=prompt, shared_only=False)
@@ -181,5 +181,35 @@ async def test_older_installation_keeps_semantic_search_when_reader_is_missing(
         assert await ranker.assess(question, notes) is None
         assert await ranker.rank(question, notes) == first
         assert not (state / "answerability").exists()
+    finally:
+        await ranker.close()
+
+
+@pytest.mark.integration
+async def test_full_pool_and_long_excerpts_keep_the_independent_answer():
+    from threadkeep_adapters.recall import LocalRanker
+
+    ranker = LocalRanker(sentences=True, answers=True)
+    question = "My group plans to visit the old town. How many seats are on the return shuttle?"
+    notes = [
+        (
+            f"The visitor guide for wing {index} is available near the library. "
+            + "Ask the information desk for a paper copy of the project directory. " * 9
+        )[:512]
+        for index in range(23)
+    ]
+    notes.insert(
+        17,
+        (
+            "The return shuttle seats 18 passengers. "
+            + "The route follows the old town road along the river past the public square. " * 10
+        )[:512],
+    )
+    assert len(notes) == 24 and all(len(text) == 512 for text in notes)
+    try:
+        views = await ranker.rank(question, notes)
+        assert views and len(views) == 3 and views[0][0][0] == 17
+        answers = await ranker.assess(question, [notes[i][:320] for i in (0, 17, 1)])
+        assert answers and answers[1] > 0 > max(answers[0], answers[2])
     finally:
         await ranker.close()

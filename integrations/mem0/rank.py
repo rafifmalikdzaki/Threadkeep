@@ -46,7 +46,8 @@ def load_reader():
     except (OSError, ValueError):
         return None
     config = ort.SessionOptions()
-    config.intra_op_num_threads = 2
+    # Single, short snippets do not need additional spinning worker threads.
+    config.intra_op_num_threads = 1
     config.inter_op_num_threads = 1
     model = ort.InferenceSession(
         str(root / "onnx/model_int8.onnx"),
@@ -185,7 +186,7 @@ def serve(output):
     )
     # Mem0 2.2.1 does not forward a thread limit to FastEmbed. Replace the
     # default encoder once per child so ONNX does not spin on every CPU core.
-    memory.embedding_model.dense_model = TextEmbedding(MODEL, threads=4)
+    memory.embedding_model.dense_model = TextEmbedding(MODEL, threads=2)
     try:
         for line in sys.stdin:
             request = json.loads(line)

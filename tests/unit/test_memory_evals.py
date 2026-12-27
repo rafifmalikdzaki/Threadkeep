@@ -15,6 +15,7 @@ from evals import memory_cases_v5 as v5
 from evals import memory_cases_v6 as v6
 from evals import memory_cases_v7 as v7
 from evals import memory_cases_v8 as v8
+from evals import memory_cases_v9 as v9
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -22,7 +23,7 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "77a96df130e09c139193aea69045f663378c3a441ec077c794a78a7c56bf7001"
+        suite.validate_split() == "1785f040497f876c61040807099a03e912f68eb6e32f2a17303f0cb5778c7646"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -31,11 +32,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v6.TUNING == v5.TUNING + v5.HOLDOUT
     assert v7.TUNING == v6.TUNING + v6.HOLDOUT
     assert v8.TUNING == v7.TUNING + v7.HOLDOUT
-    assert suite.TUNING == v8.TUNING + v8.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 904
+    assert v9.TUNING == v8.TUNING + v8.HOLDOUT
+    assert suite.TUNING == v9.TUNING + v9.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 1024
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
-    assert sum(len(space.queries) for space in suite.STRESS) == 4406
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 544
+    assert sum(len(space.queries) for space in suite.STRESS) == 4950
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 549
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -138,10 +140,12 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v8.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v9.json").read_text())
     current = json.loads(REPORT.read_text())
     previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
-    assert current["stress"]["cases"][: len(previous_controls)] == previous_controls
+    current_controls = {row["case"]: row for row in current["stress"]["cases"]}
+    for control in previous_controls:
+        assert current_controls[control["case"]] == control
     old = previous["tuning"]["cases"] + previous["holdout"]["cases"]
     for before, after in zip(old, current["tuning"]["cases"], strict=True):
         for field in (
@@ -301,7 +305,7 @@ def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks()
     from threadkeep_runtime.memory import BALANCED, CAREFUL
 
     trials = json.loads(REPORT.read_text())["stress"]
-    assert trials["without_question_mark"] == 790
+    assert trials["without_question_mark"] == 854
     rows = _examples(suite.STRESS, trials["cases"])
     checks = {
         "I missed the start. Can I still get in": "entry",
