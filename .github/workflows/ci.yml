@@ -37,6 +37,7 @@ jobs:
       - name: Verify lockfile and sync workspace
         run: |
           uv lock --check
+          uv lock --check --project integrations/mem0
           uv sync --locked --all-packages --all-groups
 
       - name: Format, lint, and strict typecheck
