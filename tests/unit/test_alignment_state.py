@@ -202,6 +202,7 @@ def test_desktop_exposes_only_aggregate_results_for_intact_local_reports(tmp_pat
     pointer.write_text(digest)
     check = read_evaluation()
     assert check and check.verdict == "rejected" and check.losses == 3
+    assert check.variation_queries == check.variation_losses == 0
     assert (check.baseline_hits, check.candidate_hits, check.gold) == (87, 84, 89)
     assert (check.preferred_before, check.preferred_after) == (14, 32)
     assert "cases" not in check.model_dump() and "sensor" not in check.model_dump_json()
@@ -261,3 +262,17 @@ def test_graceful_termination_unwinds_the_sandbox_without_promoting(tmp_path, mo
         align.cycle(tmp_path, apply=True)
     assert stop.value.code == 128 + signal.SIGTERM
     assert closed == [True] and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(("version", "lost"), [(7, 3), (8, 0)])
+def test_desktop_separates_wording_losses_from_the_original_questions(tmp_path, version, lost):
+    from threadkeep_adapters.alignment import read_evaluation
+
+    raw = json.loads(REPORT.with_name(f"memory_alignment_v{version}.json").read_text())
+    digest = align._persist(raw, tmp_path)
+    (tmp_path / "latest").write_text(digest)
+    summary = read_evaluation(tmp_path)
+    assert summary and summary.queries == 144 and summary.variation_queries == 576
+    assert summary.variation_losses == lost
+    assert summary.losses == (1 if lost else 0)
+    assert "framed_" not in summary.model_dump_json()

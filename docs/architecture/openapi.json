@@ -3376,6 +3376,16 @@
             "type": "integer",
             "title": "Losses"
           },
+          "variation_queries": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Variation Queries"
+          },
+          "variation_losses": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Variation Losses"
+          },
           "checks": {
             "type": "integer",
             "title": "Checks"
@@ -3426,6 +3436,8 @@
           "baseline_abstentions",
           "candidate_abstentions",
           "losses",
+          "variation_queries",
+          "variation_losses",
           "checks",
           "failed",
           "pairs",

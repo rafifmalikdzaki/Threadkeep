@@ -498,7 +498,11 @@ function Evaluation({
     rejected: "Candidate rejected",
   }[data.verdict];
   const removed = data.baseline_irrelevant - data.candidate_irrelevant;
-  const kept = data.losses === 0 && removed > 0;
+  const kept =
+    data.verdict === "eligible" &&
+    data.losses === 0 &&
+    data.variation_losses === 0 &&
+    removed > 0;
   const rows = [
     ["Relevant notes", data.baseline_hits, data.candidate_hits, data.gold],
     [
@@ -564,6 +568,15 @@ function Evaluation({
           <p className="caption loss-count">
             The candidate missed a previously retrieved note on {data.losses}{" "}
             {data.losses === 1 ? "question" : "questions"}.
+          </p>
+        )}
+        {data.variation_queries > 0 && (
+          <p
+            className={data.variation_losses ? "caption loss-count" : "caption"}
+          >
+            {data.variation_losses
+              ? `A useful note was lost on ${data.variation_losses} of ${data.variation_queries} wording variations.`
+              : `No useful matches lost across ${data.variation_queries} wording variations.`}
           </p>
         )}
         <div className="feedback-result">

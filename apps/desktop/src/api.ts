@@ -177,6 +177,8 @@ export interface RecallEvaluation {
   baseline_abstentions: number;
   candidate_abstentions: number;
   losses: number;
+  variation_queries: number;
+  variation_losses: number;
   checks: number;
   failed: number;
   pairs: number;

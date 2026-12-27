@@ -104,6 +104,8 @@ class RecallEvaluation(BaseModel):
     baseline_abstentions: int = Field(ge=0)
     candidate_abstentions: int = Field(ge=0)
     losses: int
+    variation_queries: int = Field(ge=0)
+    variation_losses: int = Field(ge=0)
     checks: int
     failed: int
     pairs: int
@@ -123,6 +125,7 @@ class RecallEvaluation(BaseModel):
     def from_report(cls, report: dict[str, Any]) -> RecallEvaluation:
         held = report["holdout"]
         feedback = report["feedback"]
+        variations = report.get("holdout_stress")
         verdict: Literal["eligible", "unchanged", "rejected"] = "rejected"
         if report["eligible"]:
             verdict = "eligible"
@@ -148,6 +151,12 @@ class RecallEvaluation(BaseModel):
                 1
                 for case in held["cases"]
                 if (set(case["gold"]) & set(case["active"])) - set(case["challenger"])
+            ),
+            variation_queries=variations["active"]["queries"] if variations else 0,
+            variation_losses=(
+                sum(str(reason).endswith(":lost_relevant") for reason in variations["blocks"])
+                if variations
+                else 0
             ),
             checks=report["alignment_checks"],
             failed=len(report["alignment_failures"]),
