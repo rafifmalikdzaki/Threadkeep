@@ -82,6 +82,7 @@ Mode = Literal[
     "steady",
     "specific",
     "evidence",
+    "contextual",
 ]
 
 
@@ -107,11 +108,12 @@ class RecallPolicy:
             "steady",
             "specific",
             "evidence",
+            "contextual",
         )
 
     @property
     def recognizes_unmarked(self) -> bool:
-        return self.mode in ("balanced", "steady", "specific", "evidence")
+        return self.mode in ("balanced", "steady", "specific", "evidence", "contextual")
 
     @property
     def uses_scores(self) -> bool:
@@ -146,6 +148,8 @@ SPECIFIC = RecallPolicy("specific", 3)
 POLICIES[SPECIFIC.name] = SPECIFIC
 EVIDENCE = RecallPolicy("evidence", 3)
 POLICIES[EVIDENCE.name] = EVIDENCE
+CONTEXTUAL = RecallPolicy("contextual", 3)
+POLICIES[CONTEXTUAL.name] = CONTEXTUAL
 
 # Whole-query similarity can understate the relevance of an individual part.
 _COMPOUND = re.compile(
@@ -228,7 +232,7 @@ class Support:
         )
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
-        if policy == EVIDENCE:
+        if policy in (EVIDENCE, CONTEXTUAL):
             if implicit_quantity(question, note.content):
                 return True
             # A low span score alone cannot veto a corroborated location or identity.
@@ -236,7 +240,7 @@ class Support:
                 return not incompatible(question, note, margin, protect_implicit=True)
         if policy.recognizes_unmarked and missing_fact(question, note, margin):
             return False
-        if policy in (SPECIFIC, EVIDENCE) and unsupported_request(
+        if policy in (SPECIFIC, EVIDENCE, CONTEXTUAL) and unsupported_request(
             question,
             note.content,
             margin,
@@ -245,7 +249,7 @@ class Support:
         ):
             return False
         # SQL can supply the only answer even when dense search returns none.
-        if policy in (STEADY, SPECIFIC, EVIDENCE) and (leads_keyword or leads_semantic):
+        if policy in (STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL) and (leads_keyword or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
         if policy in (CAREFUL, BALANCED) and (strong or leads_semantic):
             return not incompatible(question, note, margin, protect_implicit=True)
@@ -272,7 +276,7 @@ class Support:
         if (
             margin > 0
             and (
-                policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE)
+                policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL)
                 or len(self.views) > 1
             )
             and (margin == best or close)
@@ -282,9 +286,20 @@ class Support:
 
     def keeps(self, note: MemoryRecord, lexical: list[str], policy: RecallPolicy = FOCUSED) -> bool:
         key = note.memory_id
+        # A follow-up can shift the full-query ranking. Preserve keyword hits
+        # corroborated by an individual sentence, even below its first result.
+        if (
+            policy == CONTEXTUAL
+            and self.query.count("?") > 1
+            and key in lexical
+            and any(key in view for view in self.views[1:])
+        ):
+            return True
         # A request that the reader could not evaluate supplies no evidence
         # of irrelevance. Preserve its original shortlist, including SQL-only hits.
-        if policy in (STEADY, SPECIFIC, EVIDENCE) and (not self.answers or key not in self.answers):
+        if policy in (STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL) and (
+            not self.answers or key not in self.answers
+        ):
             return True
         # A single cutoff is unsafe for lists, independent topics and long prompts.
         if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
@@ -299,7 +314,7 @@ class Support:
                 for word in terms
                 if any(c.isdigit() for c in word)
                 or (
-                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE)
+                    policy in (SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL)
                     and ("." in word or "_" in word)
                 )
             }

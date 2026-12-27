@@ -105,14 +105,15 @@ def _trial(*, lose_match: bool):
         return _examples(group, ranks)
 
     dev = simulated(TUNING)
-    winner, trace = fit(dev, BASELINE)
+    controls = simulated(STRESS)
+    winner, trace = fit(dev, BASELINE, controls=controls)
     validation = _results(simulated(HOLDOUT), BASELINE, winner)
     blocks = ["holdout:" + x for x in validation["blocks"]]
     return {
         **json.loads(REPORT.read_text()),
         "method": "Unit test with simulated rankings.",
         "tuning": _results(dev, BASELINE, winner),
-        "stress": _stress_results(simulated(STRESS), BASELINE, winner),
+        "stress": _stress_results(controls, BASELINE, winner),
         "holdout_stress": _stress_results(simulated(HOLDOUT_STRESS), BASELINE, winner),
         "checked_snippets": count,
         "holdout": validation,

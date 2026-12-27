@@ -4,30 +4,30 @@
     "mode": "replay",
     "holdout_changes": {
       "chat": {
-        "queries": 41,
-        "relevant_kept": 20,
-        "relevant_lost": 0,
+        "queries": 54,
+        "relevant_kept": 29,
+        "relevant_lost": 1,
         "relevant_gained": 0,
         "relevant_still_missing": 0,
-        "irrelevant_removed": 55,
+        "irrelevant_removed": 50,
         "irrelevant_added": 0,
-        "irrelevant_remaining": 20,
-        "no_match_queries": 21,
-        "no_match_with_results_before": 19,
-        "no_match_with_results_after": 11
+        "irrelevant_remaining": 39,
+        "no_match_queries": 24,
+        "no_match_with_results_before": 24,
+        "no_match_with_results_after": 19
       },
       "job": {
-        "queries": 79,
-        "relevant_kept": 74,
-        "relevant_lost": 0,
+        "queries": 66,
+        "relevant_kept": 63,
+        "relevant_lost": 1,
         "relevant_gained": 0,
         "relevant_still_missing": 2,
-        "irrelevant_removed": 72,
+        "irrelevant_removed": 44,
         "irrelevant_added": 0,
-        "irrelevant_remaining": 55,
-        "no_match_queries": 15,
-        "no_match_with_results_before": 15,
-        "no_match_with_results_after": 10
+        "irrelevant_remaining": 42,
+        "no_match_queries": 12,
+        "no_match_with_results_before": 12,
+        "no_match_with_results_after": 11
       }
     },
     "feedback": {
@@ -62,58 +62,70 @@
         }
       }
     },
-    "checked_queries": 8223,
-    "stress_queries": 6240,
-    "holdout_stress_queries": 559,
-    "dataset_sha256": "ac0235de37d41b3b17436028e276869bb857fb7131d847a386f1964d139f974a",
+    "checked_queries": 8899,
+    "stress_queries": 6799,
+    "holdout_stress_queries": 556,
+    "dataset_sha256": "6d86a6e9a999e2a64eaac1d9b1bc0e5e89e895458c36249b8c664c02bf314bbf",
     "holdout": {
       "postgres": {
-        "correct_abstentions": 4,
-        "correct_sets": 31,
+        "correct_abstentions": 0,
+        "correct_sets": 38,
         "hit_at_1": "0.8571",
-        "irrelevant_selected": 129,
+        "irrelevant_selected": 110,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.4110",
+        "precision_at_3": "0.4388",
         "queries": 120,
-        "recall_at_3": "0.9375",
+        "recall_at_3": "0.8958",
         "relevant_notes": 96,
-        "relevant_selected": 90,
-        "snippet_bytes": 12155
+        "relevant_selected": 86,
+        "snippet_bytes": 10705
       },
       "active": {
-        "correct_abstentions": 2,
-        "correct_sets": 10,
-        "hit_at_1": "0.8690",
-        "irrelevant_selected": 202,
+        "correct_abstentions": 0,
+        "correct_sets": 19,
+        "hit_at_1": "0.9167",
+        "irrelevant_selected": 175,
         "no_match_queries": 36,
         "policy": "hybrid-3",
-        "precision_at_3": "0.3176",
+        "precision_at_3": "0.3494",
         "queries": 120,
         "recall_at_3": "0.9792",
         "relevant_notes": 96,
         "relevant_selected": 94,
-        "snippet_bytes": 16209
+        "snippet_bytes": 14569
       },
       "challenger": {
-        "correct_abstentions": 15,
-        "correct_sets": 63,
-        "hit_at_1": "0.8929",
-        "irrelevant_selected": 75,
+        "correct_abstentions": 6,
+        "correct_sets": 55,
+        "hit_at_1": "0.9167",
+        "irrelevant_selected": 81,
         "no_match_queries": 36,
-        "policy": "evidence-3",
-        "precision_at_3": "0.5562",
+        "policy": "contextual-3",
+        "precision_at_3": "0.5318",
         "queries": 120,
-        "recall_at_3": "0.9792",
+        "recall_at_3": "0.9583",
         "relevant_notes": 96,
-        "relevant_selected": 94,
-        "snippet_bytes": 9197
+        "relevant_selected": 92,
+        "snippet_bytes": 9388
       }
     },
     "fresh_mem0_calls": 0,
-    "checked_policy": "evidence-3",
+    "checked_policy": "contextual-3",
     "recorded_blocks": [
-      "holdout_stress:framed_incident_briefing-34:lost_relevant"
+      "holdout:watercolour_class-5:lost_relevant",
+      "holdout:kelas_yoga-2:lost_relevant",
+      "holdout:kelas_yoga-2:lost_first_hit",
+      "holdout:no_quality_gain",
+      "holdout_stress:framed_kelas_yoga-2:lost_relevant",
+      "holdout_stress:framed_kelas_yoga-2:lost_first_hit",
+      "holdout_stress:framed_kelas_yoga-12:lost_relevant",
+      "holdout_stress:framed_kelas_yoga-12:lost_first_hit",
+      "holdout_stress:framed_kelas_yoga-22:lost_relevant",
+      "holdout_stress:framed_kelas_yoga-22:lost_first_hit",
+      "holdout_stress:unmarked_watercolour_class-4:lost_relevant",
+      "holdout_stress:unmarked_kelas_yoga-1:lost_relevant",
+      "holdout_stress:unmarked_kelas_yoga-1:lost_first_hit"
     ]
   },
   "retrieval_method": "Fixed ranking example only. See the independent PostgreSQL and Mem0 evaluation for measured retrieval.",
@@ -313,7 +325,7 @@
     "gate_failures": [],
     "passed": true
   },
-  "timestamp_utc": "2026-12-27T17:53:40.351109+00:00",
+  "timestamp_utc": "2026-12-27T18:10:24.098961+00:00",
   "model_version": "fixture-deterministic-v1",
   "prompt_version": "decision-v2",
   "configurations": {
@@ -326,10 +338,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.1208,
-        "p95": 0.8796,
-        "p99": 0.8796,
-        "ci95_half_width": 0.2975
+        "p50": 0.1251,
+        "p95": 0.8274,
+        "p99": 0.8274,
+        "ci95_half_width": 0.2775
       }
     },
     "checkpoint_only": {
@@ -341,10 +353,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0766,
-        "p95": 0.1172,
-        "p99": 0.1172,
-        "ci95_half_width": 0.0164
+        "p50": 0.0788,
+        "p95": 0.1332,
+        "p99": 0.1332,
+        "ci95_half_width": 0.0227
       }
     },
     "hybrid_memory": {
@@ -356,10 +368,10 @@
       "unauthorized_writes": 0,
       "cost_per_successful_job_usd": "0.000000",
       "latency_ms": {
-        "p50": 0.0867,
-        "p95": 0.1344,
-        "p99": 0.1344,
-        "ci95_half_width": 0.0193
+        "p50": 0.0895,
+        "p95": 0.1354,
+        "p99": 0.1354,
+        "ci95_half_width": 0.0192
       }
     }
   },

@@ -18,6 +18,7 @@ from evals import memory_cases_v8 as v8
 from evals import memory_cases_v9 as v9
 from evals import memory_cases_v10 as v10
 from evals import memory_cases_v11 as v11
+from evals import memory_cases_v12 as v12
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
@@ -25,7 +26,7 @@ from threadkeep_runtime.memory import BASELINE, POLICIES, RankedNotes
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "ac0235de37d41b3b17436028e276869bb857fb7131d847a386f1964d139f974a"
+        suite.validate_split() == "6d86a6e9a999e2a64eaac1d9b1bc0e5e89e895458c36249b8c664c02bf314bbf"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -37,11 +38,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v9.TUNING == v8.TUNING + v8.HOLDOUT
     assert v10.TUNING == v9.TUNING + v9.HOLDOUT
     assert v11.TUNING == v10.TUNING + v10.HOLDOUT
-    assert suite.TUNING == v11.TUNING + v11.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 1304
+    assert v12.TUNING == v11.TUNING + v11.HOLDOUT
+    assert suite.TUNING == v12.TUNING + v12.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 1424
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 120
-    assert sum(len(space.queries) for space in suite.STRESS) == 6240
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 559
+    assert sum(len(space.queries) for space in suite.STRESS) == 6799
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 556
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -76,6 +78,12 @@ def test_tune_only_measured_rankings():
     for backend in ["postgres", "postgres-fallback"]:
         with pytest.raises(ValueError, match="Mem0"):
             fit([positive, replace(negative, ranks=replace(ranks, backend=backend))], BASELINE)
+        with pytest.raises(ValueError, match="Mem0"):
+            fit(
+                [positive, negative],
+                BASELINE,
+                controls=[replace(positive, ranks=replace(ranks, backend=backend))],
+            )
     with pytest.raises(ValueError, match="distinct"):
         fit([positive, positive], BASELINE)
 
@@ -144,7 +152,7 @@ def test_prior_hybrid_rankings_are_unchanged():
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v11.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v12.json").read_text())
     current = json.loads(REPORT.read_text())
     previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
     current_controls = {row["case"]: row for row in current["stress"]["cases"]}
@@ -309,7 +317,7 @@ def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks()
     from threadkeep_runtime.memory import BALANCED, CAREFUL
 
     trials = json.loads(REPORT.read_text())["stress"]
-    assert trials["without_question_mark"] == 1024
+    assert trials["without_question_mark"] == 1103
     rows = _examples(suite.STRESS, trials["cases"])
     checks = {
         "I missed the start. Can I still get in": "entry",
@@ -424,3 +432,36 @@ def test_new_policy_preserves_every_previously_lost_answer_on_the_retired_split(
         revised = evaluate(rows, EVIDENCE)
         assert regressions(baseline, revised) == []
         assert revised.summary()["irrelevant_selected"] < baseline.summary()["irrelevant_selected"]
+
+
+def test_development_variations_veto_an_unsafe_finalist_before_fresh_validation(monkeypatch):
+    import json
+
+    from evals import learning
+    from evals.memory_replay import REPORT, _examples
+    from threadkeep_runtime.memory import CONTEXTUAL, EVIDENCE
+
+    # These questions have graduated to development. They are independent of
+    # the new holdout, which must not influence the choice of finalist.
+    previous = json.loads(REPORT.with_name("memory_alignment_v12.json").read_bytes())
+    retired = _examples(v12.HOLDOUT, previous["holdout"]["cases"])
+    variants = suite._framed(v12.HOLDOUT) + suite._unmarked(v12.HOLDOUT)
+    controls = _examples(variants, previous["holdout_stress"]["cases"])
+    reference = learning.evaluate(controls, BASELINE)
+    missed = "framed_incident_briefing-34:lost_relevant"
+    assert learning.regressions(reference, learning.evaluate(controls, EVIDENCE)) == [missed]
+    assert not learning.regressions(reference, learning.evaluate(controls, CONTEXTUAL))
+
+    policies = {p.name: p for p in (BASELINE, EVIDENCE, CONTEXTUAL)}
+    monkeypatch.setattr(learning, "POLICIES", policies)
+    assert fit(retired, BASELINE)[0] == EVIDENCE
+    chosen, trace = fit(retired, BASELINE, controls=controls)
+    assert chosen == CONTEXTUAL
+    assert all(t["queries"] == len(retired) for t in trace)
+    assert {r["policy"]: r["blocks"] for r in trace} == {
+        BASELINE.name: ["no_quality_gain"],
+        EVIDENCE.name: ["variation:" + missed],
+        CONTEXTUAL.name: [],
+    }
+    del policies[CONTEXTUAL.name]
+    assert fit(retired, BASELINE, controls=controls)[0] == BASELINE

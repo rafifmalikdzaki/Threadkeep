@@ -13,6 +13,7 @@ from threadkeep_core.models import Principal
 from threadkeep_runtime.memory import (
     BALANCED,
     CAREFUL,
+    CONTEXTUAL,
     EVIDENCE,
     GROUNDED,
     PRECISE,
@@ -58,7 +59,7 @@ async def test_real_mem0_recovers_paraphrase_and_isolates_scopes():
 @pytest.mark.integration
 @pytest.mark.parametrize(
     "policy",
-    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE],
+    [PRECISE, GROUNDED, SELECTIVE, CAREFUL, BALANCED, STEADY, SPECIFIC, EVIDENCE, CONTEXTUAL],
     ids=lambda p: p.name,
 )
 async def test_real_reader_is_independent_of_other_snippets_and_retains_a_weak_paraphrase(policy):
@@ -220,6 +221,9 @@ async def test_full_pool_and_long_excerpts_keep_the_independent_answer():
     try:
         views = await ranker.rank(question, notes)
         assert views and len(views) == 3 and views[0][0][0] == 17
+        # One input exceeding the reader's token window invalidates the
+        # comparison. An invented zero margin could filter its answer.
+        assert await ranker.assess("?" * 300, ["short", "!" * 320]) is None
         answers = await ranker.assess(question, [notes[i][:320] for i in (0, 17, 1)])
         assert answers and answers[1] > 0 > max(answers[0], answers[2])
     finally:

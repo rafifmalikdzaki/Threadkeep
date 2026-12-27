@@ -57,7 +57,7 @@ def load_reader():
     return model, Tokenizer.from_file(str(root / "tokenizer.json"))
 
 
-def answer_margin(reader, question: str, snippet: str) -> int:
+def answer_margin(reader, question: str, snippet: str) -> int | None:
     """Best contiguous answer span versus no answer, in thousandths of a logit."""
     import numpy as np
 
@@ -65,7 +65,7 @@ def answer_margin(reader, question: str, snippet: str) -> int:
     pair = tokenizer.encode(question, snippet)
     # Never reject a note on the strength of a truncated input.
     if len(pair.ids) > 512:
-        return 0
+        return None
     start, end = model.run(
         None,
         {
@@ -85,7 +85,7 @@ def answer_margin(reader, question: str, snippet: str) -> int:
         span = best_start + Decimal(str(end[0, i]))
         best = span if best is None else max(best, span)
     if best is None:
-        return 0
+        return None
     null = Decimal(str(start[0, 0])) + Decimal(str(end[0, 0]))
     # Quantized inference can produce finite margins outside the wire range.
     # Saturate only past +/-100 logits. All policy cutoffs are within +/-10.
@@ -98,7 +98,13 @@ def assess(question: str, snippets: list[str]) -> list[int] | None:
     if reader is None:
         return None
     # Separate passes avoid cross-note quantization effects. Return only scores.
-    return [answer_margin(reader, question, text) for text in snippets]
+    margins = []
+    for text in snippets:
+        margin = answer_margin(reader, question, text)
+        if margin is None:
+            return None
+        margins.append(margin)
+    return margins
 
 
 def offline(event, args):

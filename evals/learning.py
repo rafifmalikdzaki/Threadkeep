@@ -128,18 +128,31 @@ def promotion_blocks(previous: Trial, proposed: Trial) -> list[str]:
     return failures
 
 
-def fit(tuning: list[Example], active: RecallPolicy) -> tuple[RecallPolicy, list[dict[str, Any]]]:
-    """A deterministic bounded search. No access to holdout data or tool policy."""
-    if any(r.ranks.backend != "mem0" for r in tuning):
+def fit(
+    tuning: list[Example], active: RecallPolicy, *, controls: list[Example] | None = None
+) -> tuple[RecallPolicy, list[dict[str, Any]]]:
+    """Rank on development questions. Development variations can only veto finalists."""
+    if any(r.ranks.backend != "mem0" for group in (tuning, controls or []) for r in group):
         raise ValueError("Tuning requires real Mem0 rankings for every case.")
     previous = evaluate(tuning, active)
-    winner = previous
+    finalists: list[tuple[Trial, list[str]]] = []
     trace = []
     for profile in POLICIES.values():
         trial = evaluate(tuning, profile)
         reasons = promotion_blocks(previous, trial)
         trace.append({**trial.summary(), "blocks": reasons})
-        # Prefer a less restrictive cap when measured results are identical.
-        if not reasons and (trial.quality, profile.limit) > (winner.quality, winner.policy.limit):
-            winner = trial
-    return winner.policy, trace
+        if not reasons:
+            finalists.append((trial, reasons))
+
+    # Preserve the original tie break, including registry order for equal caps.
+    finalists.sort(key=lambda item: (item[0].quality, item[0].policy.limit), reverse=True)
+    if not finalists:
+        return active, trace
+    reference = evaluate(controls, active) if controls is not None else None
+    for trial, reasons in finalists:
+        if controls is not None and reference is not None:
+            variation = evaluate(controls, trial.policy)
+            reasons.extend("variation:" + r for r in regressions(reference, variation))
+        if not reasons:
+            return trial.policy, trace
+    return active, trace

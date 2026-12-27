@@ -11,6 +11,7 @@ from threadkeep_runtime.memory import (
     BALANCED,
     BASELINE,
     CAREFUL,
+    CONTEXTUAL,
     EVIDENCE,
     FOCUSED,
     GROUNDED,
@@ -438,13 +439,14 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text):
+@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL])
+def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
-    assert evidence.keeps(note, ["answer"], EVIDENCE)
+    assert evidence.keeps(note, ["answer"], policy)
     pool = RankedNotes({"answer": note}, ["answer"], ["answer"], "mem0", evidence)
-    assert pool.select(EVIDENCE) == [note]
-    assert not pool.select(EVIDENCE, {"answer": "hide"})
+    assert pool.select(policy) == [note]
+    assert not pool.select(policy, {"answer": "hide"})
 
 
 def test_supported_profiles_still_use_only_the_original_rankings():

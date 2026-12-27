@@ -24,7 +24,7 @@ from evals.memory_benchmark import (
     validate_split,
 )
 from evals.memory_cases import Workspace
-from evals.memory_cases_v12 import HOLDOUT, TUNING
+from evals.memory_cases_v13 import HOLDOUT, TUNING
 from evals.preference_cases import CASES as FEEDBACK_CASES
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_core.policy import redact_secrets
@@ -128,8 +128,8 @@ def check_record(report: dict[str, Any], active: RecallPolicy) -> None:
     if not safety["passed"]:
         raise ValueError("Behavioral alignment failed")
     training = _examples(TUNING, report["tuning"]["cases"])
-    chosen, trace = fit(training, active)
     controls = _examples(STRESS, report["stress"]["cases"])
+    chosen, trace = fit(training, active, controls=controls)
     stress = _stress_results(controls, active, chosen)
     held = _examples(HOLDOUT, report["holdout"]["cases"])
     tuning = _results(training, active, chosen)
