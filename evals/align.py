@@ -11,13 +11,15 @@ import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from evals.feedback import measure_feedback
 from evals.memory_benchmark import run, sandbox
 from evals.memory_replay import check_postgres, check_record, replay
 from threadkeep_adapters.alignment import DIRECTORY, LocalState, Selection, read_state
-from threadkeep_runtime.memory import BASELINE
+from threadkeep_runtime.memory import BASELINE, POLICIES
 
 
 def _save(path: Path, data: bytes) -> None:
@@ -93,11 +95,20 @@ def cycle(directory: Path, *, apply: bool = False, semantic: bool = True) -> dic
         raise ValueError("Activation requires Mem0.")
     before = read_state(directory)
     with sandbox(semantic=semantic) as settings:
-        report = asyncio.run(run(settings, before.active if semantic else BASELINE))
-    if semantic and not report["alignment_failures"]:
-        check_record(report, before.active)
-    elif not semantic:
-        check_postgres(report)
+        current = before.active if semantic else BASELINE
+        report = asyncio.run(run(settings, current))
+        if semantic and not report["alignment_failures"]:
+            check_record(report, before.active)
+        elif not semantic:
+            check_postgres(report)
+        trial = POLICIES[report["challenger"]] if report["eligible"] else current
+        feedback = asyncio.run(measure_feedback(replace(settings, memory_policy=trial)))
+        report["feedback"] = feedback
+        if not feedback["passed"]:
+            report["promotion_blocks"].extend(
+                "feedback:" + reason for reason in feedback["gate_failures"]
+            )
+            report["eligible"] = False
     digest = _persist(report, directory)
     outcome = "evaluated"
     if apply:
@@ -110,7 +121,11 @@ def cycle(directory: Path, *, apply: bool = False, semantic: bool = True) -> dic
             selection = Selection(policy=report["challenger"], report_sha256=digest)
             _transition(directory, before, selection)
             outcome = "activated"
-        elif report["challenger"] == report["active"] and not report["alignment_failures"]:
+        elif (
+            report["challenger"] == report["active"]
+            and not report["alignment_failures"]
+            and feedback["passed"]
+        ):
             outcome = "unchanged"
     return {
         "outcome": outcome,
@@ -137,6 +152,11 @@ def main() -> int:
         help="Exercise SQL retrieval and isolation without tuning.",
     )
     actions.add_argument(
+        "--feedback",
+        action="store_true",
+        help="Measure personalized chat retrieval after reopening Mem0.",
+    )
+    actions.add_argument(
         "--replay",
         action="store_true",
         help="Verify recorded synthetic rankings without inference or activation.",
@@ -154,6 +174,13 @@ def main() -> int:
     args = parser.parse_args()
     if args.replay:
         output = replay()
+    elif args.feedback:
+        with sandbox(semantic=True) as settings:
+            output = asyncio.run(
+                measure_feedback(replace(settings, memory_policy=read_state().active))
+            )
+        if not args.full:
+            del output["cases"]
     elif args.status or args.rollback:
         state = read_state(DIRECTORY)
         if args.rollback:
@@ -164,10 +191,16 @@ def main() -> int:
         if not args.full:
             result = output["result"]
             del result["tuning_trials"]
+            del result["feedback"]["cases"]
             for part in ("tuning", "holdout"):
                 del result[part]["cases"]
     print(json.dumps(output, indent=2))
-    if output.get("result", {}).get("alignment_failures"):
+    result = output.get("result", {})
+    if (
+        result.get("alignment_failures")
+        or result.get("feedback", {}).get("passed") is False
+        or output.get("passed") is False
+    ):
         return 1
     return 2 if output.get("outcome") == "rejected" else 0
 

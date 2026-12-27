@@ -57,6 +57,11 @@ def read_state(directory: Path = DIRECTORY) -> LocalState:
             and result.get("eligible") is True
             and result.get("backend") == "mem0"
             and result.get("promotion_blocks") == []
+            and result.get("alignment_failures") == []
+            and isinstance(result.get("feedback"), dict)
+            and result["feedback"].get("passed") is True
+            and result["feedback"].get("backend") == "mem0"
+            and result["feedback"].get("policy") == top.policy
             and result.get("active") == previous
             and result.get("challenger") == top.policy
         ):

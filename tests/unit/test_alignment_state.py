@@ -20,6 +20,8 @@ def _proof(name: str) -> Selection:
             "eligible": True,
             "backend": "mem0",
             "promotion_blocks": [],
+            "alignment_failures": [],
+            "feedback": {"passed": True, "backend": "mem0", "policy": name},
         },
         DIRECTORY,
     )
@@ -72,7 +74,14 @@ def test_corrupt_report_and_invalid_profile_fail_closed(tmp_path, monkeypatch):
 
 def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
     record = json.loads(REPORT.read_text())
-    monkeypatch.setattr(align, "sandbox", lambda **_: nullcontext(None))
+    monkeypatch.setattr(
+        align, "sandbox", lambda **_: nullcontext(ThreadkeepSettings(enable_mem0=True))
+    )
+
+    async def feedback(*_):
+        return {"passed": True}
+
+    monkeypatch.setattr(align, "measure_feedback", feedback)
 
     async def fresh(*_):
         return record
@@ -88,3 +97,64 @@ def test_rejected_result_keeps_state_unchanged(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="requires Mem0"):
         align.cycle(tmp_path, semantic=False, apply=True)
     assert not (tmp_path / "state.json").exists()
+
+
+def test_only_a_fresh_winner_with_passing_feedback_can_activate(tmp_path, monkeypatch):
+    """Synthetic rankers with a known winner. Never modify a measured report."""
+    from evals.learning import fit
+    from evals.memory_benchmark import _results
+    from evals.memory_cases_v3 import HOLDOUT, TUNING
+    from evals.memory_replay import _examples
+
+    def simulated(group):
+        ranks = []
+        for space in group:
+            for _, _, gold in space.queries:
+                extra = next(key for key in space.shared if key not in gold)
+                ranks.append({"sql_ranking": list(gold), "mem0_ranking": [*gold, extra]})
+        return _examples(group, ranks)
+
+    async def wins(settings, active):
+        dev = simulated(TUNING)
+        winner, trace = fit(dev, active)
+        return {
+            **json.loads(REPORT.read_text()),
+            "method": "Unit test with simulated rankings.",
+            "tuning": _results(dev, active, winner),
+            "holdout": _results(simulated(HOLDOUT), active, winner),
+            "challenger": winner.name,
+            "tuning_trials": trace,
+            "promotion_blocks": [],
+            "eligible": True,
+        }
+
+    passed = False
+
+    async def controls(settings):
+        return {
+            "passed": passed,
+            "gate_failures": [] if passed else ["hidden_leak"],
+            "policy": settings.memory_policy.name,
+            "backend": "mem0",
+        }
+
+    monkeypatch.setattr(
+        align, "sandbox", lambda **_: nullcontext(ThreadkeepSettings(enable_mem0=True))
+    )
+    monkeypatch.setattr(align, "run", wins)
+    monkeypatch.setattr(align, "measure_feedback", controls)
+    blocked = align.cycle(tmp_path, apply=True)
+    assert blocked["outcome"] == "rejected"
+    assert blocked["result"]["promotion_blocks"] == ["feedback:hidden_leak"]
+    assert read_state(tmp_path) == LocalState()
+    passed = True
+    evaluation = align.cycle(tmp_path)
+    assert evaluation["result"]["eligible"] and read_state(tmp_path) == LocalState()
+    approved = align.cycle(tmp_path, apply=True)
+    assert approved["outcome"] == "activated"
+    current = read_state(tmp_path)
+    assert (
+        current.revision == 1
+        and current.active.name == approved["result"]["challenger"] != BASELINE.name
+    )
+    assert align._transition(tmp_path, current, None).active == BASELINE
