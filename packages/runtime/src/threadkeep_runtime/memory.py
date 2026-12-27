@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -58,7 +59,7 @@ Backend = Literal["postgres", "postgres-fallback", "mem0"]
 Preference = Literal["normal", "prefer", "hide"]
 
 
-Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored", "guarded"]
+Mode = Literal["hybrid", "semantic", "supported", "consensus", "anchored", "guarded", "focused"]
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,56 @@ MODES: tuple[Mode, ...] = (
 POLICIES = {f"{mode}-{n}": RecallPolicy(mode, n) for mode in MODES for n in (1, 2, 3)}
 POLICIES["guarded-3"] = RecallPolicy("guarded", 3)
 BASELINE = POLICIES["hybrid-3"]
+FOCUSED = RecallPolicy("focused", 3)
+
+# Whole-query similarity can understate the relevance of an individual part.
+_COMPOUND = re.compile(
+    r"[,;|&+/•]|\b(?:and|or|both|plus|also|as well as|dan|atau|serta)\b", re.IGNORECASE
+)
+_SENTENCE = re.compile(r"(?<=[.?!])\s+|[\r\n]+")
+_TOKEN = re.compile(r"\w+(?:[._-]\w+)*")
+
+
+def support_queries(query: str) -> tuple[str, ...]:
+    """Give a short question a second chance when conversational framing dilutes it."""
+    parts = _SENTENCE.split(query.strip())
+    if _COMPOUND.search(query) or not 1 < len(parts) <= 3:
+        return ()
+    return tuple(dict.fromkeys(parts))
+
+
+@dataclass(frozen=True)
+class Support:
+    """Local, transient evidence. Additional sentences can only rescue existing matches."""
+
+    query: str
+    # In Mem0 rank order, first for the whole query and then for each sentence.
+    # Similarities are thousandths of cosine similarity, not Mem0's blended score.
+    views: tuple[dict[str, int], ...]
+
+    def keeps(self, note: MemoryRecord, lexical: list[str]) -> bool:
+        key = note.memory_id
+        # A single cutoff is unsafe for lists, independent topics and long prompts.
+        if not self.views or _COMPOUND.search(self.query) or len(_SENTENCE.split(self.query)) > 3:
+            return True
+        if key in lexical:
+            terms = _TOKEN.findall(self.query.casefold())
+            if len(terms) <= 2 or self.query.casefold() in note.content.casefold():
+                return True
+            # Preserve exact references such as ticket numbers and version tags.
+            references = {word for word in terms if any(c.isdigit() for c in word)}
+            if references.intersection(_TOKEN.findall(note.content.casefold())):
+                return True
+        for view in self.views:
+            if key not in view:
+                continue
+            # A sole semantic match may be a paraphrase with no shared words.
+            # Independent first-place agreement is also evidence for retention.
+            if len(view) == 1 or (lexical[:1] == [key] and next(iter(view)) == key):
+                return True
+            if view[key] >= 640 and max(view.values()) - view[key] < 100:
+                return True
+        return False
 
 
 def snippet(note: MemoryRecord) -> MemoryRecord:
@@ -103,6 +154,7 @@ class RankedNotes:
     lexical: list[str]
     semantic: list[str]
     backend: Backend
+    support: Support | None = None
 
     def order(self, policy: RecallPolicy = BASELINE) -> list[str]:
         if self.backend != "mem0":
@@ -123,7 +175,7 @@ class RankedNotes:
             if len(self.lexical) == 1 and self.lexical == self.semantic[:1]:
                 return self.lexical
             return fused
-        if policy.mode == "hybrid":
+        if policy.mode in ("hybrid", "focused"):
             return fused
         common = set(self.lexical).intersection(self.semantic)
         if policy.mode == "consensus" or common:
@@ -155,4 +207,12 @@ class RankedNotes:
             result.append(note)
             if len(result) >= policy.limit:
                 break
+        # Filter the original shortlist. Backfilling a removed slot could bring in
+        # a new distraction or undo a user's preference or deduplication.
+        if policy == FOCUSED and self.support is not None:
+            return [
+                note
+                for note in result
+                if prefs.get(note.memory_id) == "prefer" or self.support.keeps(note, self.lexical)
+            ]
         return result

@@ -1,12 +1,20 @@
 """The learning surface is ranking and a smaller context budget only."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
 
 from threadkeep_core.models import MemoryKind, MemoryRecord
-from threadkeep_runtime.memory import POLICIES, RankedNotes
+from threadkeep_runtime.memory import (
+    BASELINE,
+    FOCUSED,
+    POLICIES,
+    RankedNotes,
+    Support,
+    support_queries,
+)
 
 NOW = datetime(2026, 12, 27, tzinfo=UTC)
 
@@ -64,3 +72,57 @@ def test_guarded_retains_leaders_and_any_third_lexical_match():
     for lexical in ([], ["b"], ["a", "b", "c"]):
         pool = RankedNotes({}, lexical, semantic, "mem0")
         assert pool.order(policy) == pool.order()
+
+
+def test_focused_filters_after_the_budget_and_never_fills_empty_slots():
+    notes = {key: record(key) for key in ("a", "b", "c", "d")}
+    support = Support(
+        "Who should receive the itinerary?", ({"a": 800, "b": 700, "c": 590, "d": 790},)
+    )
+    pool = RankedNotes(notes, [], ["a", "b", "c", "d"], "mem0", support)
+    assert [m.memory_id for m in pool.select(BASELINE)] == ["a", "b", "c"]
+    assert [m.memory_id for m in pool.select(FOCUSED)] == ["a"]
+    preferred = pool.select(FOCUSED, {"b": "prefer", "a": "hide"})
+    assert [m.memory_id for m in preferred] == ["b", "d"]
+    assert replace(pool, support=None).select(FOCUSED) == pool.select(BASELINE)
+    sql = replace(pool, backend="postgres-fallback", lexical=["b", "c"])
+    assert sql.select(FOCUSED) == sql.select(BASELINE)
+
+
+def test_focused_can_abstain_without_losing_agreement_or_a_sole_paraphrase():
+    notes = {key: record(key) for key in ("a", "b")}
+    query = "What is the department address?"
+    weak = Support(query, ({"b": 639, "a": 594},))
+    pool = RankedNotes(notes, ["a"], ["b", "a"], "mem0", weak)
+    assert not pool.select(FOCUSED)
+    agree = replace(pool, lexical=["b", "a"])
+    assert [m.memory_id for m in agree.select(FOCUSED)] == ["b"]
+    solo = replace(pool, lexical=[], semantic=["b"], support=Support(query, ({"b": 580},)))
+    assert solo.select(FOCUSED) == solo.select(BASELINE)
+    assert weak.keeps(record("b"), ["b"])
+    assert Support(query, ({"a": 739, "b": 640},)).keeps(record("b"), [])
+
+
+def test_focused_preserves_compound_questions_identifiers_and_direct_lookups():
+    note = record("x").model_copy(update={"content": "Unit AB-17 is in the west wing."})
+    for query in (
+        "west wing",
+        "in the west wing",
+        "What is AB-17?",
+        "Who orders parts and who pays?",
+        "Compare rooms A, B, C",
+        "One. Two. Three. Four.",
+    ):
+        assert Support(query, ({},)).keeps(note, ["x"])
+    assert not Support("Which unit is AB-170?", ({},)).keeps(note, ["x"])
+
+
+def test_additional_sentences_can_rescue_but_never_introduce_a_note():
+    notes = {key: record(key) for key in ("a", "b", "c")}
+    q = "One more thing. Who orders parts?"
+    assert support_queries(q) == ("One more thing.", "Who orders parts?")
+    assert support_queries("One. Two. Three. Four.") == ()
+    assert support_queries("Which date and time?") == ()
+    views = ({"a": 604, "b": 580}, {}, {"b": 740, "c": 800})
+    pool = RankedNotes(notes, [], ["a", "b"], "mem0", Support(q, views))
+    assert [m.memory_id for m in pool.select(FOCUSED)] == ["b"]
