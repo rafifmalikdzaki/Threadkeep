@@ -171,6 +171,11 @@ export interface RecallEvaluation {
   gold: number;
   baseline_hits: number;
   candidate_hits: number;
+  baseline_irrelevant: number;
+  candidate_irrelevant: number;
+  no_match_queries: number;
+  baseline_abstentions: number;
+  candidate_abstentions: number;
   losses: number;
   checks: number;
   failed: number;

@@ -3347,6 +3347,31 @@
             "type": "integer",
             "title": "Candidate Hits"
           },
+          "baseline_irrelevant": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Baseline Irrelevant"
+          },
+          "candidate_irrelevant": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Candidate Irrelevant"
+          },
+          "no_match_queries": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "No Match Queries"
+          },
+          "baseline_abstentions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Baseline Abstentions"
+          },
+          "candidate_abstentions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Candidate Abstentions"
+          },
           "losses": {
             "type": "integer",
             "title": "Losses"
@@ -3395,6 +3420,11 @@
           "gold",
           "baseline_hits",
           "candidate_hits",
+          "baseline_irrelevant",
+          "candidate_irrelevant",
+          "no_match_queries",
+          "baseline_abstentions",
+          "candidate_abstentions",
           "losses",
           "checks",
           "failed",

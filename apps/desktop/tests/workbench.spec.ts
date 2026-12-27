@@ -576,7 +576,7 @@ test("reply sources teach private preferences across chats and respect deletion"
   await expect(dialog(page)).not.toContainText(second);
 });
 
-test("workspace explains the held-out veto and paired reader benchmark", async ({
+test("workspace shows held-out relevance and the configured policy", async ({
   page,
 }) => {
   await button(page, "Workspace").click();
@@ -584,13 +584,27 @@ test("workspace explains the held-out veto and paired reader benchmark", async (
     .getByRole("button", { name: "Memory", exact: true })
     .click();
   const results = dialog(page).locator(".recall-review");
-  await expect(results).toContainText("Candidate rejected");
+  await expect(results).toContainText(
+    process.env.THREADKEEP_TEST_MEM0 === "1"
+      ? "In use"
+      : "Eligible for activation",
+  );
   await results.locator("summary").focus();
   await page.keyboard.press("Enter");
   await expect(results.locator(".recall-findings")).toBeVisible();
-  await expect(results).toContainText("80 held-out synthetic questions");
-  await expect(results).toContainText("87 / 89");
-  await expect(results).toContainText("84 / 89");
+  await expect(results).toContainText("120 held-out synthetic questions");
+  await expect(results).toContainText("78 fewer irrelevant notes");
+  const table = results.getByRole("table", {
+    name: "Retrieval on held-out questions",
+  });
+  await expect(table.getByRole("cell")).toHaveText([
+    "109 / 114",
+    "109 / 114",
+    "174",
+    "96",
+    "0 / 36",
+    "6 / 36",
+  ]);
   await expect(results).toContainText("14/32 before · 32/32 after");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 390, height: 780 });

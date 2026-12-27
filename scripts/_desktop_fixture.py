@@ -26,6 +26,7 @@ from threadkeep_adapters.db import to_psycopg_dsn
 from threadkeep_adapters.providers import ProviderFaultConfig
 from threadkeep_api.app import create_app
 from threadkeep_relay.main import serve_relay
+from threadkeep_runtime.memory import POLICIES
 from threadkeep_worker.main import serve_worker
 
 
@@ -131,14 +132,12 @@ def main() -> None:
     ):
         reports = Path(__file__).resolve().parents[1] / "evals/reports"
         evaluation = RecallEvaluation.from_report(
-            {
-                **json.loads((reports / "memory_alignment_v3.json").read_text()),
-                "feedback": json.loads((reports / "feedback_mem0.json").read_text()),
-            }
+            json.loads((reports / "memory_alignment_v5.json").read_text())
         )
         cfg = replace(
             local,
             memory_evaluation=evaluation,
+            memory_policy=POLICIES[evaluation.candidate],
             database_admin_url=local.database_admin_url.rsplit("/", 1)[0] + "/" + name,
             database_url=local.database_url.rsplit("/", 1)[0] + "/" + name,
             workflow_task_queue=f"{name}-workflow",

@@ -205,3 +205,28 @@ def test_desktop_exposes_only_aggregate_results_for_intact_local_reports(tmp_pat
     assert read_evaluation() is None
     pointer.write_text("../invalid")
     assert read_evaluation() is None
+
+
+def test_active_result_distinguishes_empty_answers_from_relevant_hits(tmp_path):
+    from threadkeep_adapters.alignment import read_evaluation
+    from threadkeep_runtime.memory import PRECISE
+
+    report = json.loads(REPORT.with_name("memory_alignment_v5.json").read_text())
+    digest = align._persist(report, tmp_path)
+    (tmp_path / "latest").write_text(digest)
+    align._transition(tmp_path, LocalState(), Selection(policy=PRECISE.name, report_sha256=digest))
+    check = read_evaluation(tmp_path)
+    assert check and check.verdict == "eligible" and check.losses == 0
+    assert read_state(tmp_path).active.name == check.candidate
+    assert (check.baseline_hits, check.candidate_hits, check.gold) == (109, 109, 114)
+    assert (check.baseline_irrelevant, check.candidate_irrelevant) == (174, 96)
+    assert (check.baseline_abstentions, check.candidate_abstentions, check.no_match_queries) == (
+        0,
+        6,
+        36,
+    )
+    assert "ferry" not in check.model_dump_json() and "cases" not in check.model_dump()
+    (tmp_path / (digest + ".json")).write_text("{}")
+    assert read_evaluation(tmp_path) is None
+    with pytest.raises(ValueError):
+        read_state(tmp_path)

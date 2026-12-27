@@ -2429,34 +2429,38 @@ body.tahoeui .tk-modal:has(.reply-sources) {
   padding-block: 10px 14px;
   border-top: 1px solid var(--line);
 }
+.recall-change {
+  font-weight: var(--weight-semibold);
+  margin: 10px 0;
+  color: var(--brand-ink);
+}
 .recall-results {
-  margin: 12px 0 8px;
+  table-layout: fixed;
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: var(--fs-body-compact);
 }
-.recall-score {
-  display: grid;
-  grid-template-columns: 138px 1fr 62px;
-  gap: 10px;
-  align-items: center;
-  margin-top: 7px;
-  font-size: 12px;
-}
-.recall-score b {
-  font-weight: 600;
+.recall-results :is(th, td) {
+  padding: 5px 0;
   text-align: right;
+  vertical-align: middle;
+  font-weight: var(--weight-normal);
 }
-.recall-track {
-  height: 6px;
-  border-radius: 5px;
-  background: var(--edge);
+.recall-results th:first-child {
+  width: 38%;
+  text-align: left;
 }
-.recall-track i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
+.recall-results thead th {
+  color: var(--soft);
+  border-bottom: 1px solid var(--edge);
 }
-.recall-score:last-child i {
-  background: var(--soft);
+.recall-results td {
+  white-space: nowrap;
+}
+.recall-results td:last-child {
+  font-weight: var(--weight-bold);
 }
 .recall-findings .loss-count {
   color: var(--warn);
@@ -2479,12 +2483,10 @@ body.tahoeui .tk-modal:has(.reply-sources) {
     grid-column: 2;
     grid-row: 2;
   }
-  .recall-score {
-    grid-template-columns: 1fr auto;
-    gap: 6px;
+  .recall-results {
+    font-size: 12px;
   }
-  .recall-track {
-    grid-column: 1/-1;
-    grid-row: 2;
+  .recall-results :is(th, td) {
+    line-height: 1.35;
   }
 }

@@ -98,6 +98,11 @@ class RecallEvaluation(BaseModel):
     gold: int
     baseline_hits: int
     candidate_hits: int
+    baseline_irrelevant: int = Field(ge=0)
+    candidate_irrelevant: int = Field(ge=0)
+    no_match_queries: int = Field(ge=0)
+    baseline_abstentions: int = Field(ge=0)
+    candidate_abstentions: int = Field(ge=0)
     losses: int
     checks: int
     failed: int
@@ -134,6 +139,11 @@ class RecallEvaluation(BaseModel):
             gold=held["active"]["relevant_notes"],
             baseline_hits=held["active"]["relevant_selected"],
             candidate_hits=held["challenger"]["relevant_selected"],
+            baseline_irrelevant=held["active"]["irrelevant_selected"],
+            candidate_irrelevant=held["challenger"]["irrelevant_selected"],
+            no_match_queries=held["active"]["no_match_queries"],
+            baseline_abstentions=held["active"]["correct_abstentions"],
+            candidate_abstentions=held["challenger"]["correct_abstentions"],
             losses=sum(
                 1
                 for case in held["cases"]

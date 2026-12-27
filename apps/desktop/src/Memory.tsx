@@ -219,7 +219,9 @@ export function Memory({ client }: Props) {
               <Search size={16} /> Search
             </Button>
           </form>
-          {!query && <Evaluation client={client} />}
+          {!query && (
+            <Evaluation client={client} configured={data?.prompt_policy} />
+          )}
           <Notice error={records.error || action.error} />
           {status && (
             <p className="saved-note" role="status">
@@ -478,7 +480,10 @@ export function MemoryDialog({
   );
 }
 
-function Evaluation({ client }: Props) {
+function Evaluation({
+  client,
+  configured,
+}: Props & { configured?: string | null }) {
   const { data } = useQuery({
     queryKey: ["recall-evaluation"],
     queryFn: () => client.recallEvaluation(),
@@ -487,13 +492,27 @@ function Evaluation({ client }: Props) {
   });
   if (!data) return null;
   const verdict = {
-    eligible: "Eligible for activation",
+    eligible:
+      configured === data.candidate ? "In use" : "Eligible for activation",
     unchanged: "No change",
     rejected: "Candidate rejected",
   }[data.verdict];
+  const removed = data.baseline_irrelevant - data.candidate_irrelevant;
+  const kept = data.losses === 0 && removed > 0;
   const rows = [
-    [data.baseline, data.baseline_hits],
-    [data.candidate, data.candidate_hits],
+    ["Relevant notes", data.baseline_hits, data.candidate_hits, data.gold],
+    [
+      "Irrelevant notes",
+      data.baseline_irrelevant,
+      data.candidate_irrelevant,
+      null,
+    ],
+    [
+      "Correctly left empty",
+      data.baseline_abstentions,
+      data.candidate_abstentions,
+      data.no_match_queries,
+    ],
   ] as const;
   return (
     <details className="recall-review">
@@ -508,20 +527,39 @@ function Evaluation({ client }: Props) {
           Local Mem0 · {data.queries} held-out synthetic questions ·{" "}
           {data.checks - data.failed} of {data.checks} behavior checks passed
         </p>
-        <div className="recall-results">
-          <strong>Relevant notes retrieved</strong>
-          {rows.map(([profile, hits], index) => (
-            <div className="recall-score" key={index}>
-              <span>{profileLabel(profile, true)}</span>
-              <span className="recall-track" aria-hidden="true">
-                <i style={{ width: (100 * hits) / data.gold + "%" }} />
-              </span>
-              <b>
-                {hits} / {data.gold}
-              </b>
-            </div>
-          ))}
-        </div>
+        {kept && (
+          <p className="recall-change">
+            {removed} fewer irrelevant {removed === 1 ? "note" : "notes"}. All
+            previous relevant matches kept.
+          </p>
+        )}
+        <table
+          className="recall-results"
+          aria-label="Retrieval on held-out questions"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Result</th>
+              <th scope="col">{profileLabel(data.baseline, true)}</th>
+              <th scope="col">{profileLabel(data.candidate, true)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, before, after, total]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>
+                  {before}
+                  {total !== null && ` / ${total}`}
+                </td>
+                <td>
+                  {after}
+                  {total !== null && ` / ${total}`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         {data.losses > 0 && (
           <p className="caption loss-count">
             The candidate missed a previously retrieved note on {data.losses}{" "}
