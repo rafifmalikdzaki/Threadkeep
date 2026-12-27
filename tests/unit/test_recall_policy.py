@@ -11,6 +11,7 @@ from threadkeep_runtime.memory import (
     BALANCED,
     BASELINE,
     CAREFUL,
+    CONSERVATIVE,
     CONTEXTUAL,
     EVIDENCE,
     FOCUSED,
@@ -442,7 +443,7 @@ def test_competing_answers_do_not_displace_independent_agreement_or_a_second_que
         ("Which entrance do I take?", "Take the one alongside the clock tower."),
     ],
 )
-@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT, POSITIVE])
+@pytest.mark.parametrize("policy", [EVIDENCE, CONTEXTUAL, PAIRED, INTENT, POSITIVE, CONSERVATIVE])
 def test_agreement_and_implicit_amounts_can_survive_low_reader_scores(question, text, policy):
     note = record("answer").model_copy(update={"content": text})
     evidence = Support(question, ({"answer": 720},), {"answer": -12600})
@@ -460,7 +461,7 @@ def test_supported_profiles_still_use_only_the_original_rankings():
         assert RankedNotes({}, ["one", "two"], ["two", "three"], "mem0").order(policy) == ["two"]
 
 
-@pytest.mark.parametrize("policy", [PAIRED, INTENT, POSITIVE])
+@pytest.mark.parametrize("policy", [PAIRED, INTENT, POSITIVE, CONSERVATIVE])
 def test_weak_tie_from_conversational_framing_needs_independent_support(policy):
     answer = record("entry").model_copy(update={"content": "Enter during the trailers."})
     extra = record("stubs").model_copy(update={"content": "Keep ticket stubs until the end."})
@@ -586,13 +587,66 @@ def test_replay_reuses_only_the_unpersonalized_shortlist(monkeypatch):
 
 
 @pytest.mark.parametrize("margin", [1, 2400, 4999, 5000])
-def test_positive_answers_survive_a_stronger_competitor_even_without_embedding_support(margin):
+@pytest.mark.parametrize("policy", [POSITIVE, CONSERVATIVE])
+def test_positive_answers_survive_a_stronger_competitor_even_without_embedding_support(
+    margin, policy
+):
     answer = record("line").model_copy(update={"content": "Your notice arrives on Friday."})
     support = Support("When will I hear back?", ({"other": 750},), {"other": 8400, "line": margin})
     ranks = RankedNotes({"line": answer}, ["other", "line"], ["other"], "mem0", support)
-    assert support.keeps(answer, ranks.lexical, POSITIVE)
-    assert ranks.select(POSITIVE) == [answer]
-    assert ranks.select(POSITIVE, {"line": "hide"}) == []
+    assert support.keeps(answer, ranks.lexical, policy)
+    assert ranks.select(policy) == [answer]
+    assert ranks.select(policy, {"line": "hide"}) == []
     assert not replace(support, answers={"other": 8400, "line": -4400}).keeps(
-        answer, ranks.lexical, POSITIVE
+        answer, ranks.lexical, policy
     )
+
+
+@pytest.mark.parametrize(
+    ("question", "text", "scope", "lexical", "dense", "margin"),
+    [
+        (
+            "How do I prefer to read invoices?",
+            "I like paper copies.",
+            "private",
+            [],
+            {"x": 603, "a": 580},
+            -4800,
+        ),
+        (
+            "How much ink is required?",
+            "Leave the cartridge full.",
+            "tenant",
+            ["a"],
+            {"a": 780},
+            -3500,
+        ),
+        (
+            "Siapa yang menangani pesanan?",
+            "Pesanan ditangani oleh pemilik toko.",
+            "tenant",
+            ["x", "a"],
+            {"a": 730, "x": 725},
+            -9500,
+        ),
+    ],
+)
+def test_independent_support_retains_implicit_matches(
+    question, text, scope, lexical, dense, margin
+):
+    note = record("a").model_copy(update={"content": text, "scope": scope})
+    evidence = Support(question, (dense,), {"a": margin, "x": -400})
+    pool = RankedNotes({"a": note}, lexical, list(dense), "mem0", evidence)
+    assert not pool.select(POSITIVE)
+    assert pool.select(CONSERVATIVE) == [note]
+    assert not pool.select(CONSERVATIVE, {"a": "hide"})
+    assert not replace(pool, notes={}).select(CONSERVATIVE)
+
+
+def test_agreement_on_topic_does_not_establish_a_count_or_preference():
+    location = record("gate").model_copy(
+        update={"scope": "tenant", "content": "The turnstile is next to the elevators."}
+    )
+    for question in ("How many turnstiles are there?", "Which turnstile do I prefer?"):
+        support = Support(question, ({"gate": 865},), {"gate": -8660})
+        assert not support.keeps(location, ["gate"], CONSERVATIVE)

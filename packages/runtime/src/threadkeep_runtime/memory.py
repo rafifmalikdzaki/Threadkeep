@@ -16,6 +16,7 @@ from threadkeep_runtime.answer_evidence import (
     has_cost_evidence,
     implicit_quantity,
     incompatible,
+    independent_support,
     location_evidence,
     missing_fact,
     unsupported_request,
@@ -89,6 +90,7 @@ Mode = Literal[
     "paired",
     "intent",
     "positive",
+    "conservative",
 ]
 
 
@@ -139,10 +141,12 @@ CONTEXTUAL = RecallPolicy("contextual", 3)
 PAIRED = RecallPolicy("paired", 3)
 INTENT = RecallPolicy("intent", 3)
 POSITIVE = RecallPolicy("positive", 3)
+CONSERVATIVE = RecallPolicy("conservative", 3)
 
 # Each later reader retains this subset of earlier safeguards. Keep the
 # registry order stable because it breaks exact ties during offline search.
-_INTENT = (INTENT, POSITIVE)
+_POSITIVE = (POSITIVE, CONSERVATIVE)
+_INTENT = (INTENT, *_POSITIVE)
 _PAIRED_SCORES = (PAIRED, *_INTENT)
 _FOLLOW_UPS = (CONTEXTUAL, *_PAIRED_SCORES)
 _IMPLICIT_FACTS = (EVIDENCE, *_FOLLOW_UPS)
@@ -250,7 +254,7 @@ class Support:
         # to veto a leader or restore an otherwise unsupported candidate.
         # A positive span score can be the only support for a keyword
         # result. A stronger competitor need not invalidate that answer.
-        if margin >= 5_000 or (policy == POSITIVE and key in lexical and margin > 0):
+        if margin >= 5_000 or (policy in _POSITIVE and key in lexical and margin > 0):
             return True
         whole = self.views[0]
         leads_keyword = lexical[:1] == [key]
@@ -258,6 +262,13 @@ class Support:
         strong = (leads_keyword and leads_semantic) or (
             (leads_keyword or leads_semantic) and whole.get(key, 0) >= 700
         )
+        if policy == CONSERVATIVE and independent_support(
+            question,
+            note,
+            leader=leads_keyword or leads_semantic,
+            corroborated=key in lexical and key in whole,
+        ):
+            return True
         # Implicit answers may have no extractable span. Preserve independent
         # agreement and leading paraphrases unless a specific fact is missing.
         if policy in _IMPLICIT_FACTS:

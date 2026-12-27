@@ -231,3 +231,23 @@ _POSITION = re.compile(
 
 def location_evidence(question: str, text: str) -> bool:
     return bool(_PLACE_REQUEST.search(question) and _POSITION.search(text))
+
+
+def independent_support(
+    question: str, note: MemoryRecord, *, leader: bool, corroborated: bool
+) -> bool:
+    """Recognize non-extractive answers without using a negative score as a veto."""
+    request = _request(question)
+    if not request:
+        return False
+    if _PERSONAL.search(request):
+        # The only personal answer may use a synonym for the topic and sit
+        # behind several generic passages about it.
+        return note.scope == "private" or bool(_PREFERENCE.search(note.content))
+    if _COUNT_ASK.search(request) or _AMOUNT_REQUEST.search(request):
+        # Physical amounts can be qualitative. A quantity of fuel, for
+        # example, can be a full tank. A pickup time alone is insufficient.
+        return bool(_COUNT_HINT.search(note.content) or _OPEN_COUNT.search(note.content))
+    # A reader trained on English spans can underrate implicit answers and
+    # other languages. Require both retrieval methods and one first place.
+    return leader and corroborated and not _HISTORICAL_DATE.search(request)

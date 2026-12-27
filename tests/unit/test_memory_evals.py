@@ -22,10 +22,12 @@ from evals import memory_cases_v12 as v12
 from evals import memory_cases_v13 as v13
 from evals import memory_cases_v14 as v14
 from evals import memory_cases_v15 as v15
+from evals import memory_cases_v16 as v16
 from evals.learning import Example, Finding, Trial, fit, promotion_blocks
 from threadkeep_core.models import MemoryKind, MemoryRecord
 from threadkeep_runtime.memory import (
     BASELINE,
+    CONSERVATIVE,
     CONTEXTUAL,
     INTENT,
     PAIRED,
@@ -37,7 +39,7 @@ from threadkeep_runtime.memory import (
 
 def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert (
-        suite.validate_split() == "714d66abf11f9e05ab0f53af19a17e6e89036a96641fec56e9df3026acdbce16"
+        suite.validate_split() == "b02475a6a638864e8023c6f1f161afc1c21cd034523f84b872d0758e99ba2ed0"
     )
     assert suite.TUNING[:8] == v1.TUNING + v1.HOLDOUT
     assert v3.TUNING == v2.TUNING + v2.HOLDOUT
@@ -53,11 +55,12 @@ def test_disjoint_labels_frozen_before_search(monkeypatch):
     assert v13.TUNING == v12.TUNING + v12.HOLDOUT
     assert v14.TUNING == v13.TUNING + v13.HOLDOUT
     assert v15.TUNING == v14.TUNING + v14.HOLDOUT
-    assert suite.TUNING == v15.TUNING + v15.HOLDOUT
-    assert sum(len(space.queries) for space in suite.TUNING) == 1864
+    assert v16.TUNING == v15.TUNING + v15.HOLDOUT
+    assert suite.TUNING == v16.TUNING + v16.HOLDOUT
+    assert sum(len(space.queries) for space in suite.TUNING) == 2024
     assert sum(len(space.queries) for space in suite.HOLDOUT) == 160
-    assert sum(len(space.queries) for space in suite.STRESS) == 8834
-    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 737
+    assert sum(len(space.queries) for space in suite.STRESS) == 9571
+    assert sum(len(space.queries) for space in suite.HOLDOUT_STRESS) == 748
     monkeypatch.setattr(suite, "HOLDOUT", suite.TUNING)
     with pytest.raises(ValueError, match="Duplicate"):
         suite.validate_split()
@@ -161,12 +164,32 @@ def test_paired_replay_rejects_hidden_notes_and_inflated_savings():
         check_feedback(proof, "mem0")
 
 
+def test_pre_filter_hybrid_shortlists_and_individual_hits_survive_upgrades():
+    """Keep a fixed reference even as each previous holdout moves into development."""
+    import json
+
+    from evals.memory_replay import REPORT
+
+    original = json.loads(REPORT.with_name("memory_alignment_v3.json").read_bytes())
+    earlier = original["tuning"]["cases"] + original["holdout"]["cases"]
+    rows = json.loads(REPORT.read_bytes())["tuning"]["cases"]
+    current = {row["case"]: row for row in rows}
+    assert original["active"] == BASELINE.name
+    assert len(earlier) == 216
+    for before in earlier:
+        after = current[before["case"]]
+        for key in ("task", "gold", "sql_ranking", "mem0_ranking", "postgres", "active"):
+            assert after[key] == before[key], before["case"]
+        old_hits = set(before["gold"]).intersection(before["active"])
+        assert old_hits <= set(after["challenger"]), before["case"]
+
+
 def test_prior_hybrid_rankings_are_unchanged():
     import json
 
     from evals.memory_replay import REPORT
 
-    previous = json.loads(REPORT.with_name("memory_alignment_v15.json").read_text())
+    previous = json.loads(REPORT.with_name("memory_alignment_v16.json").read_text())
     current = json.loads(REPORT.read_text())
     previous_controls = previous["stress"]["cases"] + previous["holdout_stress"]["cases"]
     current_controls = {row["case"]: row for row in current["stress"]["cases"]}
@@ -331,7 +354,7 @@ def test_previous_punctuation_misses_are_exercised_against_live_recorded_ranks()
     from threadkeep_runtime.memory import BALANCED, CAREFUL
 
     trials = json.loads(REPORT.read_text())["stress"]
-    assert trials["without_question_mark"] == 1378
+    assert trials["without_question_mark"] == 1475
     rows = _examples(suite.STRESS, trials["cases"])
     checks = {
         "I missed the start. Can I still get in": "entry",
@@ -487,6 +510,7 @@ def test_development_variations_veto_an_unsafe_finalist_before_fresh_validation(
         (13, v13.HOLDOUT, CONTEXTUAL, PAIRED, 2, 5),
         (14, v14.HOLDOUT, PAIRED, INTENT, 1, 3),
         (15, v15.HOLDOUT, INTENT, POSITIVE, 0, 1),
+        (16, v16.HOLDOUT, POSITIVE, CONSERVATIVE, 3, 5),
     ],
 )
 def test_filter_restores_all_previous_losses_on_retired_questions(
