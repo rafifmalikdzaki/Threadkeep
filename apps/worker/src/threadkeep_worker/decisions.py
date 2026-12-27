@@ -9,7 +9,7 @@ from typing import Any
 
 from threadkeep_adapters.attempts import DecisionLedger, Step
 from threadkeep_adapters.config import ThreadkeepSettings
-from threadkeep_adapters.model import estimate_model_cost
+from threadkeep_adapters.model import MalformedModelOutputError, estimate_model_cost
 from threadkeep_adapters.recall import MemoryRecall
 from threadkeep_adapters.repositories import ThreadkeepRepository
 from threadkeep_adapters.routing import resolve_route, target_model, validate_route
@@ -47,8 +47,6 @@ def _failure_outcome(exc: Exception) -> str:
     # Sent requests with no definite response may be billable. A lost response is never retried.
     from pydantic import ValidationError
     from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
-
-    from threadkeep_adapters.model import MalformedModelOutputError
 
     if isinstance(exc, ModelHTTPError):
         if exc.status_code in {400, 401, 403, 404, 422, 429}:
@@ -239,8 +237,9 @@ class DecisionRunner:
                 )
             outcome = claim.outcome
             if claim.reservation_id:
-                response = None
                 billed = None
+                inputs: int | None = None
+                outputs: int | None = None
                 try:
                     async with asyncio.timeout(22):
                         response = await target_model(self.cfg, target).decide(
@@ -257,7 +256,12 @@ class DecisionRunner:
                     outcome = _failure_outcome(exc)
                     if outcome == "rejected":
                         billed = Decimal(0)
+                    elif isinstance(exc, MalformedModelOutputError):
+                        inputs, outputs = exc.input_tokens or None, exc.output_tokens or None
+                        if inputs and outputs:
+                            billed = estimate_model_cost(target.name, inputs, outputs)
                 else:
+                    inputs, outputs = response.input_tokens, response.output_tokens
                     billed = response.estimated_cost_usd if response.usage_known else None
                     try:
                         check_decision(response.decision, comparison, report)
@@ -280,7 +284,12 @@ class DecisionRunner:
                             "compacted": request.pending_report is not None,
                         }
                 await self.ledger.finish(
-                    step, reservation_id=claim.reservation_id, outcome=outcome, billed=billed
+                    step,
+                    reservation_id=claim.reservation_id,
+                    outcome=outcome,
+                    billed=billed,
+                    input_tokens=inputs,
+                    output_tokens=outputs,
                 )
             if outcome not in {"invalid", "unavailable", "rejected"}:
                 return await self._save_local(

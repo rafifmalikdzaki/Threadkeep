@@ -117,6 +117,8 @@ class DecisionLedger:
         prompt_version: str = "decision-v1",
         memory_count: int = 0,
         billed: Decimal | None = None,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
     ) -> dict[str, Any] | None:
         """Settle an attempt and freeze a successful decision in one SQL commit."""
         args = step.args()
@@ -128,7 +130,8 @@ class DecisionLedger:
                 updated = await conn.scalar(
                     text("""
                     UPDATE budget_reservations SET status=:status,actual_usd=:actual,
-                        attempt_outcome=:outcome,reconciled_at=NOW()
+                        attempt_outcome=:outcome,reconciled_at=NOW(),
+                        input_tokens=:inputs,output_tokens=:outputs
                     WHERE tenant_id=:tid AND job_id=:jid AND decision_ref=:did
                         AND reservation_id=:rid AND status='reserved' RETURNING reservation_id
                 """),
@@ -138,6 +141,8 @@ class DecisionLedger:
                         "status": "reconciled" if billed is not None else "unknown",
                         "actual": billed,
                         "outcome": outcome,
+                        "inputs": result.input_tokens if result else input_tokens,
+                        "outputs": result.output_tokens if result else output_tokens,
                     },
                 )
                 if not updated:
@@ -161,7 +166,7 @@ class DecisionLedger:
                     "payload": result.decision.model_dump_json(),
                     "inputs": result.input_tokens,
                     "outputs": result.output_tokens,
-                    "cost": result.estimated_cost_usd,
+                    "cost": result.estimated_cost_usd if result.usage_known else Decimal(0),
                     "source": source,
                     "memories": memory_count,
                 },

@@ -76,10 +76,17 @@ async def setup():
 
 @pytest.mark.integration
 @pytest.mark.parametrize("primary,backup", [("gemini", "mistral-nano"), ("mistral-nano", "gemini")])
-async def test_cross_provider_once_with_real_output_schemas(setup, monkeypatch, primary, backup):
+@pytest.mark.parametrize("first_outcome", ["rejected", "invalid", "unavailable"])
+async def test_cross_provider_once_with_real_output_schemas(
+    setup, monkeypatch, primary, backup, first_outcome
+):
     runner, submit = setup
     calls = []
-    output = {"action": "request_review", "reason": "Threshold reached."}
+
+    def answer():
+        if len(calls) == 1:
+            return {"action": "unknown-action", "reason": "Do not retain this bad answer"}
+        return {"action": "request_review", "reason": "Threshold reached."}
 
     async def mistral(client, request, **kwargs):
         assert request.url.host == "localhost"
@@ -87,8 +94,12 @@ async def test_cross_provider_once_with_real_output_schemas(setup, monkeypatch, 
         assert len(data["tools"]) == 1
         assert "draft_verified" not in request.content.decode()
         calls.append("mistral-nano")
-        if len(calls) == 1:
-            return httpx.Response(429, json={"error": {"message": "rate limited"}}, request=request)
+        if len(calls) == 1 and first_outcome != "invalid":
+            return httpx.Response(
+                429 if first_outcome == "rejected" else 503,
+                json={"error": {"message": "not ready"}},
+                request=request,
+            )
         fn = data["tools"][0]["function"]["name"]
         return httpx.Response(
             200,
@@ -107,7 +118,7 @@ async def test_cross_provider_once_with_real_output_schemas(setup, monkeypatch, 
                                 {
                                     "id": "answer",
                                     "type": "function",
-                                    "function": {"name": fn, "arguments": json.dumps(output)},
+                                    "function": {"name": fn, "arguments": json.dumps(answer())},
                                 }
                             ],
                         },
@@ -124,9 +135,9 @@ async def test_cross_provider_once_with_real_output_schemas(setup, monkeypatch, 
         tools = [fn.name for tool in conf.tools for fn in tool.function_declarations]
         assert len(tools) == 1
         calls.append("gemini")
-        if len(calls) == 1:
-            raise ModelHTTPError(429, model)
-        result = types.Part.from_function_call(name=tools[0], args=output)
+        if len(calls) == 1 and first_outcome != "invalid":
+            raise ModelHTTPError(429 if first_outcome == "rejected" else 503, model)
+        result = types.Part.from_function_call(name=tools[0], args=answer())
         return types.GenerateContentResponse(
             candidates=[
                 types.Candidate(
@@ -155,15 +166,31 @@ async def test_cross_provider_once_with_real_output_schemas(setup, monkeypatch, 
     assert detail["decisions"][0]["prompt_version"] == "review-v2"
     attempts = detail["decision_attempts"]
     assert [a["target"]["id"] for a in attempts] == calls
-    assert [a["outcome"] for a in attempts] == ["rejected", "accepted"]
-    assert Decimal(attempts[0]["actual_usd"]) == 0
+    assert [a["outcome"] for a in attempts] == [first_outcome, "accepted"]
+    assert "Do not retain" not in str(detail)
+    if first_outcome == "unavailable":
+        assert attempts[0]["actual_usd"] is None and attempts[0]["status"] == "unknown"
+    elif first_outcome == "invalid":
+        assert attempts[0]["input_tokens"] == 100 and attempts[0]["output_tokens"] == 25
+        assert Decimal(attempts[0]["actual_usd"]) == Decimal(
+            "0.000125" if primary == "gemini" else "0.000030"
+        )
+    else:
+        assert Decimal(attempts[0]["actual_usd"]) == 0
     assert Decimal(attempts[1]["actual_usd"]) == Decimal(
         "0.000125" if backup == "gemini" else "0.000030"
     )
     assert len(calls) == 2
     daily = await runner.repo.get_budget_summary(tenant_id=args["tenant_id"])
     assert daily["reservation_count"] == 2 and daily["decision_count"] == 1
-    assert Decimal(daily["actual_usd"]) == Decimal(attempts[1]["actual_usd"])
+    outputs = 50 if first_outcome == "invalid" else 25
+    assert daily["output_tokens"] == detail["usage_summary"]["total_output_tokens"] == outputs
+    assert daily["input_tokens"] == detail["usage_summary"]["total_input_tokens"] == 4 * outputs
+    total = sum(Decimal(a["actual_usd"] or 0) for a in attempts)
+    assert (
+        Decimal(daily["actual_usd"]) == Decimal(detail["usage_summary"]["total_cost_usd"]) == total
+    )
+    assert (Decimal(daily["unknown_usd"]) > 0) == (first_outcome == "unavailable")
 
 
 @pytest.mark.integration

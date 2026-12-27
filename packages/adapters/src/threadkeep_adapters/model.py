@@ -23,7 +23,12 @@ from threadkeep_runtime.context import estimate_tokens
 
 
 class MalformedModelOutputError(ValueError):
-    """Raised when a model fails to produce a schema-valid Decision after bounded repair."""
+    """Keep usage, never persist the rejected text or the provider's exception."""
+
+    def __init__(self, message: str, *, input_tokens: int = 0, output_tokens: int = 0):
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
 
 
 class DeterministicFixtureModelAdapter:
@@ -156,7 +161,8 @@ async def _typed_decision(
     request: ModelTurnRequest, name: str, model: Any, settings: Any, repairs: int
 ) -> ModelTurnResponse:
     from pydantic_ai import Agent
-    from pydantic_ai.usage import UsageLimits
+    from pydantic_ai.exceptions import UnexpectedModelBehavior
+    from pydantic_ai.usage import RunUsage, UsageLimits
 
     output_schema: Any = ReportReview if request.pending_report else Decision
     agent: Agent[None, Any] = Agent(
@@ -166,18 +172,27 @@ async def _typed_decision(
         retries=repairs,
         tools=[],
     )
-    result = await agent.run(
-        request.user_context,
-        model_settings=settings,
-        usage_limits=UsageLimits(request_limit=1 + repairs),
-    )
-    validated = (
-        ReportReview.model_validate(result.output).bind(request.pending_report)
-        if request.pending_report
-        else DECISION_ADAPTER.validate_python(result.output)
-    )
-    if any(tag in validated.model_dump_json().casefold() for tag in ("<think>", "<analysis>")):
-        raise MalformedModelOutputError("Unexpected private reasoning.")
+    usage = RunUsage()
+    try:
+        result = await agent.run(
+            request.user_context,
+            model_settings=settings,
+            usage=usage,
+            usage_limits=UsageLimits(request_limit=1 + repairs),
+        )
+        validated = (
+            ReportReview.model_validate(result.output).bind(request.pending_report)
+            if request.pending_report
+            else DECISION_ADAPTER.validate_python(result.output)
+        )
+        if any(tag in validated.model_dump_json().casefold() for tag in ("<think>", "<analysis>")):
+            raise MalformedModelOutputError("Unexpected private reasoning.")
+    except (UnexpectedModelBehavior, ValidationError, MalformedModelOutputError):
+        raise MalformedModelOutputError(
+            "Invalid decision response.",
+            input_tokens=int(usage.input_tokens),
+            output_tokens=int(usage.output_tokens),
+        ) from None
     inputs, outputs = int(result.usage.input_tokens), int(result.usage.output_tokens)
     return ModelTurnResponse(
         decision=validated,

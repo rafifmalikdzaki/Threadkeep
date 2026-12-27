@@ -313,6 +313,11 @@ export function Evidence({
           <div className="attempt-row" key={a.decision_id + a.number}>
             <span>{a.number === 1 ? "Primary" : "Fallback"}</span>
             <strong>{targetLabel(a.target)}</strong>
+            {a.input_tokens != null && a.output_tokens != null && (
+              <span>
+                {a.input_tokens} in / {a.output_tokens} out
+              </span>
+            )}
             <span className={a.outcome === "accepted" ? "accepted" : ""}>
               {words(a.outcome)}
             </span>

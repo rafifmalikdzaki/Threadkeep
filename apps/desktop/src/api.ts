@@ -48,6 +48,8 @@ export interface DecisionAttempt {
   decision_id: string;
   number: number;
   target: DecisionModel;
+  input_tokens: number | null;
+  output_tokens: number | null;
   outcome: string;
   status: string;
   actual_usd: string | null;

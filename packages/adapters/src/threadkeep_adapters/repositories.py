@@ -2175,7 +2175,7 @@ class ThreadkeepRepository:
                     await conn.execute(
                         text("""
                 SELECT decision_ref,attempt_number,decision_target,attempt_outcome,status,
-                    reserved_usd,actual_usd FROM budget_reservations
+                    reserved_usd,actual_usd,input_tokens,output_tokens FROM budget_reservations
                 WHERE tenant_id=:tid AND job_id=:jid AND decision_ref IS NOT NULL
                 ORDER BY created_at,attempt_number
             """),
@@ -2206,8 +2206,14 @@ class ThreadkeepRepository:
 
         job = self._row_to_job(job_row)
         cp = migrate_checkpoint(dict(cp_row["payload"])) if cp_row else None
-        total_in = sum(int(d["input_tokens"]) for d in dec_rows)
-        total_out = sum(int(d["output_tokens"]) for d in dec_rows)
+        # Accepted usage is present in decisions once. Count any discarded replies too.
+        discarded = [a for a in attempts if a["attempt_outcome"] != "accepted"]
+        total_in = sum(int(d["input_tokens"]) for d in dec_rows) + sum(
+            a["input_tokens"] or 0 for a in discarded
+        )
+        total_out = sum(int(d["output_tokens"]) for d in dec_rows) + sum(
+            a["output_tokens"] or 0 for a in discarded
+        )
         total_cost = sum((Decimal(str(d["cost_usd"])) for d in dec_rows), Decimal("0"))
 
         return {
@@ -2246,6 +2252,8 @@ class ThreadkeepRepository:
                     "decision_id": a["decision_ref"],
                     "number": a["attempt_number"],
                     "target": a["decision_target"],
+                    "input_tokens": a["input_tokens"],
+                    "output_tokens": a["output_tokens"],
                     "outcome": a["attempt_outcome"],
                     "status": a["status"],
                     "reserved_usd": str(a["reserved_usd"]),
@@ -2259,11 +2267,7 @@ class ThreadkeepRepository:
                 "total_cost_usd": str(
                     total_cost
                     + sum(
-                        (
-                            a["actual_usd"]
-                            for a in attempts
-                            if a["actual_usd"] is not None and a["attempt_outcome"] != "accepted"
-                        ),
+                        (a["actual_usd"] for a in discarded if a["actual_usd"] is not None),
                         Decimal(0),
                     )
                 ),
@@ -2637,7 +2641,9 @@ class ThreadkeepRepository:
                                 COALESCE(SUM(CASE WHEN status = 'reconciled' THEN actual_usd ELSE 0 END), 0) AS actual_usd,
                                 COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_usd ELSE 0 END), 0) AS reserved_usd,
                                 COALESCE(SUM(CASE WHEN status = 'unknown' THEN reserved_usd ELSE 0 END), 0) AS unknown_usd,
-                                COUNT(*) AS reservation_count
+                                COUNT(*) AS reservation_count,
+                                COALESCE(SUM(input_tokens) FILTER (WHERE attempt_outcome != 'accepted'),0) AS discarded_inputs,
+                                COALESCE(SUM(output_tokens) FILTER (WHERE attempt_outcome != 'accepted'),0) AS discarded_outputs
                             FROM budget_reservations
                             WHERE tenant_id = :tid AND created_at >= date_trunc('day', NOW())
                             """
@@ -2695,8 +2701,12 @@ class ThreadkeepRepository:
             "decision_count": int(d_row["decision_count"]),
             "chat_turn_count": int(chat["turns"]),
             "reservation_count": int(b_row["reservation_count"]),
-            "input_tokens": int(d_row["input_tokens"]) + int(chat["inputs"]),
-            "output_tokens": int(d_row["output_tokens"]) + int(chat["outputs"]),
+            "input_tokens": int(d_row["input_tokens"])
+            + int(chat["inputs"])
+            + int(b_row["discarded_inputs"]),
+            "output_tokens": int(d_row["output_tokens"])
+            + int(chat["outputs"])
+            + int(b_row["discarded_outputs"]),
         }
 
     async def list_quarantined_outbox(
