@@ -1,8 +1,14 @@
 # Threadkeep Implementation Progress & Resumption Record
 
-- **Current milestone** Local Python and JavaScript sandbox for job review and chat
-- **Date:** 2026-12-27
+- **Current milestone** Product site with job review, recovery and the standalone sandbox
+- **Date** 2026-12-28
 - **Python / uv:** CPython `3.13.5` / `uv 0.13.7`
+
+## Product site
+
+The [product page](https://rafifmalikdzaki.github.io/Threadkeep/) includes a simulated approval and receipt, six desktop previews in both themes, and a queue example that opens in the [standalone sandbox](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/). Only the sandbox loads the interpreters. The [Pages workflow](../.github/workflows/pages.yml) builds the browser app and offline ZIP from the same sources, then tests the repository subpath before deployment.
+
+A clean local build passed six Pages browser tests. They cover the demo, both recovery paths, keyboard navigation, accessibility rules, screenshot enlargement, saved retrieval cases, setup commands, example links and the ZIP. The extracted ZIP ran the starter and four linked examples with requests restricted to loopback. Firefox and WebKitGTK spot checks covered the home page at desktop and phone widths.
 
 ## Local sandbox
 

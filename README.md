@@ -8,7 +8,7 @@
 
 **Run an agent job, close the client and return to the evidence.** Threadkeep keeps the work, the approval and the delivery receipt separate. A worker can restart while you decide whether a specific report should be sent.
 
-[Explore the product site](https://rafifmalikdzaki.github.io/Threadkeep/) · [Run the demo](#quickstart) · [Understand delivery](#when-a-response-is-lost) · [Inspect the measurements](#measured-behavior)
+[Explore the product site](https://rafifmalikdzaki.github.io/Threadkeep/) · [Open the sandbox](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/) · [Run the demo](#quickstart) · [Understand delivery](#when-a-response-is-lost) · [Inspect the measurements](#measured-behavior)
 
 The example compares two classifier runs on the same dataset. Macro-F1 goes from **0.792 to 0.765**. The drop of **0.027** crosses the **0.020** threshold. Threadkeep drafts a report and waits. You can ask why, inspect the underlying values and review the destination and payload before making a decision.
 
@@ -49,6 +49,8 @@ For local semantic filtering, run `./scripts/setup-mem0` and then `./scripts/ali
 Chat has its own saved history and model selection. The offline model provides deterministic examples. For general responses, set `THREADKEEP_ENABLE_LIVE_CHAT=true` and [configure a provider](docs/architecture/conversations.md) on the API and worker. Restart both, then choose a model in the prompt box. You can leave job decisions on the offline fixture. Live inference and model probes can incur charges. Keep credentials out of the desktop, Git and screenshots.
 
 ### Local sandbox
+
+[Try it in the browser](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/) or [download the portable ZIP](https://rafifmalikdzaki.github.io/Threadkeep/Threadkeep-Sandbox.zip). To reproduce the example above, open the [Python comparison](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/#comparison) and choose **Run**. Both versions execute on your device.
 
 Open **Sandbox** in the desktop sidebar, **Open in Sandbox** on a Python or JavaScript chat example, or **Explore in Sandbox** on a job comparison. Edit code and JSON side by side with the result. Imports wait for **Run** and changes stay separate from job approvals.
 
@@ -341,6 +343,17 @@ Run `./scripts/eval` to regenerate the [report](evals/reports/latest_determinist
 | Hosted CI | [Workflow](.github/workflows/ci.yml) runs independently of the [Pages deployment](.github/workflows/pages.yml). Check the badges for the current revision. |
 | Staging | Separate validation of tenant identity, managed database and Temporal, persistent artifacts, provider credentials, restore and failover |
 | Production | No production readiness claim. Establish workload-specific limits, monitoring, incident response, rotation and recovery targets before rollout. |
+
+## Preview the product site
+
+Run the following commands from the repository root with Bash, Bun and Python 3. Open [the preview](http://127.0.0.1:1435/Threadkeep/). The build includes the site, a standalone browser sandbox and the portable ZIP. Serving `site/` directly omits both sandbox builds.
+
+```bash
+./scripts/build-pages
+python3 -m http.server 1435 --bind 127.0.0.1 --directory dist/pages
+```
+
+Stop the preview before running `(cd apps/desktop && bun run test:pages)`. The tests start their own server on port 1435. Use Playwright Chromium or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to your Chromium executable. The [Pages workflow](.github/workflows/pages.yml) runs these checks before publishing the built directory.
 
 ## Project guide
 

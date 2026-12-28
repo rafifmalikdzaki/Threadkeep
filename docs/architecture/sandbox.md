@@ -6,6 +6,7 @@ Use the sandbox to check a calculation, try a code block or explore a copy of a 
 
 ## Open it
 
+- **Browser** — [Open the standalone editor](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/) or [download the offline ZIP](https://rafifmalikdzaki.github.io/Threadkeep/Threadkeep-Sandbox.zip). GitHub Pages serves the app, fonts and interpreters. Scripts and inputs stay in the tab. Save a project to keep your work.
 - **Desktop** — Choose **Sandbox** in the sidebar, or **Open sandbox offline** on the connection screen. **Back to workspace** stops active execution and returns to the same job or chat, including unsent text.
 - **Chat** — Choose **Open in Sandbox** on a fenced Python or JavaScript example. Only that block's text is copied. Read it before pressing **Run**.
 - **Job** — Choose **Explore in Sandbox** on a comparable result. The input contains only the baseline score, candidate score and reporting threshold as decimal strings. The example computes the drop with `Decimal` and checks whether it meets or exceeds the threshold. The original comparison and review stay in the workspace.
@@ -20,6 +21,8 @@ The standalone launcher builds only the sandbox. Dependency installation can req
 Extract the entire ZIP and run `python3 run.py` inside the extracted folder, or `py run.py` on Windows. Open the printed URL. Keep the terminal open while you work. The archive includes both interpreters, fonts, dependency notices and a Python standard-library server. It requires no package installation, Docker, database, API or credentials. Opening the HTML directly from disk can prevent module workers from loading.
 
 ## Try an experiment
+
+The [product page](https://rafifmalikdzaki.github.io/Threadkeep/) links to the [score comparison](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/#comparison), [memory precision](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/#retrieval), [retry schedules](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/#backoff) and [queue simulation](https://rafifmalikdzaki.github.io/Threadkeep/sandbox/#queue/4). These links select bundled drafts in a new tab. Press **Run** to execute one. The queue link can also set a worker count from 1 to 8. A link cannot supply source code or arbitrary JSON.
 
 1. Open **Signal smoothing**. Its 96 readings are synthetic. Choose **data.json**, change `window` from `6` to `12`, then press Ctrl+Enter or ⌘+Enter.
 2. Move over the chart or focus it and use the arrow keys. Click a series to hide it. **Table** shows the original rows with sortable columns. **JSON** shows the result in its original order. On narrow screens, choose **Output**.
