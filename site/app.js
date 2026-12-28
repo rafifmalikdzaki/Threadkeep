@@ -1,15 +1,170 @@
 (() => {
+  document.documentElement.classList.add("js");
+  const byId = (id) => document.getElementById(id);
+  const menu = byId("menu");
+  const expanded = () => menu.getAttribute("aria-expanded") === "true";
+  const closeMenu = () => menu.setAttribute("aria-expanded", "false");
+  menu.addEventListener("click", () => menu.setAttribute("aria-expanded", String(!expanded())));
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target)) closeMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && expanded()) {
+      closeMenu();
+      menu.focus();
+    }
+  });
+  document.addEventListener("focusin", (event) => {
+    if (!event.target.closest("#menu, #navigation")) closeMenu();
+  });
+  matchMedia("(min-width: 981px)").addEventListener("change", closeMenu);
+
+  const approval = byId("approve");
+  function setApproved(sent) {
+    byId("review-step").className = sent ? "done" : "waiting";
+    byId("receipt-step").className = sent ? "done" : "pending";
+    byId("review-title").textContent = sent ? "Report approved" : "Waiting for approval";
+    byId("receipt-title").textContent = sent ? "Delivered once" : "Confirm delivery";
+    approval.querySelector("span").textContent = sent ? "Replay" : "Approve";
+    approval
+      .querySelector("use")
+      .setAttribute("href", sent ? "assets/icons.svg#reset" : "assets/icons.svg#check");
+    byId("job-outcome").textContent = sent
+      ? "Mock receipt · rcpt_bd2ddf6c"
+      : "Simulation only. Nothing is sent.";
+  }
+  approval.addEventListener("click", () =>
+    setApproved(byId("review-step").classList.contains("waiting")),
+  );
+  byId("demo-reset").addEventListener("click", () => setApproved(false));
+
+  function buttonGroup(attribute, select) {
+    const options = [...document.querySelectorAll(`[data-${attribute}]`)];
+    function choose(value) {
+      const chosen = options.find((button) => button.getAttribute("data-" + attribute) === value);
+      if (!chosen) return;
+      for (const button of options) button.setAttribute("aria-pressed", String(button === chosen));
+      select(value, chosen);
+    }
+    for (const button of options)
+      button.addEventListener("click", () => choose(button.getAttribute("data-" + attribute)));
+    return choose;
+  }
+
+  const screen = byId("screen");
+  const link = byId("screen-link");
+  const zoom = byId("zoom");
+  let view = "desktop";
+  let theme = "light";
+  function showScreen() {
+    const path = `assets/${view}-${theme}.png`;
+    screen.src = path;
+    byId("zoom-source").href = link.href = path;
+  }
+  buttonGroup("preview", (name, button) => {
+    view = name;
+    screen.alt = button.dataset.alt;
+    byId("screen-caption").textContent = button.dataset.caption;
+    byId("zoom-title").textContent = button.textContent.trim();
+    showScreen();
+  });
+  const setTheme = buttonGroup("theme", (value) => {
+    theme = value;
+    showScreen();
+  });
+  if (matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark");
+  function openPreview(event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const image = zoom.querySelector("img");
+    image.src = screen.src;
+    image.alt = screen.alt;
+    zoom.showModal();
+    zoom.querySelector(".zoom-scroll").scrollTo(0, 0);
+  }
+  link.addEventListener("click", openPreview);
+  document.querySelector(".enlarge").addEventListener("click", openPreview);
+  zoom.querySelector("button").addEventListener("click", () => zoom.close());
+  zoom.addEventListener("click", (event) => {
+    if (event.target === zoom) zoom.close();
+  });
+
+  // Keep this preview in plain JS. The editors and interpreters load only in
+  // the sandbox, where the same inputs can be inspected and run independently.
+  const arrivals = [3, 4, 8, 5, 3, 2, 7, 10, 6, 2, 1, 1, 0, 3, 1, 0];
+  const workers = byId("workers");
+  function svg(tag, attrs, label = "") {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    el.textContent = label;
+    return el;
+  }
+  function drawQueue() {
+    const count = workers.valueAsNumber;
+    let total = 0;
+    const waiting = arrivals.map((jobs) => {
+      total = Math.max(0, total + jobs - count);
+      return total;
+    });
+    const peak = Math.max(...waiting);
+    byId("worker-count").value = count;
+    byId("queue-peak").textContent = `Peak queue · ${peak}`;
+    byId("queue-link").href = `sandbox/#queue/${count}`;
+    byId("queue-plot").setAttribute(
+      "aria-label",
+      `Jobs per tick with ${count} workers. New jobs: ${arrivals.join(", ")}. Waiting: ${waiting.join(", ")}.`,
+    );
+
+    const grid = byId("plot-grid");
+    const bars = byId("plot-bars");
+    const dots = byId("plot-dots");
+    grid.replaceChildren();
+    bars.replaceChildren();
+    dots.replaceChildren();
+    const max = Math.ceil(Math.max(peak, ...arrivals) / 4) * 4;
+    const y = (value) => 165 - (150 * value) / max;
+    for (let i = 0; i <= 4; i++) {
+      const value = (i * max) / 4;
+      grid.append(
+        svg("line", { x1: 32, x2: 538, y1: y(value), y2: y(value) }),
+        svg("text", { x: 0, y: y(value) + 5 }, value),
+      );
+    }
+    const points = waiting.map((jobs, i) => {
+      const x = 45 + 32 * i;
+      const bar = svg("rect", {
+        x: x - 8,
+        y: y(arrivals[i]),
+        width: 16,
+        height: y(0) - y(arrivals[i]),
+        rx: 3,
+      });
+      const dot = svg("circle", { cx: x, cy: y(jobs), r: 4.4 });
+      const label = `Tick ${i + 1} · ${arrivals[i]} new · ${jobs} waiting`;
+      bar.append(svg("title", {}, label));
+      dot.append(svg("title", {}, label));
+      bars.append(bar);
+      dots.append(dot);
+      if (i === 0 || (i + 1) % 4 === 0)
+        grid.append(svg("text", { x, y: 192, "text-anchor": "middle" }, i + 1));
+      return `${x},${y(jobs)}`;
+    });
+    byId("plot-line").setAttribute("points", points.join(" "));
+  }
+  workers.addEventListener("input", drawQueue);
+  drawQueue();
+
   const SCENARIOS = {
     idempotent: {
-      label: "Idempotent Provider (Receipt Recovery)",
       steps: [
         {
           event: "job_queued",
           status: "queued",
           inboxCount: 0,
           receipt: "none",
+          title: "Queue the comparison",
           summary:
-            "POST /v1/jobs commits inbox_events + thread_seq=1 + outbox_events in 1 SQL transaction and emits pg_notify('threadkeep_outbox').",
+            "PostgreSQL records the request and the event that will wake the worker in one transaction. The two model runs are ready to compare.",
           payload: {
             baseline_macro_f1: "0.792",
             candidate_macro_f1: "0.765",
@@ -22,8 +177,9 @@
           status: "running",
           inboxCount: 0,
           receipt: "none",
+          title: "Check the threshold",
           summary:
-            "Temporal ThreadWorkflow runs deterministic Decimal math (0.792 - 0.765 = 0.027 >= 0.020) and stores immutable draft + SHA-256 digest.",
+            "Macro-F1 fell by 0.027. The drop crosses the 0.020 threshold, so Threadkeep stores a report and its digest.",
           payload: {
             macro_f1_drop: "0.027",
             should_report: true,
@@ -35,8 +191,9 @@
           status: "waiting_approval",
           inboxCount: 0,
           receipt: "none",
+          title: "Wait for approval",
           summary:
-            "Job pauses in waiting_approval bound to payload digest. All worker slots are released while waiting for a human reviewer.",
+            "The report is addressed to local-review. Threadkeep releases the worker while the reviewer decides whether to approve this exact draft.",
           payload: {
             approval_id: "appr_demo_01",
             destination: "local-review",
@@ -48,8 +205,9 @@
           status: "waiting_approval",
           inboxCount: 0,
           receipt: "none",
+          title: "Restart the worker",
           summary:
-            "Worker process is killed and restarted during the approval pause. Temporal replays history and PostgreSQL keeps the exact approval binding.",
+            "The worker stops and starts again. Temporal replays the job history and PostgreSQL still holds the original approval request.",
           payload: {
             worker_restarts: 1,
             state_preserved: true,
@@ -61,8 +219,9 @@
           status: "running",
           inboxCount: 1,
           receipt: "lost_in_transit",
+          title: "Lose the response",
           summary:
-            "Reviewer approves once. Privileged worker dispatches inbox.post with stable idempotency_key=op_824f... The mock inbox commits, then the HTTP response is dropped.",
+            "The reviewer approves once. The mock inbox saves the report, but its reply gets lost. A missing reply leaves delivery uncertain.",
           payload: {
             operation_id: "op_824f67dde0eb5b50",
             remote_committed: true,
@@ -74,8 +233,9 @@
           status: "running",
           inboxCount: 1,
           receipt: "rcpt_bd2ddf6c",
+          title: "Look up the receipt",
           summary:
-            "Before resending, Threadkeep queries query_receipt(idempotency_key=op_824f...) and recovers the original receipt with zero duplicate write.",
+            "The inbox can look up a receipt by operation ID. Threadkeep recovers the original receipt without sending the report again.",
           payload: {
             operation_id: "op_824f67dde0eb5b50",
             provider_receipt_id: "rcpt_bd2ddf6c",
@@ -87,8 +247,9 @@
           status: "completed",
           inboxCount: 1,
           receipt: "rcpt_bd2ddf6c",
+          title: "Verify delivery",
           summary:
-            "Duplicate submission event is replayed safely (replayed=true). Tier 0 fast-path confirms postcondition ($0.00 LLM cost). Final count: 1 inbox item.",
+            "The same submission arrives again. Threadkeep recognizes it, checks the receipt locally and completes the job with one inbox item.",
           payload: {
             inbox_items: 1,
             provider_receipt_id: "rcpt_bd2ddf6c",
@@ -98,15 +259,15 @@
       ],
     },
     non_idempotent: {
-      label: "Non-Idempotent Provider (Safe Reconcile)",
       steps: [
         {
           event: "job_queued",
           status: "queued",
           inboxCount: 0,
           receipt: "none",
+          title: "Queue the comparison",
           summary:
-            "POST /v1/jobs queues the experiment comparison atomically in PostgreSQL and wakes threadkeep-relay via LISTEN/NOTIFY.",
+            "This inbox has no receipt lookup or duplicate protection. The same two model runs enter the review process.",
           payload: {
             baseline_macro_f1: "0.792",
             candidate_macro_f1: "0.765",
@@ -118,8 +279,9 @@
           status: "waiting_approval",
           inboxCount: 0,
           receipt: "none",
+          title: "Wait for approval",
           summary:
-            "Exact Decimal drop 0.027 triggers an immutable draft report and pauses in waiting_approval for digest-bound human sign-off.",
+            "Macro-F1 fell by 0.027. The reviewer checks the report and approves sending it to local-review.",
           payload: {
             macro_f1_drop: "0.027",
             destination: "local-review",
@@ -130,8 +292,9 @@
           status: "reconciling",
           inboxCount: 1,
           receipt: "unknown",
+          title: "Lose the response",
           summary:
-            "Approved write commits remotely, then the network drops. Because the provider has no idempotency key or receipt API, Threadkeep refuses blind resend and enters reconciling.",
+            "The inbox stores the report, but its reply gets lost. Threadkeep records the outcome as unknown and pauses. Retrying could create a duplicate.",
           payload: {
             operation_status: "unknown",
             blind_retry_blocked: true,
@@ -143,8 +306,9 @@
           status: "running",
           inboxCount: 1,
           receipt: "rcpt_verified_manual",
+          title: "Check the inbox",
           summary:
-            "Admin/reconciler inspects provider logs, confirms delivery, and calls POST /v1/operations/{id}/reconcile. Outbox emits operation_reconciled and wakes Temporal.",
+            "An authorized operator verifies the delivery in the provider logs and records the matching receipt. The reconciliation event wakes the job.",
           payload: {
             audit_action: "operation.reconcile",
             provider_receipt_id: "rcpt_verified_manual",
@@ -155,8 +319,9 @@
           status: "completed",
           inboxCount: 1,
           receipt: "rcpt_verified_manual",
+          title: "Verify delivery",
           summary:
-            "Workflow transitions reconciled_confirmed -> completed with full audit trail. Zero blind resends, exactly 1 inbox item.",
+            "The job finishes with one confirmed receipt and one inbox item. The audit trail includes the operator’s decision.",
           payload: {
             inbox_items: 1,
             provider_receipt_id: "rcpt_verified_manual",
@@ -167,163 +332,88 @@
     },
   };
 
-  let mode = "idempotent";
-  let stepIdx = 0;
-
-  const timelineEl = document.getElementById("sim-timeline");
-  const payloadEl = document.getElementById("sim-payload");
-  const statusEl = document.getElementById("sim-status");
-  const inboxEl = document.getElementById("sim-inbox");
-  const receiptEl = document.getElementById("sim-receipt");
-  const stepCounterEl = document.getElementById("sim-step-counter");
-  const nextBtn = document.getElementById("sim-next");
-  const resetBtn = document.getElementById("sim-reset");
-  const modeBtns = document.querySelectorAll("[data-sim-mode]");
-
-  function renderSim() {
-    if (!timelineEl || !payloadEl || !statusEl || !inboxEl || !receiptEl || !stepCounterEl) return;
-    const scenario = SCENARIOS[mode];
-    const current = scenario.steps[stepIdx];
-
-    statusEl.textContent = current.status;
-    statusEl.className =
-      current.status === "completed"
-        ? "status-ok"
-        : current.status === "reconciling" || current.status === "waiting_approval"
-          ? "status-warn"
-          : "";
-    inboxEl.textContent = String(current.inboxCount);
-    receiptEl.textContent = current.receipt;
-    stepCounterEl.textContent = `${stepIdx + 1} / ${scenario.steps.length}`;
-    payloadEl.textContent = JSON.stringify(current.payload, null, 2);
-
-    timelineEl.innerHTML = "";
-    scenario.steps.slice(0, stepIdx + 1).forEach((s, i) => {
-      const li = document.createElement("li");
-      if (i === stepIdx) li.className = "active";
-      const ev = document.createElement("span");
-      ev.className = "ev";
-      ev.textContent = s.event;
-      const msg = document.createElement("span");
-      msg.textContent = s.summary;
-      li.appendChild(ev);
-      li.appendChild(msg);
-      timelineEl.appendChild(li);
-    });
-
-    if (nextBtn) {
-      nextBtn.disabled = stepIdx >= scenario.steps.length - 1;
-      nextBtn.textContent =
-        stepIdx >= scenario.steps.length - 1 ? "Scenario Complete" : "Next Step";
+  const timeline = byId("sim-timeline");
+  const back = byId("sim-previous");
+  const next = byId("sim-next");
+  let steps = [];
+  let stepIndex = 0;
+  function moveTo(index) {
+    stepIndex = index;
+    const step = steps[index];
+    const last = index === steps.length - 1;
+    for (const [i, button] of timeline.querySelectorAll("button").entries()) {
+      button.setAttribute("aria-current", i === index ? "step" : "false");
+      button.classList.toggle("past", i < index);
     }
+    byId("sim-step-counter").textContent = `Step ${index + 1} of ${steps.length}`;
+    byId("sim-heading").textContent = step.title;
+    byId("sim-summary").textContent = step.summary;
+    byId("sim-inbox").textContent = step.inboxCount;
+    byId("sim-status").textContent = step.status.replaceAll("_", " ");
+    byId("sim-receipt").textContent = step.receipt.replace("lost_in_transit", "response lost");
+    byId("sim-payload").textContent = JSON.stringify({ event: step.event, ...step.payload }, null, 2);
+    back.disabled = index === 0;
+    next.querySelector("span").textContent = last ? "Replay" : "Next step";
+    next
+      .querySelector("use")
+      .setAttribute("href", last ? "assets/icons.svg#reset" : "assets/icons.svg#arrow");
   }
-
-  modeBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      mode = btn.getAttribute("data-sim-mode") || "idempotent";
-      stepIdx = 0;
-      modeBtns.forEach((b) => b.classList.toggle("active", b === btn));
-      renderSim();
-    });
+  const scenario = buttonGroup("sim-mode", (mode) => {
+    steps = SCENARIOS[mode].steps;
+    timeline.replaceChildren(
+      ...steps.map((step, i) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        const label = document.createElement("span");
+        button.type = "button";
+        button.textContent = `${i + 1} `;
+        label.textContent = step.title;
+        button.append(label);
+        button.addEventListener("click", () => moveTo(i));
+        item.append(button);
+        return item;
+      }),
+    );
+    moveTo(0);
   });
+  back.addEventListener("click", () => moveTo(stepIndex - 1));
+  next.addEventListener("click", () => moveTo((stepIndex + 1) % steps.length));
+  byId("sim-reset").addEventListener("click", () => moveTo(0));
+  scenario("idempotent");
 
-  if (nextBtn) {
-    nextBtn.addEventListener("click", () => {
-      if (stepIdx < SCENARIOS[mode].steps.length - 1) {
-        stepIdx += 1;
-        renderSim();
-      }
+  function panelGroup(name) {
+    const panels = document.querySelectorAll(`[data-${name}-panel]`);
+    buttonGroup(name + "-tab", (value) => {
+      for (const panel of panels) panel.hidden = panel.getAttribute(`data-${name}-panel`) !== value;
     });
   }
+  panelGroup("arch");
 
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      stepIdx = 0;
-      renderSim();
-    });
-  }
-
-  const screens = {
-    desktop: {
-      alt: document.getElementById("screen").alt,
-      caption: document.getElementById("screen-caption").textContent,
-    },
-    routing: {
-      alt: "Change decision model dialog with Gemini 3 Flash, Mistral 5 Flash fallback, reference rates and consent for both providers.",
-      caption: "Change the next decision on a paused job. Choose a fallback and check both rates.",
-    },
-    memory: {
-      alt: "A shared report instruction is hidden for one reader, and a private note remains available for relevant prompts.",
-      caption: "Save preferences for your chats. Jobs can only use shared notes.",
-    },
-    feedback: {
-      alt: "Two saved notes used for a reply, with controls to prefer, hide or restore each note.",
-      caption: "Inspect the exact excerpts and decide which notes to use next time.",
-    },
-    evaluation: {
-      alt: "Hybrid and Combined each retrieved 122 of 128 relevant notes. Combined reduced irrelevant matches from 303 to 185.",
-      caption: "Compare matches, empty results and the effect of personal feedback.",
-    },
-  };
-  const themes = document.querySelectorAll("[data-theme]");
-  const views = document.querySelectorAll("[data-preview]");
-  let view = "desktop";
-  let theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-
-  function preview() {
-    const path = "assets/" + view + "-" + theme + ".png";
-    const screen = document.getElementById("screen");
-    screen.src = path;
-    screen.alt = screens[view].alt;
-    document.getElementById("screen-link").href = path;
-    document.getElementById("screen-caption").textContent = screens[view].caption;
-    themes.forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.theme === theme)));
-    views.forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.preview === view)));
-  }
-  themes.forEach((item) => item.addEventListener("click", () => {
-    theme = item.dataset.theme;
-    preview();
-  }));
-  views.forEach((item) => item.addEventListener("click", () => {
-    view = item.dataset.preview;
-    preview();
-  }));
-  preview();
-
-  // Architecture tabs
-  const archTabs = document.querySelectorAll("[data-arch-tab]");
-  const archPanels = document.querySelectorAll("[data-arch-panel]");
-  archTabs.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.getAttribute("data-arch-tab");
-      archTabs.forEach((b) => {
-        b.classList.toggle("active", b === btn);
-        b.setAttribute("aria-pressed", String(b === btn));
-      });
-      archPanels.forEach((p) => {
-        p.classList.toggle("active", p.getAttribute("data-arch-panel") === target);
-      });
-    });
-  });
-
-  // Copy buttons for code snippets
-  document.querySelectorAll("[data-copy-target]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const targetId = btn.getAttribute("data-copy-target");
-      const el = targetId ? document.getElementById(targetId) : null;
-      if (!el) return;
+  panelGroup("setup");
+  for (const button of document.querySelectorAll("[data-copy-target]")) {
+    const label = button.querySelector("span");
+    const snippet = byId(button.dataset.copyTarget);
+    const status = byId("copy-status");
+    let timeout;
+    button.addEventListener("click", async () => {
+      clearTimeout(timeout);
       try {
-        await navigator.clipboard.writeText(el.innerText.trim());
-        const prev = btn.textContent;
-        btn.textContent = "Copied";
-        window.setTimeout(() => {
-          btn.textContent = prev;
-        }, 1500);
+        await navigator.clipboard.writeText(snippet.textContent);
+        label.textContent = "Copied";
+        status.textContent = "Commands copied.";
       } catch {
-        btn.textContent = "Copy manually";
+        const range = document.createRange();
+        range.selectNodeContents(snippet);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        label.textContent = "Copy manually";
+        status.textContent = "Clipboard unavailable. The commands are selected for manual copying.";
       }
+      timeout = setTimeout(() => {
+        label.textContent = "Copy";
+        status.textContent = "";
+      }, 3000);
     });
-  });
-
-  renderSim();
+  }
 })();

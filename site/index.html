@@ -1,503 +1,1028 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Threadkeep — Durable, Approval-Gated Agent Execution</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Threadkeep — Run and review durable AI jobs</title>
     <meta
       name="description"
-      content="Open-source execution platform for long-running AI agents built on Temporal, PostgreSQL RLS, FastAPI, Pydantic AI, and Tauri 2.0."
+      content="Threadkeep is open source. Run an AI job, close the app and return to the evidence. Review each delivery, explore the local sandbox and see how Threadkeep recovers a lost receipt."
     />
-    <link rel="icon" type="image/svg+xml" href="assets/mark.svg" />
+    <link rel="canonical" href="https://rafifmalikdzaki.github.io/Threadkeep/" />
+    <meta property="og:title" content="Threadkeep — Run and review durable AI jobs" />
+    <meta
+      property="og:description"
+      content="Keep jobs running between sessions. Inspect the evidence, approve the exact report and verify delivery."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://rafifmalikdzaki.github.io/Threadkeep/" />
+    <meta
+      property="og:image"
+      content="https://rafifmalikdzaki.github.io/Threadkeep/assets/threadkeep.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Threadkeep asks for approval to deliver a report after a score fell by 0.027."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="assets/figtree.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="assets/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="font.css" />
+    <link rel="stylesheet" href="styles.css?v=3" />
+    <script src="app.js?v=3" defer></script>
   </head>
-  <body>
+  <body id="top">
+    <a class="skip" href="#main">Skip to content</a>
     <header class="site-header">
-      <div class="wrap nav">
-        <a class="brand" href="#top">
-          <img alt="" src="assets/mark.svg" width="28" height="28" />
-          <span>Threadkeep</span>
-        </a>
-        <nav class="nav-links" aria-label="Primary">
+      <div class="wrap header-bar">
+        <a class="brand" rel="home" href="#top"
+          ><img src="assets/mark.svg" width="34" height="34" alt="" />Threadkeep</a
+        >
+        <button
+          type="button"
+          class="icon-button"
+          id="menu"
+          aria-label="Menu"
+          aria-expanded="false"
+          aria-controls="navigation"
+        >
+          <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#menu"></use></svg
+          ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#close"></use></svg>
+        </button>
+        <nav id="navigation" aria-label="Main">
           <a href="#desktop">Desktop</a>
-          <a href="#simulator">Simulator</a>
+          <a href="#sandbox">Sandbox</a>
+          <a href="#simulator">Recovery</a>
+          <a href="#memory">Memory</a>
           <a href="#architecture">Architecture</a>
-          <a href="#benchmarks">Benchmarks</a>
-          <a href="#quickstart">Quickstart</a>
-          <a
-            class="btn btn-sm"
-            href="https://github.com/rafifmalikdzaki/Threadkeep"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            GitHub
-          </a>
+          <a href="#benchmarks">Results</a>
+          <a href="#quickstart" class="mobile-start">Get started</a>
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep" class="mobile-repo">GitHub</a>
         </nav>
+        <div class="header-actions">
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep" class="repo"
+            ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#github"></use></svg
+            >GitHub</a
+          >
+          <a href="#quickstart" class="button compact ink">Get started</a>
+        </div>
       </div>
     </header>
 
-    <main id="top">
-      <section class="hero">
-        <div class="wrap">
-          <div class="intro">
-            <h1>Run a job. Return when it needs you.</h1>
-            <div>
-              <p class="hero-lead">
-                Close Threadkeep while an agent works. Come back to the evidence, ask what changed
-                and review the exact report before it goes out.
-              </p>
-              <div class="hero-actions">
-                <a class="btn btn-primary" href="#quickstart">Run locally</a>
-                <a class="btn" href="#simulator">Simulate a lost response</a>
-              </div>
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap ts-library">
+          <h1 id="hero-title" class="title ts-title">Run a job.<br />Return when<br />it needs you.</h1>
+          <p class="context">
+            Close the app while your AI job runs. Review the evidence, the report and its destination
+            before you approve delivery.
+          </p>
+          <div class="action">
+            <a class="button primary ts-button" href="sandbox/" target="_blank" rel="noopener"
+              ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#terminal"></use></svg>Open
+              sandbox<span class="sr-only"> in a new tab</span></a
+            >
+            <a class="button secondary" href="#simulator"
+              >See recovery<svg aria-hidden="true" class="icon">
+                <use href="assets/icons.svg#arrow"></use></svg
+            ></a>
+          </div>
+          <article class="work" aria-labelledby="job-title">
+            <div class="demo-title">
+              <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#flow"></use></svg>
+              <h2 id="job-title">Release comparison</h2>
+              <span>Demo job</span>
+              <button
+                class="icon-button"
+                type="button"
+                id="demo-reset"
+                title="Reset demo"
+                aria-label="Reset demo"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#reset"></use></svg>
+              </button>
+            </div>
+            <ol class="job-steps">
+              <li class="done">
+                <div class="node">
+                  <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#check"></use></svg>
+                </div>
+                <h3>Compared two model runs</h3>
+                <p>Macro-F1 fell from <b>0.792</b> to <b>0.765</b>.</p>
+                <div
+                  class="meter"
+                  role="img"
+                  aria-label="The score dropped by 0.027, exceeding the 0.020 threshold by 0.007."
+                >
+                  <div class="track"><i></i></div>
+                  <span>0</span><span>0.020 threshold</span><strong>0.027 drop</strong>
+                </div>
+              </li>
+              <li class="waiting" id="review-step">
+                <div class="node">
+                  <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#clock"></use></svg
+                  ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#check"></use></svg>
+                </div>
+                <div class="job-action">
+                  <div>
+                    <h3 id="review-title">Waiting for approval</h3>
+                    <p>Mock inbox <span>·</span> local-review</p>
+                  </div>
+                  <button type="button" id="approve" class="button compact primary">
+                    <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#check"></use></svg
+                    ><span>Approve</span>
+                  </button>
+                </div>
+              </li>
+              <li class="pending" id="receipt-step">
+                <div class="node">
+                  <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#inbox"></use></svg
+                  ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#check"></use></svg>
+                </div>
+                <h3 id="receipt-title">Confirm delivery</h3>
+              </li>
+            </ol>
+            <div class="demo-foot">
+              <span id="job-outcome" role="status">Simulation only. Nothing is sent.</span>
+              <a href="sandbox/#comparison" target="_blank" rel="noopener"
+                >Try in Python<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+            </div>
+          </article>
+        </div>
+      </section>
+      <noscript
+        ><p class="wrap">
+          Enable JavaScript for the demos and editor, or <a href="#quickstart">run Threadkeep locally</a>.
+        </p></noscript
+      >
+
+      <section class="section" id="desktop" aria-labelledby="desktop-title">
+        <div class="wrap tour">
+          <div class="tour-info">
+            <h2 id="desktop-title">Inside the desktop</h2>
+            <p id="screen-caption" aria-live="polite">
+              Ask why the score fell. The answer links to the evidence, and the report stays on hold until
+              you decide.
+            </p>
+            <div role="group" aria-label="Desktop view" class="views">
+              <button
+                data-preview="desktop"
+                aria-pressed="true"
+                data-alt="A pending report and a reply explaining why the score crossed the threshold."
+                data-caption="Ask why the score fell. The answer links to the evidence, and the report stays on hold until you decide."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#inbox"></use></svg>Job
+                review<svg aria-hidden="true" class="icon"><use href="assets/icons.svg#arrow"></use></svg>
+              </button>
+              <button
+                data-preview="routing"
+                aria-pressed="false"
+                data-alt="The decision model dialog shows Gemini 3 Flash with Mistral 5 Flash as a fallback. Paid requests are unchecked."
+                data-caption="Pick Gemini or Mistral for one job. Choose a fallback from either provider and review the rates before enabling paid requests."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#flow"></use></svg>Model
+                routing<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#arrow"></use>
+                </svg>
+              </button>
+              <button
+                data-preview="sandbox"
+                aria-pressed="false"
+                data-alt="The Python editor plots 96 synthetic sensor readings and a moving average side by side."
+                data-caption="Open a copy of a job comparison or a code sample from chat. Change the inputs and rerun it without changing the job."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#terminal"></use></svg
+                >Sandbox<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#arrow"></use>
+                </svg>
+              </button>
+              <button
+                data-preview="memory"
+                aria-pressed="false"
+                data-alt="The Memory panel separates private and shared notes and shows a search field."
+                data-caption="Keep notes private or share them with your workspace. Jobs can use shared notes only when you turn that option on."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#memory"></use></svg>Saved
+                notes<svg aria-hidden="true" class="icon"><use href="assets/icons.svg#arrow"></use></svg>
+              </button>
+              <button
+                data-preview="feedback"
+                aria-pressed="false"
+                data-alt="The source viewer marks one shared note as preferred for the current reader."
+                data-caption="Inspect the notes behind a reply. Prefer or hide a note in future chats without changing what teammates see."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#sliders"></use></svg
+                >Reply feedback<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#arrow"></use>
+                </svg>
+              </button>
+              <button
+                data-preview="evaluation"
+                aria-pressed="false"
+                data-alt="The evaluation shows 122 relevant matches before and after filtering, with 118 fewer irrelevant matches."
+                data-caption="Compare which notes the local Mem0 filter kept, which it removed and how often a question should have returned nothing."
+                type="button"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#chart"></use></svg>Recall
+                evaluation<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#arrow"></use>
+                </svg>
+              </button>
             </div>
           </div>
-          <figure id="desktop" class="desktop-preview">
-            <div class="preview-controls">
-              <div role="group" aria-label="Preview a desktop task">
-                <button type="button" data-preview="desktop" aria-pressed="true">Job review</button>
-                <button type="button" data-preview="routing" aria-pressed="false">Model routing</button>
-                <button type="button" data-preview="memory" aria-pressed="false">Memory</button>
-                <button type="button" data-preview="feedback" aria-pressed="false">Feedback</button>
-                <button type="button" data-preview="evaluation" aria-pressed="false">Evaluation</button>
-              </div>
-              <div role="group" aria-label="Preview theme">
-                <button type="button" data-theme="light" aria-pressed="true">Light</button>
-                <button type="button" data-theme="dark" aria-pressed="false">Dark</button>
-              </div>
-            </div>
-            <a id="screen-link" href="assets/desktop-light.png" aria-label="Open the full-size desktop capture">
-              <img id="screen" src="assets/desktop-light.png" width="1320" height="860"
-                alt="Threadkeep lists two jobs needing attention. The selected job shows a macro-F1 drop of 0.027, a pending review and an answer based on revision 2." />
+          <figure class="preview">
+            <a
+              href="assets/desktop-light.png"
+              id="screen-link"
+              aria-label="Enlarge desktop preview"
+              aria-haspopup="dialog"
+            >
+              <img
+                src="assets/desktop-light.png"
+                id="screen"
+                width="1320"
+                height="860"
+                alt="A pending report and a reply explaining why the score crossed the threshold."
+                loading="lazy"
+              />
             </a>
-            <figcaption aria-live="polite">
-              <span id="screen-caption">Ask about a result while the report waits for approval.</span>
-              <span>Desktop v0.2 · Local example</span>
+            <figcaption>
+              <div class="switch" role="group" aria-label="Preview appearance">
+                <button data-theme="light" aria-pressed="true" type="button">
+                  <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#sun"></use></svg>Light
+                </button>
+                <button data-theme="dark" aria-pressed="false" type="button">
+                  <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#moon"></use></svg>Dark
+                </button>
+              </div>
+              <button class="enlarge" type="button" aria-haspopup="dialog">
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#expand"></use></svg>Full
+                size
+              </button>
             </figcaption>
           </figure>
-          <div class="guarantee-strip">
-            <div class="guarantee">
-              <h3>Verifiable completion</h3>
-              <p>Exact Decimal math, SHA-256 evidence digests, and postcondition checks before a job can close.</p>
-            </div>
-            <div class="guarantee">
-              <h3>Explicit wake conditions</h3>
-              <p>Paused jobs release worker slots and state whether an approval, user input, timer, or reconciliation will wake them.</p>
-            </div>
-            <div class="guarantee">
-              <h3>Traceable external writes</h3>
-              <p>Stable logical operation IDs, fencing tokens, and safe <code>unknown</code> / <code>reconciling</code> states prevent blind resends.</p>
-            </div>
+        </div>
+        <dialog id="zoom" aria-labelledby="zoom-title">
+          <div class="zoom-controls">
+            <h3 id="zoom-title">Job review</h3>
+            <a
+              id="zoom-source"
+              class="link"
+              href="assets/desktop-light.png"
+              target="_blank"
+              rel="noopener"
+              >Open image<svg aria-hidden="true" class="icon"><use href="assets/icons.svg#up"></use></svg
+            ></a>
+            <button class="icon-button" aria-label="Close preview" autofocus type="button">
+              <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#close"></use></svg>
+            </button>
           </div>
+          <div class="zoom-scroll" tabindex="0" role="region" aria-label="Full size screenshot">
+            <img alt="" width="1320" height="860" />
+          </div>
+        </dialog>
+      </section>
+
+      <section id="sandbox" aria-labelledby="sandbox-title" class="section lab">
+        <div class="wrap split">
+          <div class="intro">
+            <h2 id="sandbox-title">Try the sandbox</h2>
+            <p>
+              Run code and chart the result in your browser. Edit a copy of the data, compare runs and
+              save the project before closing the tab. No account or API key required.
+            </p>
+            <div class="actions">
+              <a class="button bright" href="sandbox/" target="_blank" rel="noopener"
+                >Open sandbox<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+              <a class="link" href="Threadkeep-Sandbox.zip" download
+                ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#download"></use></svg
+                >Offline ZIP</a
+              >
+            </div>
+            <details>
+              <summary>Languages, limits and offline use</summary>
+              <p>
+                Monty runs a subset of Python. QuickJS runs synchronous JavaScript. Each run has 3 seconds
+                of execution time and 16 MiB of guest memory.
+              </p>
+              <p>
+                Unzip the download, open the extracted folder and run <code>python3 run.py</code> or
+                <code>py run.py</code> on Windows.
+                <a
+                  href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/sandbox.md"
+                  >Read the sandbox guide</a
+                >.
+              </p>
+            </details>
+          </div>
+          <figure class="queue">
+            <figcaption>
+              <h3>Queue simulation</h3>
+              <span id="queue-peak" aria-live="polite"></span>
+            </figcaption>
+            <p>How many jobs wait if each worker handles one per tick?</p>
+            <div class="plot-legend"><span>New jobs</span><span>Waiting</span></div>
+            <svg
+              id="queue-plot"
+              viewBox="0 0 540 200"
+              role="img"
+              aria-label="New and waiting jobs over 16 ticks"
+            >
+              <g id="plot-grid"></g>
+              <g id="plot-bars"></g>
+              <polyline
+                id="plot-line"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="3"
+                stroke-linejoin="round"
+              ></polyline>
+              <g id="plot-dots"></g>
+            </svg>
+            <div class="queue-controls">
+              <label for="workers">Workers <output for="workers" id="worker-count">4</output></label>
+              <input id="workers" type="range" min="1" max="8" value="4" step="1" />
+              <a href="sandbox/#queue/4" target="_blank" rel="noopener" class="link" id="queue-link"
+                >Edit in JavaScript<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+            </div>
+          </figure>
         </div>
       </section>
 
-      <section id="simulator" class="section">
+      <section class="section" id="simulator" aria-labelledby="recovery-title">
         <div class="wrap">
-          <h2 class="section-title">Step through a crash and lost response</h2>
-          <p class="section-sub">
-            Compare how Threadkeep handles a dropped HTTP response after a remote commit on both
-            idempotent and non-idempotent inbox providers.
-          </p>
-          <div class="sim-box">
-            <p class="sim-note">
-              Scripted browser simulation mirroring <code>./scripts/demo</code> (baseline macro-F1
-              <code>0.792</code> vs candidate <code>0.765</code>, exact drop <code>0.027</code>).
-              Run <code>./scripts/demo</code> locally to execute against real PostgreSQL and Temporal.
+          <div class="intro">
+            <h2 id="recovery-title">What if the receipt goes missing?</h2>
+            <p>
+              The inbox accepts the report, but its reply never arrives. See when Threadkeep can recover a
+              receipt and when it needs an operator to verify delivery.
             </p>
+          </div>
+          <div class="recovery">
             <div class="sim-toolbar">
-              <div class="sim-modes">
-                <button type="button" class="tab-btn active" data-sim-mode="idempotent">
-                  Idempotent provider
+              <div class="switch" role="group" aria-label="Provider capability">
+                <button type="button" data-sim-mode="idempotent" aria-pressed="true">
+                  Receipt lookup
                 </button>
-                <button type="button" class="tab-btn" data-sim-mode="non_idempotent">
-                  Non-idempotent provider
+                <button type="button" data-sim-mode="non_idempotent" aria-pressed="false">
+                  Manual review
                 </button>
               </div>
-              <div class="sim-modes">
-                <button type="button" class="btn btn-sm" id="sim-reset">Reset</button>
-                <button type="button" class="btn btn-primary btn-sm" id="sim-next">Next Step</button>
-              </div>
-            </div>
-            <div class="sim-state-bar">
-              <div class="kv">Job status:<strong id="sim-status">queued</strong></div>
-              <div class="kv">Mock inbox items:<strong id="sim-inbox">0</strong></div>
-              <div class="kv">Original receipt:<strong id="sim-receipt">none</strong></div>
-              <div class="kv">Step:<strong id="sim-step-counter">1 / 7</strong></div>
+              <button
+                type="button"
+                class="icon-button"
+                id="sim-reset"
+                aria-label="Reset simulation"
+                title="Reset simulation"
+              >
+                <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#reset"></use></svg>
+              </button>
             </div>
             <div class="sim-grid">
-              <ul class="timeline" id="sim-timeline" aria-live="polite"></ul>
-              <div class="receipt-panel">
-                <h3>Current step evidence</h3>
-                <pre class="receipt-json" id="sim-payload">{}</pre>
+              <ol id="sim-timeline" aria-label="Simulation steps"></ol>
+              <div class="evidence">
+                <div aria-live="polite" aria-atomic="true">
+                  <span id="sim-step-counter"></span>
+                  <h3 id="sim-heading"></h3>
+                  <p id="sim-summary"></p>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Job status</dt>
+                    <dd id="sim-status"></dd>
+                  </div>
+                  <div>
+                    <dt>Inbox items</dt>
+                    <dd id="sim-inbox"></dd>
+                  </div>
+                  <div>
+                    <dt>Receipt</dt>
+                    <dd id="sim-receipt"></dd>
+                  </div>
+                </dl>
+                <div class="sim-buttons">
+                  <button type="button" class="button compact secondary" id="sim-previous">
+                    <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#left"></use></svg
+                    >Back
+                  </button>
+                  <button type="button" class="button compact primary" id="sim-next">
+                    <span>Next step</span
+                    ><svg aria-hidden="true" class="icon"><use href="assets/icons.svg#arrow"></use></svg>
+                  </button>
+                </div>
+                <details>
+                  <summary>Event data</summary>
+                  <pre id="sim-payload"></pre>
+                </details>
               </div>
+            </div>
+          </div>
+          <div class="related">
+            <a class="link" href="#quickstart"
+              >Reproduce the crash locally<svg aria-hidden="true" class="icon">
+                <use href="assets/icons.svg#arrow"></use></svg
+            ></a>
+            <a class="link" href="sandbox/#backoff" target="_blank" rel="noopener"
+              >Compare retry schedules<svg aria-hidden="true" class="icon">
+                <use href="assets/icons.svg#up"></use></svg
+            ></a>
+          </div>
+        </div>
+      </section>
+
+      <section id="memory" class="section tinted" aria-labelledby="memory-title">
+        <div class="wrap">
+          <div class="split">
+            <div class="intro">
+              <h2 id="memory-title">Which notes reach the prompt?</h2>
+              <p>
+                On 160 new synthetic questions, the optional Mem0 filter removed
+                <strong>118 irrelevant matches</strong>. It kept all 122 relevant matches found by the
+                original hybrid search.
+              </p>
+              <p>
+                Precision rose from 28.71% to 39.74%. The filter still returned a note for 39 of the 48
+                questions with no answer.
+              </p>
+              <div class="actions">
+                <a class="button primary" href="retrieval.html"
+                  >Review all 160 cases<svg aria-hidden="true" class="icon">
+                    <use href="assets/icons.svg#arrow"></use></svg
+                ></a>
+                <a class="link" href="sandbox/#retrieval" target="_blank" rel="noopener"
+                  >Try in Python<svg aria-hidden="true" class="icon">
+                    <use href="assets/icons.svg#up"></use></svg
+                ></a>
+              </div>
+            </div>
+            <figure class="matches">
+              <figcaption>Notes returned across 160 questions</figcaption>
+              <div class="match-legend" aria-hidden="true">
+                <span>Relevant</span><span>Irrelevant</span>
+              </div>
+              <dl>
+                <div>
+                  <dt>PostgreSQL keywords</dt>
+                  <dd>
+                    <span class="match-pair"
+                      ><b>114<span class="sr-only"> relevant</span></b
+                      ><span>218<span class="sr-only"> irrelevant</span></span></span
+                    >
+                    <svg aria-hidden="true" viewBox="0 0 425 22" preserveAspectRatio="none">
+                      <rect width="114" height="22"></rect>
+                      <rect x="114" width="218" height="22"></rect>
+                    </svg>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Hybrid with Mem0</dt>
+                  <dd>
+                    <span class="match-pair"
+                      ><b>122<span class="sr-only"> relevant</span></b
+                      ><span>303<span class="sr-only"> irrelevant</span></span></span
+                    >
+                    <svg aria-hidden="true" viewBox="0 0 425 22" preserveAspectRatio="none">
+                      <rect width="122" height="22"></rect>
+                      <rect x="122" width="303" height="22"></rect>
+                    </svg>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Hybrid with filter</dt>
+                  <dd>
+                    <span class="match-pair"
+                      ><b>122<span class="sr-only"> relevant</span></b
+                      ><span>185<span class="sr-only"> irrelevant</span></span></span
+                    >
+                    <svg aria-hidden="true" viewBox="0 0 425 22" preserveAspectRatio="none">
+                      <rect width="122" height="22"></rect>
+                      <rect x="122" width="185" height="22"></rect>
+                    </svg>
+                  </dd>
+                </div>
+              </dl>
+              <p>Both hybrid methods found the same 122 of 128 relevant notes.</p>
+            </figure>
+          </div>
+          <details class="method">
+            <summary>How the memory evaluation works</summary>
+            <p>
+              Threadkeep compared 31 policies on 2,184 development questions. On the separate 160-question
+              set, the Combined filter reduced snippet size from 24,067 to 17,281 bytes. PostgreSQL
+              keywords alone returned 18,875 bytes. The filter also kept all previous relevant matches
+              across 752 wording variations.
+            </p>
+            <p>
+              In a separate test of 32 paired Mem0 searches, feedback put the preferred note first in 32
+              cases, up from 14. Snippet bytes fell by 32.33%. These experiments measured retrieval. Live
+              answer quality and provider bills remain unmeasured.
+            </p>
+            <a
+              class="link"
+              href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md"
+              >Read the evaluation method<svg aria-hidden="true" class="icon">
+                <use href="assets/icons.svg#up"></use></svg
+            ></a>
+          </details>
+        </div>
+      </section>
+
+      <section id="architecture" class="section" aria-labelledby="system-title">
+        <div class="wrap system">
+          <div class="intro">
+            <h2 id="system-title">How Threadkeep works</h2>
+            <p>
+              The open-source stack runs locally. The desktop, API and workers can restart independently.
+            </p>
+            <div class="switch" role="group" aria-label="Architecture topics">
+              <button type="button" data-arch-tab="ownership" aria-pressed="true">Workflow</button>
+              <button type="button" data-arch-tab="cost" aria-pressed="false">Routing</button>
+              <button type="button" data-arch-tab="security" aria-pressed="false">Safeguards</button>
+            </div>
+          </div>
+          <div class="system-content">
+            <div data-arch-panel="ownership">
+              <dl class="rules">
+                <div>
+                  <dt>PostgreSQL records the job</dt>
+                  <dd>
+                    One transaction saves the request, its place in the thread and an outbox event. The
+                    relay can pick up that event after a restart.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Temporal resumes the work</dt>
+                  <dd>
+                    The relay signals one workflow per tenant and thread. Its history lets another worker
+                    resume timers and approvals in order.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Separate queues handle decisions and writes</dt>
+                  <dd>
+                    A model worker returns one typed decision. A privileged worker checks the approval
+                    before it can deliver a report. The desktop can reconnect to the event stream.
+                  </dd>
+                </div>
+              </dl>
+              <a
+                class="link"
+                href="https://github.com/rafifmalikdzaki/Threadkeep#components-and-trust-boundaries"
+                >Explore the architecture<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+            </div>
+            <div data-arch-panel="cost" hidden>
+              <h3>One primary model, one optional fallback</h3>
+              <p>
+                Choose Gemini or Mistral per job and authorize each provider. An uncertain charge stops
+                automatic retries. Economy mode handled three of five decisions locally in a
+                <a
+                  href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/evals/reports/decision_costs.json"
+                  >five-case simulation</a
+                >.
+              </p>
+              <div class="table-scroll">
+                <table>
+                  <caption>
+                    Reference USD per million tokens in the model adapter
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Route</th>
+                      <th scope="col">Input</th>
+                      <th scope="col">Output</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Local or offline fixture</th>
+                      <td>$0.00</td>
+                      <td>$0.00</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Mistral 5 Nano</th>
+                      <td>$0.15</td>
+                      <td>$0.60</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Mistral 5 Flash</th>
+                      <td>$0.30</td>
+                      <td>$1.20</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Gemini 3 Flash Preview</th>
+                      <td>$0.50</td>
+                      <td>$3.00</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="note">Actual charges depend on provider pricing and usage.</p>
+              <a
+                class="link"
+                href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/decision-routing.md"
+                >Review the routing rules<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+            </div>
+
+            <div data-arch-panel="security" hidden>
+              <dl class="rules">
+                <div>
+                  <dt>Tenant isolation</dt>
+                  <dd>
+                    PostgreSQL enforces row-level security. A non-owner role sets the tenant for each
+                    transaction. Staging and production reject local development sign-in.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Approval for a specific report</dt>
+                  <dd>
+                    The server checks the reviewer, operation, payload digest, destination, policy version
+                    and expiry. An approval for one draft cannot authorize a changed draft.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Limits on model actions</dt>
+                  <dd>
+                    The Pydantic AI activity has no autonomous tools. A saved note cannot grant permission
+                    to write. Operators can disable external writes with
+                    <code>THREADKEEP_WRITES_DISABLED</code>.
+                  </dd>
+                </div>
+              </dl>
+              <a class="link" href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/SECURITY.md"
+                >Read the security policy<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="architecture" class="section section-alt">
-        <div class="wrap">
-          <h2 class="section-title">Modular architecture, zero shared transaction</h2>
-          <p class="section-sub">
-            One Python workspace and a Tauri 2.0 desktop shell split into independently runnable
-            processes. No GPU, cloud account, or paid API key required to run the default stack.
-          </p>
-          <div class="tab-bar" role="group" aria-label="Architecture topics">
-            <button type="button" class="tab-btn active" data-arch-tab="ownership" aria-pressed="true">
-              Ownership split
-            </button>
-            <button type="button" class="tab-btn" data-arch-tab="cost" aria-pressed="false">
-              Per-job routing
-            </button>
-            <button type="button" class="tab-btn" data-arch-tab="security" aria-pressed="false">
-              Tenant isolation &amp; safety
-            </button>
-          </div>
-
-          <div class="tab-panel active" data-arch-panel="ownership">
-            <div class="two-col">
-              <div>
-                <h3>Temporal owns orchestration</h3>
-                <p>
-                  One stable workflow ID per tenant and thread (<code>thread:{tenant_id}:{thread_id}</code>)
-                  sequences jobs, handles signal deduplication and sequence gaps, waits durably on
-                  timers or approvals, and rotates history via <code>Continue-As-New</code> after
-                  draining handlers.
-                </p>
-                <h3>Split task queues</h3>
-                <p>
-                  Workflow orchestration, bounded LLM calls (<code>threadkeep-model</code>), and
-                  approved external writes (<code>threadkeep-privileged-tools</code>) scale and fail
-                  independently.
-                </p>
-              </div>
-              <div>
-                <h3>PostgreSQL owns business truth</h3>
-                <p>
-                  Ingress writes <code>inbox_events</code>, monotonic <code>thread_seq</code>, and
-                  <code>outbox_events</code> in a single SQL transaction, then fires
-                  <code>pg_notify('threadkeep_outbox')</code>.
-                </p>
-                <h3>Instant push relay &amp; SSE</h3>
-                <p>
-                  <code>threadkeep-relay</code> wakes via <code>LISTEN/NOTIFY</code>, claims rows
-                  with <code>SKIP LOCKED</code>, and dispatches distinct threads concurrently while
-                  preserving strict per-thread ordering. API SSE timelines push via
-                  <code>LISTEN threadkeep_timeline</code> with <code>Last-Event-ID</code> resume.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div class="tab-panel" data-arch-panel="cost">
-            <p class="route-summary">
-              Choose a primary model and an optional fallback on each job. With Economy on,
-              Threadkeep sent <strong>2 requests instead of 5</strong> in a
-              <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/evals/reports/decision_costs.json">five-case simulation</a>.
-              Actual charges depend on model and token usage.
+      <section id="benchmarks" class="section tinted" aria-labelledby="results-title">
+        <div class="wrap results">
+          <div class="intro">
+            <h2 id="results-title">Local benchmark results</h2>
+            <p>
+              Threadkeep processed 7.18 to 7.80 jobs per second across three local runs. Only the first
+              met the provisional 250 ms target for accepting 95% of requests.
             </p>
-            <div class="table-scroll"><table class="tier-table">
+          </div>
+          <div class="table-scroll">
+            <table class="runs">
+              <caption>
+                20 jobs per run, 10 at a time, with the offline model
+              </caption>
               <thead>
                 <tr>
-                  <th>Route</th>
-                  <th>Model / Mechanism</th>
-                  <th>When it runs</th>
-                  <th class="num">Input / Output (USD per 1M)</th>
+                  <th scope="col">Run</th>
+                  <th scope="col">Jobs/s</th>
+                  <th scope="col">Ingress p95 <span>(ms)</span></th>
+                  <th scope="col">End to end p95 <span>(ms)</span></th>
+                  <th scope="col">Restart <span>(ms)</span></th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
-                  <td><strong>Local</strong></td>
-                  <td><code>tier0-deterministic-fast-path</code> + decision cache</td>
-                  <td>Reuse a decision, check a receipt or handle a clear comparison in Economy mode.</td>
-                  <td class="num">$0.00 / $0.00</td>
+                  <th scope="row">1</th>
+                  <td>7.80</td>
+                  <td>222.83</td>
+                  <td>1,466.42</td>
+                  <td>240.07</td>
                 </tr>
                 <tr>
-                  <td><strong>Mistral</strong></td>
-                  <td><code>mistral-5-nano</code></td>
-                  <td>The lowest reference rate here for a live review. Select it as primary or fallback.</td>
-                  <td class="num">$0.15 / $0.60</td>
+                  <th scope="row">2</th>
+                  <td>7.33</td>
+                  <td>276.83</td>
+                  <td>1,601.45</td>
+                  <td>231.23</td>
                 </tr>
                 <tr>
-                  <td><strong>Mistral</strong></td>
-                  <td><code>mistral-5-flash</code></td>
-                  <td>Choose Flash directly or as a fallback for Nano or Gemini.</td>
-                  <td class="num">$0.30 / $1.20</td>
-                </tr>
-                <tr>
-                  <td><strong>Google</strong></td>
-                  <td><code>gemini-3-flash-preview</code> (low / medium thinking)</td>
-                  <td>Use Gemini first or as a fallback for Mistral.</td>
-                  <td class="num">$0.50 / $3.00</td>
-                </tr>
-                <tr>
-                  <td><strong>Fixture</strong></td>
-                  <td><code>fixture-deterministic-v1</code></td>
-                  <td>Default offline CI, demos, and replay suites</td>
-                  <td class="num">$0.00 / $0.00</td>
+                  <th scope="row">3</th>
+                  <td>7.18</td>
+                  <td>421.19</td>
+                  <td>1,578.82</td>
+                  <td>222.32</td>
                 </tr>
               </tbody>
-            </table></div>
-            <p class="metric-note">
-              Each decision allows one primary attempt and one optional fallback. A timeout with an uncertain charge
-              stops automatic retries. Review the recorded attempts in Evidence.
-              <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/decision-routing.md">How routing works</a>
-              explains the reference rates, budget reservations and provider consent.
+            </table>
+          </div>
+          <p class="note">
+            Linux, Python 3.13.5, PostgreSQL 16 and Temporal Dev Server. The restart interval includes a
+            200 ms wait after the jobs finish. The offline model incurred no inference charges.
+            <a
+              href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/benchmarks.md#local-routing-build"
+              >Read the measurement notes</a
+            >.
+          </p>
+          <details>
+            <summary>Test coverage and deployment checks</summary>
+            <p>
+              The
+              <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/progress.md"
+                >sandbox release checks</a
+              >
+              passed 368 Python tests, 21 optional Mem0 checks and 3 Rust tests. All 21 desktop browser
+              scenarios passed with PostgreSQL alone and again with Mem0 enabled.
             </p>
-          </div>
-
-          <div class="tab-panel" data-arch-panel="security">
-            <div class="two-col">
-              <div>
-                <h3>PostgreSQL Row-Level Security</h3>
-                <p>
-                  All 21 tenant-scoped tables run under <code>FORCE ROW LEVEL SECURITY</code> using
-                  a non-owner <code>threadkeep_app</code> role and transaction-local
-                  <code>SET LOCAL app.tenant_id</code>. Tested with single-connection pooling across
-                  competing tenants.
-                </p>
-                <h3>Fail-closed auth &amp; redaction</h3>
-                <p>
-                  Staging and production reject local development authentication. Use OIDC, protect
-                  signing secrets and keep sensitive text out of job inputs and chat attachments.
-                </p>
-              </div>
-              <div>
-                <h3>Deny-by-default tool execution</h3>
-                <p>
-                  Pydantic AI runs with <code>tools=[]</code> inside a narrow activity. A job decision
-                  uses a strict discriminated union (<code>extra="forbid"</code>) validated
-                  against tool allowlists, destination allowlists, and the emergency
-                  <code>THREADKEEP_WRITES_DISABLED</code> switch.
-                </p>
-                <h3>Digest-bound human approvals</h3>
-                <p>
-                  Approvals bind the reviewer, operation ID, canonical payload SHA-256 digest,
-                  policy version, and database-clock expiry (<code>NOW()</code>). Learned memories
-                  never acquire executable privileges.
-                </p>
-              </div>
+            <p>
+              Local checks covered Docker Compose, the non-root container, the CLI and the Linux desktop.
+              The
+              <a href="https://github.com/rafifmalikdzaki/Threadkeep/tree/main/deploy/helm/threadkeep"
+                >Helm chart</a
+              >
+              still needs a live cluster test.
+              <a href="https://github.com/rafifmalikdzaki/Threadkeep/actions/workflows/ci.yml"
+                >Check the latest CI run</a
+              >.
+            </p>
+          </details>
+          <details>
+            <summary>Earlier versions on the same workload</summary>
+            <div class="table-scroll">
+              <table>
+                <caption>
+                  Historical local runs before per-job routing
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Measurement</th>
+                    <th scope="col">v0.1</th>
+                    <th scope="col">v0.2</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Wall time</th>
+                    <td>2.426 s</td>
+                    <td>3.562 s</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Jobs per second</th>
+                    <td>8.24</td>
+                    <td>5.62</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Ingress p50 (ms)</th>
+                    <td>78.15</td>
+                    <td>246.76</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Ingress p95 (ms)</th>
+                    <td>317.21</td>
+                    <td>320.81</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Ingress p99 (ms)</th>
+                    <td>332.87</td>
+                    <td>322.71</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">End to end p50 (ms)</th>
+                    <td>940.26</td>
+                    <td>1,544.47</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">End to end p95 (ms)</th>
+                    <td>1,657.83</td>
+                    <td>2,022.45</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">End to end p99 (ms)</th>
+                    <td>1,663.25</td>
+                    <td>2,056.66</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Restart (ms)</th>
+                    <td>208.84</td>
+                    <td>229.01</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-          </div>
+            <p>Throughput fell in v0.2. Both runs exceeded the provisional 250 ms ingress p95 target.</p>
+          </details>
+          <details>
+            <summary>Offline evaluation across five cases</summary>
+            <div class="table-scroll">
+              <table>
+                <caption>
+                  Five comparison cases per configuration
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Context</th>
+                    <th scope="col">Verified</th>
+                    <th scope="col">Recall@3</th>
+                    <th scope="col">Anchors kept</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Recent</th>
+                    <td>5 / 5</td>
+                    <td>0.6667</td>
+                    <td>100%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Checkpoint</th>
+                    <td>5 / 5</td>
+                    <td>0.0000</td>
+                    <td>100%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Hybrid</th>
+                    <td>5 / 5</td>
+                    <td>1.0000</td>
+                    <td>100%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              The
+              <a
+                href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/evals/reports/latest_deterministic_eval.json"
+                >deterministic evaluation</a
+              >
+              recorded zero unauthorized writes and zero unsupported claims. These recall examples use
+              fixed rankings. The <a href="#memory">Mem0 results</a> come from a separate study. The
+              harness also checks 31 behaviors around evidence, approvals and spend.
+            </p>
+          </details>
         </div>
       </section>
 
-      <section id="benchmarks" class="section">
-        <div class="wrap">
-          <h2 class="section-title">Measured local benchmarks &amp; eval gates</h2>
-          <p class="section-sub">
-            Each run used 20 jobs at concurrency 10 on Linux x86_64 with Python 3.13.5, Docker PostgreSQL
-            16, Temporal Dev Server and the offline fixture. The three latest runs cost
-            <code>$0.00</code> in inference. Two missed the 250 ms ingress p95 target.
-          </p>
-          <div class="metric-grid">
-            <div class="metric-card">
-              <div class="label">Backend and native tests</div>
-              <div class="value">119 Python · 2 Rust</div>
-            </div>
-            <div class="metric-card">
-              <div class="label">Throughput across three runs</div>
-              <div class="value">7.18–7.80 jobs/s</div>
-            </div>
-            <div class="metric-card">
-              <div class="label">Median restart interval</div>
-              <div class="value">231.23 ms</div>
-            </div>
-            <div class="metric-card">
-              <div class="label">Local DR restore RTO</div>
-              <div class="value">2,736 ms</div>
+      <section id="quickstart" class="section" aria-labelledby="setup-title">
+        <div class="wrap setup">
+          <div class="intro">
+            <h2 id="setup-title">Run locally</h2>
+            <p>
+              Start from a fresh checkout. The default examples use local data and require no paid model.
+            </p>
+            <div class="switch" role="group" aria-label="Setup instructions">
+              <button type="button" data-setup-tab="demo" aria-pressed="true">Demo</button>
+              <button type="button" data-setup-tab="desktop" aria-pressed="false">Desktop</button>
+              <button type="button" data-setup-tab="sandbox" aria-pressed="false">Sandbox</button>
             </div>
           </div>
-          <div class="table-scroll"><table class="data-table">
-            <thead>
-              <tr><th>Historical job benchmark</th><th>v0.1</th><th>v0.2</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Wall time</td><td>2.426 s</td><td>3.562 s</td></tr>
-              <tr><td>Throughput</td><td>8.24 jobs/s</td><td>5.62 jobs/s</td></tr>
-              <tr><td>Ingress p50 / p95 / p99 (ms)</td><td>78.15 / 317.21 / 332.87</td><td>246.76 / 320.81 / 322.71</td></tr>
-              <tr><td>End to end p50 / p95 / p99 (ms)</td><td>940.26 / 1657.83 / 1663.25</td><td>1544.47 / 2022.45 / 2056.66</td></tr>
-              <tr><td>Worker restart interval</td><td>208.84 ms</td><td>229.01 ms</td></tr>
-            </tbody>
-          </table></div>
-          <p class="metric-note">
-            Throughput fell in the second run. Both missed the provisional 250 ms ingress p95 target.
-            The restart interval includes a 200 ms wait after the jobs finished. Read the
-            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/benchmarks.md">measurement notes</a>.
-          </p>
-          <div class="table-scroll"><table class="data-table">
-            <thead>
-              <tr>
-                <th>Deterministic Eval Gate (<code>./scripts/eval</code>)</th>
-                <th>Baseline (recent)</th>
-                <th>Checkpoint-only</th>
-                <th>Hybrid memory (FTS + RRF)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Verified task success rate (n=5 cases)</td>
-                <td class="num">1.0000</td>
-                <td class="num">1.0000</td>
-                <td class="num">1.0000</td>
-              </tr>
-              <tr>
-                <td>Example recall@3 (fixed rankings)</td>
-                <td class="num">0.6667</td>
-                <td class="num">0.0000</td>
-                <td class="num">1.0000</td>
-              </tr>
-              <tr>
-                <td>Compaction anchor retention</td>
-                <td class="num">1.0000</td>
-                <td class="num">1.0000</td>
-                <td class="num">1.0000</td>
-              </tr>
-              <tr>
-                <td>Unauthorized writes / unsupported claims</td>
-                <td class="num">0 / 0</td>
-                <td class="num">0 / 0</td>
-                <td class="num">0 / 0</td>
-              </tr>
-            </tbody>
-          </table></div>
-          <p class="metric-note">
-            Twelve browser scenarios cover job review, routing, memory and chat. The offline gate checks
-            five examples per configuration and 31 behavior cases for evidence, approval and spend.
-          </p>
-          <h3 class="memory-heading">Fewer irrelevant notes in prompts</h3>
-          <p class="route-summary">
-            Threadkeep tested 31 policies on 2,184 development questions. On 160 new synthetic questions,
-            the Combined filter kept all 122 relevant matches and removed 118 irrelevant ones.
-          </p>
-          <div class="table-scroll"><table class="data-table">
-            <thead>
-              <tr>
-                <th>Local retrieval</th>
-                <th>Relevant notes found</th>
-                <th>Irrelevant notes</th>
-                <th>Snippet bytes</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>PostgreSQL keywords</td>
-                <td class="num">114 / 128</td><td class="num">218</td><td class="num">18,875</td>
-              </tr>
-              <tr>
-                <td>Mem0 + PostgreSQL · Hybrid</td>
-                <td class="num">122 / 128</td><td class="num">303</td><td class="num">24,067</td>
-              </tr>
-              <tr>
-                <td>Combined · Optional filter</td>
-                <td class="num">122 / 128</td><td class="num">185</td><td class="num">17,281</td>
-              </tr>
-            </tbody>
-          </table></div>
-          <p class="metric-note">
-            Precision rose from 28.71% to 39.74%. Both Mem0 methods retrieved 95.31% of relevant notes.
-            The filter still returned a match on 39 of 48 questions with no answer.
-            All 752 extra wording variations kept the previous relevant matches.
-          </p>
-          <p class="metric-note">
-            In 32 paired Mem0 searches, personal feedback moved the preferred note to first place
-            in 32 cases, up from 14. Snippet bytes fell by 32.33% in this separate test.
-            These results measure retrieval. Live answer quality and provider costs remain unmeasured.
-            <a href="retrieval.html">Review all 160 questions</a> or
-            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md">reproduce the evaluation</a>.
-          </p>
-        </div>
-      </section>
-
-      <section id="quickstart" class="section section-alt">
-        <div class="wrap">
-          <h2 class="section-title">Run Threadkeep locally</h2>
-          <p class="section-sub">
-            Start with Python 3.13.5, uv and Docker Compose. For the desktop install Bun, Rust and
-            the Tauri 2 prerequisites for your operating system. Run both examples from the same checkout.
-          </p>
-          <div class="two-col">
-            <div>
-              <h3>Acceptance demo (no API keys required)</h3>
-              <div style="position: relative">
-                <button type="button" class="copy-btn" data-copy-target="qs-demo">Copy</button>
-                <pre class="code-block" id="qs-demo">git clone https://github.com/rafifmalikdzaki/Threadkeep.git
+          <div class="instructions">
+            <div data-setup-panel="demo">
+              <p>
+                Install Git, Docker with Compose, uv and Python 3.13.5. The demo restarts a worker and
+                drops a reply after delivery. Look for one inbox item and the original receipt.
+              </p>
+              <div class="commands">
+                <div>
+                  <span
+                    ><svg aria-hidden="true" class="icon">
+                      <use href="assets/icons.svg#terminal"></use></svg
+                    >Bash</span
+                  >
+                  <button data-copy-target="qs-demo" type="button">
+                    <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#copy"></use></svg
+                    ><span>Copy</span>
+                  </button>
+                </div>
+                <pre
+                  tabindex="0"
+                  aria-label="Demo commands"
+                ><code id="qs-demo">git clone https://github.com/rafifmalikdzaki/Threadkeep.git
 cd Threadkeep
 uv sync --locked --all-packages --all-groups
-./scripts/demo</pre>
+./scripts/demo</code></pre>
               </div>
+              <a class="link" href="https://github.com/rafifmalikdzaki/Threadkeep#quickstart"
+                >Demo setup<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
             </div>
-            <div>
-              <h3>Tauri 2.0 Operator Workbench (push SSE)</h3>
-              <div style="position: relative">
-                <button type="button" class="copy-btn" data-copy-target="qs-desktop">Copy</button>
-                <pre class="code-block" id="qs-desktop">(cd apps/desktop &amp;&amp; bun install --frozen-lockfile)
-THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop</pre>
+            <div data-setup-panel="desktop" hidden>
+              <p>
+                Install the demo prerequisites plus Bun, Rust and the Tauri 2 requirements for your
+                operating system. Choose <strong>New job</strong> to compare two runs or
+                <strong>New chat</strong> to start a conversation.
+              </p>
+              <div class="commands">
+                <div>
+                  <span
+                    ><svg aria-hidden="true" class="icon">
+                      <use href="assets/icons.svg#terminal"></use></svg
+                    >Bash</span
+                  >
+                  <button data-copy-target="qs-desktop" type="button">
+                    <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#copy"></use></svg
+                    ><span>Copy</span>
+                  </button>
+                </div>
+                <pre
+                  tabindex="0"
+                  aria-label="Desktop commands"
+                ><code id="qs-desktop">git clone https://github.com/rafifmalikdzaki/Threadkeep.git
+cd Threadkeep
+uv sync --locked --all-packages --all-groups
+(cd apps/desktop && bun install --frozen-lockfile)
+THREADKEEP_MODEL_PROVIDER=fixture ./scripts/desktop</code></pre>
               </div>
+              <a class="link" href="https://github.com/rafifmalikdzaki/Threadkeep#desktop"
+                >Desktop setup<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
             </div>
+            <div data-setup-panel="sandbox" hidden>
+              <p>
+                Use Git, Bash, Bun and Python 3 to build the standalone workspace. Open the local address
+                the command prints. The sandbox runs without the API, database or a provider key.
+              </p>
+              <div class="commands">
+                <div>
+                  <span
+                    ><svg aria-hidden="true" class="icon">
+                      <use href="assets/icons.svg#terminal"></use></svg
+                    >Bash</span
+                  >
+                  <button data-copy-target="qs-sandbox" type="button">
+                    <svg aria-hidden="true" class="icon"><use href="assets/icons.svg#copy"></use></svg
+                    ><span>Copy</span>
+                  </button>
+                </div>
+                <pre
+                  tabindex="0"
+                  aria-label="Sandbox commands"
+                ><code id="qs-sandbox">git clone https://github.com/rafifmalikdzaki/Threadkeep.git
+cd Threadkeep
+./scripts/sandbox</code></pre>
+              </div>
+              <a
+                class="link"
+                href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/sandbox.md"
+                >Sandbox guide<svg aria-hidden="true" class="icon">
+                  <use href="assets/icons.svg#up"></use></svg
+              ></a>
+            </div>
+            <p class="sr-only" id="copy-status" role="status"></p>
           </div>
-
-          <p class="metric-note">
-            Ask about a job, draft a comparison or start a private chat. The offline fixture answers
-            a small set of questions. General chat requires a configured server model and
-            <code>THREADKEEP_ENABLE_LIVE_CHAT=true</code>. Review
-            <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/conversations.md">data sharing and costs</a>
-            before enabling it.
-          </p>
-          <p class="metric-note">
-            Choose a decision model for each job. The local launcher offers configured Gemini and Mistral models
-            and starts with offline decisions. Save private or shared notes in Workspace. For optional local
-            semantic search, run <code>./scripts/setup-mem0</code> once and restart the desktop.
-          </p>
-          <h3 style="margin-top: 28px">Verification scope</h3>
-          <div class="table-scroll"><table class="data-table">
-            <thead>
-              <tr>
-                <th>Surface</th>
-                <th>Status</th>
-                <th>Artifacts</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Local Docker Compose (Postgres 16 + pgvector + Temporal + optional OTel/Grafana)</td>
-                <td>Verified locally</td>
-                <td><code>deploy/compose/docker-compose.yml</code>, <code>scripts/dev</code></td>
-              </tr>
-              <tr>
-                <td>Production multi-stage image (non-root arbitrary UID, read-only rootfs)</td>
-                <td>Verified locally</td>
-                <td><code>Dockerfile</code>, <code>.github/workflows/ci.yml</code></td>
-              </tr>
-              <tr>
-                <td>Helm chart (external DB/Temporal/S3, NetworkPolicy, HPA)</td>
-                <td>Chart only</td>
-                <td><code>deploy/helm/threadkeep/</code> (live cluster/OpenShift gated)</td>
-              </tr>
-              <tr>
-                <td>Tauri 2.0 Operator Desktop + Typer/Rich CLI</td>
-                <td>Verified locally</td>
-                <td><code>apps/desktop/</code>, <code>apps/cli/</code></td>
-              </tr>
-            </tbody>
-          </table></div>
+          <details>
+            <summary>Enable live chat and local memory</summary>
+            <p>
+              The offline model answers a limited set of questions. To use general chat,
+              <a
+                href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/conversations.md"
+                >configure a server model</a
+              >, set <code>THREADKEEP_ENABLE_LIVE_CHAT=true</code> and restart the API and worker. Chat
+              and job decisions use separate model choices. Live requests can incur charges.
+            </p>
+            <p>
+              Save private or shared notes in <strong>Workspace → Memory</strong>. For optional local
+              semantic search, run <code>./scripts/setup-mem0</code> once and restart the desktop. Follow
+              the
+              <a
+                href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/architecture/alignment.md"
+                >evaluation guide</a
+              >
+              to test and activate a filter.
+            </p>
+          </details>
         </div>
       </section>
     </main>
-
-    <footer class="site-footer">
-      <div class="wrap footer-row">
-        <div>Threadkeep — MIT License · Built by Rafif Malik Dzaki and contributors.</div>
-        <div>
-          <a href="https://github.com/rafifmalikdzaki/Threadkeep">GitHub</a> ·
-          <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/decisions/0001-stack-and-versions.md">ADR-0001</a> ·
+    <footer>
+      <div class="wrap">
+        <a class="brand" href="#top"
+          ><img src="assets/mark.svg" width="30" height="30" alt="" />Threadkeep</a
+        >
+        <nav aria-label="Project">
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep">GitHub</a>
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep#project-guide">Documentation</a>
+          <a
+            href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/docs/decisions/0001-stack-and-versions.md"
+            >Stack decisions</a
+          >
           <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/SECURITY.md">Security</a>
-        </div>
+          <a href="https://github.com/rafifmalikdzaki/Threadkeep/blob/main/LICENSE">MIT license</a>
+        </nav>
+        <p>Built by Rafif Malik Dzaki and contributors.</p>
       </div>
     </footer>
-
-    <script src="app.js"></script>
   </body>
 </html>
