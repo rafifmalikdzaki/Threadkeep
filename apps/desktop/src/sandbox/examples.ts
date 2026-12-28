@@ -87,11 +87,11 @@ console.log("Maximum delay", ceiling, "seconds");
 delays;`,
 };
 
-const queue: Draft = {
+export const queueDraft = (workers: number): Draft => ({
   name: "queue",
   language: "javascript",
   input: JSON.stringify(
-    { workers: 4, arrivals: [3, 4, 8, 5, 3, 2, 7, 10, 6, 2, 1, 1, 0, 3, 1, 0] },
+    { workers, arrivals: [3, 4, 8, 5, 3, 2, 7, 10, 6, 2, 1, 1, 0, 3, 1, 0] },
     null,
     2,
   ),
@@ -111,11 +111,11 @@ console.log("Peak queue", Math.max(
   ...rows.map(row => row.Waiting)
 ));
 rows;`,
-};
+});
 
 export const examples = [
   { title: "Signal smoothing", draft: signal },
   { title: "Memory precision", draft: memory },
   { title: "Retry schedules", draft: backoff },
-  { title: "Queue simulation", draft: queue },
+  { title: "Queue simulation", draft: queueDraft(4) },
 ];
