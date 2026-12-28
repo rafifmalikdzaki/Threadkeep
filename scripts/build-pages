@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build the exact Pages artifact under the repository's public path.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mkdir -p dist/pages
+stage=$(mktemp -d dist/pages/.build.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+./scripts/sandbox --package "$stage/Threadkeep-Sandbox.zip"
+
+cp site/*.html site/*.css site/*.js "$stage/"
+cp -R site/assets "$stage/assets"
+cp -R apps/desktop/sandbox-dist "$stage/sandbox"
+mv "$stage/sandbox/sandbox.html" "$stage/sandbox/index.html"
+chmod -R u=rwX,go=rX "$stage"
+
+rm -rf -- dist/pages/Threadkeep
+mv "$stage" dist/pages/Threadkeep
+echo "Serve dist/pages and open /Threadkeep/ to preview."

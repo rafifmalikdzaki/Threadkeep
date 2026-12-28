@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:ui": "playwright test",
-    "check:format": "prettier --check src tests *.ts"
+    "test:pages": "playwright test --config pages/playwright.config.ts",
+    "check:format": "prettier --check src tests pages *.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
